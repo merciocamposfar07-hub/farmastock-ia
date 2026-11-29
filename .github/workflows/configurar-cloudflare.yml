@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Revisão da interface: seleção de múltiplas funções e cadastro inicial.
+# Autorização individual de aparelho por QR de uso único.
 on:
   workflow_dispatch:
   push:
@@ -39,6 +39,7 @@ jobs:
           for f in public/*.js src/*.mjs; do node --check "$f"; done
           node tools/vendor-zxing.mjs
           node test-scanner-real.cjs
+          node test-qr-enroll.cjs
       - name: Provisionar exclusivamente D1 de homologação
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
