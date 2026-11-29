@@ -1,0 +1,51 @@
+name: Conferir e ativar catálogos oficiais
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: farmastock-official-release
+  cancel-in-progress: false
+jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: python tools/check-official-updates.py
+      - run: python -m pip install pymupdf pdfplumber
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - run: python tools/popular-update.py
+      - run: python tools/elenco-update.py
+      - run: python tools/activate-official.py
+      - run: python tools/stage-popular.py
+      - run: node test-v012.mjs && python tools/test-elenco-update.py
+      - name: Montar leitor e publicar versão íntegra
+        if: vars.FARMA_AUTO_DEPLOY == '1'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
+          git diff --quiet -- public/anvisa-catalog src/popular-data.mjs data/farmacia-popular && exit 0
+          git fetch origin "$GITHUB_REF_NAME"
+          test "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)"
+          node tools/vendor-zxing.mjs
+          node tools/check-ready.mjs
+          npx --yes wrangler@4 deploy
+          git config user.name "FarmaStock official updates"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/anvisa-catalog src/popular-data.mjs data/farmacia-popular
+          git commit -m "Atualizar bases oficiais verificadas"
+          git push origin HEAD:"$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fontes-oficiais-candidatas
+          path: official-update-candidate/
+          retention-days: 14

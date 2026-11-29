@@ -1,0 +1,37 @@
+name: Publicar homologação isolada
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: farmastock-homologacao
+  cancel-in-progress: false
+jobs:
+  homologacao:
+    runs-on: ubuntu-latest
+    environment: homologacao
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      FARMA_HOMOLOG_D1_ID: ${{ vars.FARMA_HOMOLOG_D1_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Preparar configuração separada da produção
+        run: node tools/prepare-homologation.mjs
+      - name: Verificar todas as suítes locais
+        run: |
+          set -e
+          for test in test.cjs test-api.mjs test-v07.cjs test-v08.cjs test-v09.mjs test-v010.cjs test-v011.mjs test-v012.mjs test-v013.mjs test-v014.mjs; do node "$test"; done
+          node tools/smoke-local.mjs
+          for f in public/*.js src/*.mjs; do node --check "$f"; done
+          node tools/vendor-zxing.mjs
+          node test-scanner-real.cjs
+      - name: Aplicar migrações e publicar ambiente isolado
+        run: |
+          set -e
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
+          npx --yes wrangler@4 d1 migrations apply farmastock-ia-homologacao --remote --config wrangler.homologacao.toml
+          npx --yes wrangler@4 deploy --config wrangler.homologacao.toml

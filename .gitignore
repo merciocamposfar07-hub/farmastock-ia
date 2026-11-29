@@ -1,0 +1,11 @@
+.dev.vars*
+.env*
+.wrangler/
+node_modules/
+*.sqlite*
+*.sql.backup
+backup-*.sql
+backup-*.zip
+*.bak
+
+wrangler.homologacao.toml

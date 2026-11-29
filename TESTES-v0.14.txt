@@ -1,0 +1,43 @@
+== test.cjs ==
+Todos os testes de regras de estoque e cálculo passaram.
+v0.5: caixas abertas e fallback EAN (linha sintética) OK.
+v0.6: GS1, CSV e perdas OK.
+== test-api.mjs ==
+(node:15526) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+API local: autenticação, lote atômico, idempotência, permissões, revogação e auditoria OK.
+v0.4: ajustes concorrentes, relatórios, guia, paginação e limites de delegação OK.
+v0.9: catálogo incorporado, 3 categorias, exceções, modalidade e saldo único OK.
+v0.5: NF-e atômica, duplicidade, EAN, caixas abertas, previsão e Push agendado simulado OK.
+v0.6: pedidos parciais e limites, metadados auditados, perdas/devoluções, arquivo NF, versões EAN, equivalência, alertas, guia e recuperação de senha OK.
+Push com transporte simulado, assinatura VAPID e logout OK.
+== test-v07.cjs ==
+v0.7: OCR determinístico, foto mista e Code 128-C sintético OK.
+Adaptador ZXing: contrato simulado OK; biblioteca real não instalada.
+== test-v08.cjs ==
+v0.8: contrato de Excel, validação, fórmulas, revisão e destino passaram. OAuth/Graph não testados ao vivo.
+== test-v09.mjs ==
+(node:15551) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+v0.9: todos os 2.062 registros, 41 itens, JWT Google verificado, publicação RAW, repetição sem reescrita, leitura CSV, cabeçalho e trava de concorrência OK (transporte simulado).
+== test-v010.cjs ==
+v0.10: busca oficial por ativo, apresentação, EAN, ausência e limites OK
+== test-v011.mjs ==
+(node:15569) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+v0.11: OAuth simulado, busca e detalhe, confidencialidade do token, permissões, arquivo PDF, duplicidade e hash OK
+== test-v012.mjs ==
+(node:15580) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+v0.12: seções literais, estrutura ambígua rejeitada, permissões, vínculo SHA-256 e consistência dinâmica dos catálogos OK
+== test-v013.mjs ==
+v0.13: contrato OpenAPI real (fixtures), expediente, bula atual, histórico, apresentação, vínculo de registro e proteção dos identificadores OK. Sem API ao vivo.
+== test-v014.mjs ==
+v0.14: PDF profissional (fixtures), seleção, vigência, validação PDF, limite, 403 sem contorno, credenciais não encaminhadas, permissão e paridade da tela inicial OK. Sem requisição real.
+Smoke HTTP: página principal, versão, login fictício, API protegida, status Anvisa e piloto desligado OK.
+PFPB staged 2026-10-16
+Elenco: 41 registros, hash, versão, rejeição de HTML, regressão e alteração sem nova data OK
+Ativação de nova edição do elenco com mesma versão EAN: OK (candidato sintético, sem publicação)
+Sintaxe JS: OK
+ZXing real: não executado (npm DNS EAI_AGAIN). Navegador: ERR_BLOCKED_BY_ADMINISTRATOR. API Anvisa real: não testada.
+Ícones oficiais idênticos à v0.13.

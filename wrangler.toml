@@ -1,0 +1,15 @@
+name = "farmastock-ia"
+main = "src/worker.mjs"
+compatibility_date = "2026-11-29"
+workers_dev = true
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+[[d1_databases]]
+binding = "DB"
+database_name = "farmastock-ia"
+database_id = "SUBSTITUIR_PELO_ID_D1"
+migrations_dir = "migrations"
+[triggers]
+crons = ["0 11 * * *", "0 17 * * *", "*/10 * * * *"]

@@ -1,0 +1,80 @@
+{
+  "version": "2026-10-16",
+  "elenco_version": "2026-08-31",
+  "source": "https://www.gov.br/saude/pt-br/composicao/sectics/farmacia-popular/codigos-de-barras/2026",
+  "total": 2062,
+  "valid": 2046,
+  "invalid": 16,
+  "sources": [
+    {
+      "file": "FarmaciaPopular.pdf",
+      "category": "medicamentos",
+      "sha256": "36af7140ea6a180b7396ccb13a5a16521c6806bbbd109bb25a4830a7a057466f",
+      "pages": 9,
+      "rows": 657,
+      "valid": 656,
+      "invalid": 1,
+      "page_counts": [
+        84,
+        84,
+        52,
+        73,
+        84,
+        84,
+        84,
+        84,
+        28
+      ]
+    },
+    {
+      "file": "PopularFRALDA.pdf",
+      "category": "fraldas",
+      "sha256": "b113b2a69207a43db09515d8239360207166ffdd8124dabf16d5693ba4601b85",
+      "pages": 16,
+      "rows": 1175,
+      "valid": 1160,
+      "invalid": 15,
+      "page_counts": [
+        74,
+        74,
+        74,
+        74,
+        74,
+        74,
+        74,
+        74,
+        74,
+        74,
+        74,
+        74,
+        74,
+        74,
+        74,
+        65
+      ]
+    },
+    {
+      "file": "PopularABS.pdf",
+      "category": "absorventes",
+      "sha256": "0165a042bb164387d3374c16f0d99bbe656330ef5d5305417a3357388565bed1",
+      "pages": 4,
+      "rows": 230,
+      "valid": 230,
+      "invalid": 0,
+      "page_counts": [
+        74,
+        74,
+        74,
+        8
+      ]
+    },
+    {
+      "file": "PopularMED.pdf",
+      "category": "elenco",
+      "sha256": "beb2cf59b835e94e2e016b009bd2b17f5d0375ab593db00f983211c2cfbc32b3",
+      "pages": 1,
+      "rows": 41
+    }
+  ],
+  "elenco_count": 41
+}

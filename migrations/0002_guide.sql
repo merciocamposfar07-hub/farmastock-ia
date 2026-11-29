@@ -1,0 +1,3 @@
+CREATE TABLE guide (id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)), actor_id TEXT NOT NULL REFERENCES staff(id), created_at TEXT NOT NULL);
+-- Grant new permissions only to users who already possessed every original permission.
+UPDATE staff SET permissions=json_insert(permissions,'$[#]','pharma.read','$[#]','pharma.manage') WHERE (SELECT count(DISTINCT value) FROM json_each(staff.permissions) WHERE value IN ('stock.read','stock.receive','stock.sell','stock.replenish','stock.adjust','staff.manage','audit.read','reports.read'))=8 AND NOT EXISTS(SELECT 1 FROM json_each(staff.permissions) WHERE value='pharma.read');

@@ -1,0 +1,10 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+const id=process.env.FARMA_HOMOLOG_D1_ID||'';
+if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw Error('Informe o ID D1 exclusivo de homologação.');
+let conf=readFileSync('wrangler.toml','utf8');
+if(!conf.includes('database_id = "SUBSTITUIR_PELO_ID_D1"'))throw Error('Use o modelo original sem ID de produção.');
+conf=conf.replace(/^name = "farmastock-ia"$/m,'name = "farmastock-ia-homologacao"').replace('database_name = "farmastock-ia"','database_name = "farmastock-ia-homologacao"').replace('SUBSTITUIR_PELO_ID_D1',id);
+// No schedules for a test database; trigger integration tests explicitly before enabling them.
+conf=conf.replace(/\[triggers\]\s*crons\s*=\s*\[[^\]]*\]/,'');
+writeFileSync('wrangler.homologacao.toml',conf);
+console.log('Configuração isolada criada; confira no painel que o ID é do banco de homologação.');

@@ -1,0 +1,2 @@
+# Continuidade v0.7
+Partir do ZIP atual, não recriar. Ler README e FONTES-OFICIAIS. Preservar toda API/identidade. Novos testes: test-v07.cjs. Instalar biblioteca ZXing por ferramenta de build quando rede estiver disponível; adaptar e homologar, não afirmar que está instalada. Aguardar PDFs oficiais e revisar antes de ativar; alimentar e validar bulas e intercambialidade. Excel Graph/OAuth, rotina remota, homologação e IA avançada continuam pendentes. Nenhum dado real em produção.

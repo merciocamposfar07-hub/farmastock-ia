@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "sources": [
+    {
+      "name": "TA_PRECO_MEDICAMENTO.csv",
+      "url": "https://dados.anvisa.gov.br/dados/TA_PRECO_MEDICAMENTO.csv",
+      "sha256": "e843e1ba8cbe781692101282ac4e7dee10ae66ad262a620aa03abc781918c7cf",
+      "rows": 26635
+    },
+    {
+      "name": "DADOS_ABERTOS_MEDICAMENTOS.csv",
+      "url": "https://dados.anvisa.gov.br/dados/DADOS_ABERTOS_MEDICAMENTOS.csv",
+      "sha256": "ca10f26303874a1c7dc59e3e6a9af543cfcce067b8a1bf73d86abb5e5f1489d9",
+      "rows": 229918
+    }
+  ],
+  "registry_status": {
+    "Inativo": 144229,
+    "Ativo": 85689
+  },
+  "valid_distinct_eans": 27631,
+  "invalid_numeric_ean_fields": 100,
+  "clinical_data": false
+}
+
+Testes locais: test.cjs, test-v07.cjs, test-v08.cjs, test-api.mjs, test-v09.mjs, test-v010.cjs passaram. Scripts Python compilados. Sem teste remoto ou de browser.

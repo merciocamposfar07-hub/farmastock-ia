@@ -1,0 +1,2 @@
+CREATE TABLE leaflet_docs (id TEXT PRIMARY KEY, registration TEXT NOT NULL, presentation TEXT NOT NULL, holder TEXT NOT NULL, expedient TEXT NOT NULL, source TEXT NOT NULL, sha256 TEXT NOT NULL, created_at TEXT NOT NULL, reviewer TEXT NOT NULL, UNIQUE(registration,presentation,sha256));
+CREATE TABLE leaflet_chunks (id TEXT NOT NULL REFERENCES leaflet_docs(id), part INTEGER NOT NULL, bytes BLOB NOT NULL, PRIMARY KEY(id,part));

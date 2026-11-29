@@ -1,0 +1,30 @@
+name: Homologação
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  local:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node test.cjs
+      - run: node test-api.mjs
+      - run: node test-v07.cjs
+      - run: node test-v08.cjs
+      - run: node test-v09.mjs
+      - run: node test-v010.cjs
+      - run: node test-v011.mjs
+      - run: node test-v012.mjs
+      - run: node test-v013.mjs
+      - run: node test-v014.mjs
+      - run: node tools/smoke-local.mjs
+      - run: node tools/vendor-zxing.mjs
+      - run: node test-scanner-real.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scanner-local-zxing
+          path: public/vendor/
+      - run: for file in public/*.js src/*.mjs; do node --check "$file"; done

@@ -1,0 +1,18 @@
+Todos os testes de regras de estoque e cálculo passaram.
+v0.5: caixas abertas e fallback EAN (linha sintética) OK.
+v0.6: GS1, CSV e perdas OK.
+v0.7: OCR determinístico, foto mista e Code 128-C sintético OK.
+Adaptador ZXing: contrato simulado OK; biblioteca real não instalada.
+v0.8: contrato de Excel, validação, fórmulas, revisão e destino passaram. OAuth/Graph não testados ao vivo.
+API local: autenticação, lote atômico, idempotência, permissões, revogação e auditoria OK.
+v0.4: ajustes concorrentes, relatórios, guia, paginação e limites de delegação OK.
+v0.9: catálogo incorporado, 3 categorias, exceções, modalidade e saldo único OK.
+v0.5: NF-e atômica, duplicidade, EAN, caixas abertas, previsão e Push agendado simulado OK.
+v0.6: pedidos parciais e limites, metadados auditados, perdas/devoluções, arquivo NF, versões EAN, equivalência, alertas, guia e recuperação de senha OK.
+Push com transporte simulado, assinatura VAPID e logout OK.
+v0.9: todos os 2.062 registros, 41 itens, JWT Google verificado, publicação RAW, repetição sem reescrita, leitura CSV, cabeçalho e trava de concorrência OK (transporte simulado).
+PENDENTE — Scanner externo empacotado — node tools/vendor-zxing.mjs
+OK — OCR local e português — Arquivos necessários, não comprova qualidade de leitura
+OK — Base Farmácia Popular incorporada — 16 códigos oficiais divergentes preservados para revisão
+PENDENTE — Banco D1 configurado — Configurar ambiente de homologação isolado
+Verificar separadamente: bases oficiais ativas, validação clínica, OAuth, Push, backups remotos, segurança, dispositivos e IA adiada.

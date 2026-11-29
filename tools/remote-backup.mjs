@@ -1,0 +1,9 @@
+// Run on a trusted administrator host or scheduled runner, with Wrangler authenticated.
+// Requires age and an authorized public recipient; no plaintext backup is retained on success/failure.
+import {execFileSync} from 'node:child_process';import {mkdtempSync,readFileSync,writeFileSync,rmSync,existsSync,statSync,linkSync} from 'node:fs';import {resolve,join} from 'node:path';import {createHash} from 'node:crypto';import {tmpdir} from 'node:os';
+process.umask(0o077);
+const [database,directory]=process.argv.slice(2),recipient=process.env.FARMA_BACKUP_RECIPIENT;
+if(!/^[\w-]{1,100}$/.test(database||'')||!directory||!/^age1[0-9a-z]{50,100}$/.test(recipient||''))throw Error('Uso: FARMA_BACKUP_RECIPIENT=age1... node tools/remote-backup.mjs BANCO PASTA_AUTORIZADA');
+const dest=resolve(directory);if(!existsSync(dest)||!statSync(dest).isDirectory())throw Error('Pasta de destino autorizada deve existir.');
+const stamp=new Date().toISOString().replace(/[:.]/g,'-'),tmp=mkdtempSync(join(tmpdir(),'fs-d1-')),sql=join(tmp,'backup.sql'),encrypted=join(dest,'.farmastock-'+stamp+'.tmp'),out=join(dest,'farmastock-'+database+'-'+stamp+'.sql.age');
+try{execFileSync('npx',['--no-install','wrangler','d1','export',database,'--remote','--output='+sql],{stdio:'inherit'});if(!existsSync(sql)||statSync(sql).size===0)throw Error('Exportação vazia.');execFileSync('age',['-r',recipient,'-o',encrypted,sql],{stdio:'inherit'});if(statSync(encrypted).size===0)throw Error('Backup criptografado vazio.');linkSync(encrypted,out);const digest=createHash('sha256').update(readFileSync(out)).digest('hex');writeFileSync(out+'.sha256',digest+'  '+out.split('/').at(-1)+'\n',{flag:'wx',mode:0o600});console.log('Backup criptografado criado:',out)}finally{rmSync(tmp,{force:true,recursive:true});rmSync(encrypted,{force:true})}

@@ -1,0 +1,14 @@
+CREATE TABLE orders (id TEXT PRIMARY KEY, supplier TEXT NOT NULL, carrier TEXT NOT NULL, reference TEXT NOT NULL, expected TEXT NOT NULL, created_by TEXT NOT NULL REFERENCES staff(id), created_at TEXT NOT NULL);
+CREATE TABLE order_lines (id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id), description TEXT NOT NULL, code TEXT NOT NULL, expected INTEGER NOT NULL CHECK(expected>0), received INTEGER NOT NULL DEFAULT 0 CHECK(received>=0 AND received<=expected));
+CREATE TABLE order_receipts (id TEXT PRIMARY KEY, line_id TEXT NOT NULL REFERENCES order_lines(id), batch_id TEXT NOT NULL REFERENCES batches(id), product_id TEXT NOT NULL REFERENCES products(id), packs INTEGER NOT NULL CHECK(packs>0), created_at TEXT NOT NULL);
+CREATE TRIGGER order_receive_apply AFTER INSERT ON order_receipts BEGIN UPDATE order_lines SET received=received+NEW.packs WHERE id=NEW.line_id; END;
+CREATE TRIGGER order_receipt_no_update BEFORE UPDATE ON order_receipts BEGIN SELECT RAISE(ABORT,'immutable_audit'); END;
+CREATE TRIGGER order_receipt_no_delete BEFORE DELETE ON order_receipts BEGIN SELECT RAISE(ABORT,'immutable_audit'); END;
+CREATE TABLE popular_releases (id TEXT PRIMARY KEY, source TEXT NOT NULL, version TEXT NOT NULL, expected INTEGER NOT NULL CHECK(expected>0), status TEXT NOT NULL CHECK(status IN ('draft','active','archived')), actor_id TEXT NOT NULL REFERENCES staff(id), created_at TEXT NOT NULL);
+CREATE UNIQUE INDEX one_active_release ON popular_releases(status) WHERE status='active';
+CREATE TABLE popular_release_codes (release_id TEXT NOT NULL REFERENCES popular_releases(id), code TEXT NOT NULL, PRIMARY KEY(release_id,code));
+CREATE TABLE interchange (id TEXT PRIMARY KEY, reference_code TEXT NOT NULL, equivalent_code TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('generic','similar')), source TEXT NOT NULL, checked_date TEXT NOT NULL, actor_id TEXT NOT NULL REFERENCES staff(id), created_at TEXT NOT NULL, UNIQUE(reference_code,equivalent_code));
+CREATE TABLE alert_preferences (staff_id TEXT PRIMARY KEY REFERENCES staff(id), thresholds TEXT NOT NULL CHECK(json_valid(thresholds)), sound INTEGER NOT NULL CHECK(sound IN (0,1)));
+CREATE TABLE alert_reads (staff_id TEXT NOT NULL REFERENCES staff(id), alert_id TEXT NOT NULL, read_at TEXT NOT NULL, PRIMARY KEY(staff_id,alert_id));
+CREATE TABLE invoice_sources (access_key TEXT PRIMARY KEY REFERENCES invoices(access_key), format TEXT NOT NULL CHECK(format IN ('xml','ocr')), content TEXT NOT NULL, sha256 TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE guide_withdrawals (guide_id TEXT PRIMARY KEY REFERENCES guide(id), actor_id TEXT NOT NULL REFERENCES staff(id), reason TEXT NOT NULL, created_at TEXT NOT NULL);

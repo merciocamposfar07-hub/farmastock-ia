@@ -1,0 +1,166 @@
+[
+  {
+    "indication": "ASMA",
+    "product": "brometo de ipratrópio 0,02mg"
+  },
+  {
+    "indication": "ASMA",
+    "product": "brometo de ipratrópio 0,25mg"
+  },
+  {
+    "indication": "ASMA",
+    "product": "dipropionato de beclometasona 200mcg"
+  },
+  {
+    "indication": "ASMA",
+    "product": "dipropionato de beclometasona 250mcg"
+  },
+  {
+    "indication": "ASMA",
+    "product": "dipropionato de beclometasona 50mcg"
+  },
+  {
+    "indication": "ASMA",
+    "product": "sulfato de salbutamol 100mcg"
+  },
+  {
+    "indication": "ASMA",
+    "product": "sulfato de salbutamol 5mg"
+  },
+  {
+    "indication": "DIABETES",
+    "product": "cloridrato de metformina 500mg"
+  },
+  {
+    "indication": "DIABETES",
+    "product": "cloridrato de metformina 500mg - ação prolongada"
+  },
+  {
+    "indication": "DIABETES",
+    "product": "cloridrato de metformina 850mg"
+  },
+  {
+    "indication": "DIABETES",
+    "product": "glibenclamida 5mg"
+  },
+  {
+    "indication": "DIABETES",
+    "product": "insulina humana regular 100ui/ml"
+  },
+  {
+    "indication": "DIABETES",
+    "product": "insulina humana 100ui/ml"
+  },
+  {
+    "indication": "HIPERTENSÃO",
+    "product": "atenolol 25mg"
+  },
+  {
+    "indication": "HIPERTENSÃO",
+    "product": "besilato de anlodipino 5 mg"
+  },
+  {
+    "indication": "HIPERTENSÃO",
+    "product": "captopril 25mg"
+  },
+  {
+    "indication": "HIPERTENSÃO",
+    "product": "cloridrato de propranolol 40mg"
+  },
+  {
+    "indication": "HIPERTENSÃO",
+    "product": "hidroclorotiazida 25mg"
+  },
+  {
+    "indication": "HIPERTENSÃO",
+    "product": "losartana potássica 50mg"
+  },
+  {
+    "indication": "HIPERTENSÃO",
+    "product": "maleato de enalapril 10mg"
+  },
+  {
+    "indication": "HIPERTENSÃO",
+    "product": "espironolactona 25 mg"
+  },
+  {
+    "indication": "HIPERTENSÃO",
+    "product": "furosemida 40 mg"
+  },
+  {
+    "indication": "HIPERTENSÃO",
+    "product": "succinato de metoprolol 25 mg"
+  },
+  {
+    "indication": "ANTICONCEPÇÃO",
+    "product": "acetato de medroxiprogesterona 150mg"
+  },
+  {
+    "indication": "ANTICONCEPÇÃO",
+    "product": "etinilestradiol 0,03mg + levonorgestrel 0,15mg"
+  },
+  {
+    "indication": "ANTICONCEPÇÃO",
+    "product": "noretisterona 0,35mg"
+  },
+  {
+    "indication": "ANTICONCEPÇÃO",
+    "product": "valerato de estradiol 5mg + enantato de noretisterona 50mg"
+  },
+  {
+    "indication": "OSTEOPOROSE",
+    "product": "alendronato de sódio 70mg"
+  },
+  {
+    "indication": "DISLIPIDEMIA",
+    "product": "sinvastatina 10mg"
+  },
+  {
+    "indication": "DISLIPIDEMIA",
+    "product": "sinvastatina 20mg"
+  },
+  {
+    "indication": "DISLIPIDEMIA",
+    "product": "sinvastatina 40mg"
+  },
+  {
+    "indication": "DOENÇA DE PARKINSON",
+    "product": "carbidopa 25mg + levodopa 250mg"
+  },
+  {
+    "indication": "DOENÇA DE PARKINSON",
+    "product": "cloridrato de benserazida 25mg + levodopa 100mg"
+  },
+  {
+    "indication": "GLAUCOMA",
+    "product": "maleato de timolol 2,5mg"
+  },
+  {
+    "indication": "GLAUCOMA",
+    "product": "maleato de timolol 5mg"
+  },
+  {
+    "indication": "RINITE",
+    "product": "budesonida 32mcg"
+  },
+  {
+    "indication": "RINITE",
+    "product": "budesonida 50mcg"
+  },
+  {
+    "indication": "RINITE",
+    "product": "dipropionato de beclometasona 50mcg/dose"
+  },
+  {
+    "indication": "DIABETES MELLITUS + DOENÇA CARDIOVASCULAR",
+    "product": "dapagliflozina 10 mg"
+  },
+  {
+    "indication": "DIGNIDADE MENSTRUAL",
+    "product": "absorvente higiênico"
+  },
+  {
+    "indication": "INCONTINÊNCIA URINÁRIA",
+    "product": "fralda geriátrica"
+  }
+]

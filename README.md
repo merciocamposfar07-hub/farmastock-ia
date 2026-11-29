@@ -1,7 +1,93 @@
-# FarmaStock IA
+# FarmaStock IA v0.10 — catálogo oficial e preparação de atualização
 
-**Gestão inteligente de estoque e atendimento profissional**
+Gestão inteligente de estoque e atendimento profissional · Farmácia Barata do Trabalhador
 
-Farmácia Barata do Trabalhador.
+Leia [CONTINUIDADE-v0.9-v0.10.md](CONTINUIDADE-v0.9-v0.10.md) para dados, testes e limitações desta versão. Catálogo regulatório incorporado, não clínico. Não liberado para produção.
 
-Repositório público de código-fonte. Ambiente de homologação em preparação. Credenciais e dados internos não devem ser publicados.
+# FarmaStock IA v0.8 — preparação para homologação
+Gestão inteligente de estoque e atendimento profissional · Farmácia Barata do Trabalhador
+
+Continuação direta da v0.7. Identidade visual e operações anteriores preservadas. Somente dados fictícios. Nenhum serviço pago ou implantação externa.
+
+## Novidades
+- Fluxo opcional Excel Microsoft Graph com autorização delegada PKCE, modelo XLSX, publicação manual confirmada do saldo e leitura de comandos com revisão e confirmação. Ainda não é sincronização automática em segundo plano; conta organizacional e configuração necessárias, sem teste remoto.
+- Ferramenta de backup D1 criptografado com age, destinada a executor autorizado. Agendamento e restauração remotos ainda não configurados.
+- CI para empacotar ZXing quando houver rede e disponibilizar artefato, checagem de prontidão e testes do contrato Excel. Biblioteca real ainda ausente por bloqueio DNS.
+- Todos os testes locais existentes e novos passaram. Consulte CONTINUIDADE-v0.7-v0.8.md para detalhes, limitações, fontes e configuração.
+
+## Antes de homologar
+Receber PDFs oficiais e ativar base após conferência; preparar base clínica e intercambialidade validada; incorporar decoder real; configurar GitHub/Cloudflare/D1/VAPID/contas, backups e testes isolados. OCR não é contagem de objetos; funções avançadas de IA permanecem adiadas. Não liberar produção apenas por aprovação dos testes unitários.
+
+## Histórico v0.7
+
+# FarmaStock IA v0.7 — preparação sem IA generativa
+Gestão inteligente de estoque e atendimento profissional · Farmácia Barata do Trabalhador
+
+Continuação direta da v0.6, preservando identidade, ícones, funções e API. **Não liberado para produção; somente dados fictícios.** Nenhuma conta externa acessada, serviço pago ou publicação efetuada.
+
+## Novidades v0.7
+- Scanner: leitor local experimental Code 128 subset C numérico para DANFE, verificação de checksum, além dos leitores EAN anteriores; validação por linha sintética. Adaptador para ZXing multi-format (QR, DataMatrix, EAN e Code 128) e script `node tools/vendor-zxing.mjs` para empacotar a biblioteca MIT, versão 0.21.3, localmente, sem CDN nem envio de imagens. **Download da biblioteca bloqueado (DNS/registry); adaptador testado apenas com mock.** O fallback QR/DataMatrix ainda não está disponível universalmente. Quando instalado, adaptador decodifica um código por leitura; não garante contagem de múltiplos objetos.
+- OCR de notas fiscais: identifica chave de 44 dígitos (inclusive agrupada) com dígito verificador, número, fornecedor, transportadora e data quando rotulados e inequívocos; sugere nomes e quantidades de linhas claramente marcadas `QTD: 5 UN`. Quantidades ausentes, ambíguas ou não rotuladas não são preenchidas por adivinhação. A quantidade OCR sugerida é exibida para revisão, não usada como confirmação física. XML continua preferencial. Não houve teste com DANFE real nem garantia para todo layout.
+- Fotografia de venda mista: executa OCR mesmo quando encontra códigos de barras, sugere produtos adicionais pelo texto e exige revisão; não duplica sugestão de código já lido. Itens idênticos sem código e embalagens ilegíveis ainda exigem conferência. Não constitui contagem automática de objetos.
+- Farmácia Popular: utilitário para combinar as três listas PDF em um conjunto de candidatos, com trilha de auditoria por categoria, SHA-256, linhas rejeitadas e totais distintos. Não ativa automaticamente. Fontes e procedimento em `FONTES-OFICIAIS.md`.
+- Guia: atalhos para Bulário e registro oficiais; utilitário para preparar revisão de bulas profissionais em PDF com texto, localização de seções, hash e rascunho clínico vazio. Não cria doses nem uma base validada. O importador clínico existente permanece.
+- Cache PWA atualizado para os novos scripts e CI com testes adicionais. Banco, migrations e ícone oficiais preservados.
+
+## Testes v0.7 executados
+`node test.cjs`, `node test-v07.cjs`, `node --experimental-sqlite test-api.mjs`, `node --check` de scripts JS/MJS. Todos passaram localmente. Teste v0.7 abrange chave NF-e e dígito verificador, quantidade ambígua, sugestão OCR mista, Code 128-C sintético e contrato simulado do adaptador. Não houve teste de câmera ou OCR reais, browser end-to-end, D1 remoto ou Push real. Os utilitários de PDF foram verificados com dados sintéticos (quando disponíveis); não foram usados para ativar listas oficiais.
+
+## Bloqueios remanescentes
+1. Receber os três arquivos oficiais Farmácia Popular, conferir EANs, importar e validar; carregar cadastro Anvisa e alimentar/validar conteúdo farmacológico por indicação, além de verificar relações de intercambialidade.
+2. Empacotar ZXing real, validar QR/DataMatrix/Code128 e OCR em fotos reais; contagem visual de objetos sem códigos continua não resolvida.
+3. Excel automático ainda requer implementação Microsoft Graph/OAuth e conta/planilha autorizadas; exportação XLSX e importação CSV manual funcionam localmente. Backup remoto, sincronização real e Push real requerem infraestrutura autorizada. Não foi configurada rotina remota.
+4. Publicar em homologação, configurar Cloudflare e D1, validar segurança e dispositivos. IA avançada foi adiada conforme instrução.
+
+## Histórico v0.6 (preservado)
+
+# FarmaStock IA v0.6 — homologação central
+Gestão inteligente de estoque e atendimento profissional · Farmácia Barata do Trabalhador
+
+Continuação direta da v0.5, sem IA generativa e sem publicação. **Somente dados fictícios. Não liberado para uso profissional ou registro de receitas reais.** Identidade, ícone oficial, três módulos, atalho do scanner, protótipo local e operações anteriores preservados. A API central é a referência; `local.html` é apenas o protótipo legado, não tem os novos módulos centrais. Nenhuma conta externa foi acessada ou serviço pago contratado.
+
+## Novidades implementadas na v0.6
+- Pedidos por fornecedor, transportadora, referência e previsão; itens com quantidade de embalagens esperada e EAN opcional. Entregas parciais atualizam pedido e estoque na mesma transação. Entrada com NF-e pode vincular linha do pedido; excedente é rejeitado, sem saldo parcial. Status pendente/parcial/recebido e indicação de atraso. Não inclui cancelamento ou gestão de cotação, rastreio externo, aprovação de divergência/excedente, ou devolução que reabra automaticamente um pedido.
+- Correção de nome, princípio ativo, laboratório, lote, validade, apresentação, EAN e classificação com motivo, revisão concorrente e histórico. Retirada por perda/avaria/vencimento ou devolução com origem explícita (caixa fechada, embalagem em caixa aberta, avulsa depósito, prateleira, cartela); não conta como venda. Saldo em caixas abertas mantido pela distribuição registrada; seleção física do lote/caixa continua necessária. EAN do catálogo reconhecido na consulta e venda.
+- NF-e XML: até 80 linhas por transação sem vínculo a pedido, até 40 quando há vínculo. Pré-carregamento dos lotes e linhas do pedido para reduzir consultas D1. Sugestão inicial de quantidade para unidades simples quando há lote único correspondente; usuário confirma unidade e quantidade física. Fonte XML ou transcrição OCR arquivada com hash e permissão, limite 500 KB. Histórico permite recuperar arquivo de texto/XML. Não guarda a foto do DANFE, não valida assinatura fiscal nem confirma autenticidade; não substitui o arquivo fiscal legal. Para várias notas, cada chave corresponde a um recebimento; não repetir entrada da mesma chave. OCR impresso e reconhecimento de nomes continuam experimentais; dados ausentes são revisados manualmente.
+- Scanner: interpretação GS1 de código **já decodificado** (GTIN, lote e validade quando presentes, sintaxe GS1 comum e Digital Link). Leitor EAN alternativo anterior preservado. QR/DataMatrix dependem de suporte do BarcodeDetector no aparelho; não há decoder universal local para eles. Foto com múltiplos códigos legíveis mantém contagem por leitura, sem contar objetos cegamente. OCR sem código sugere nomes e quantidade inicial 1 explicitamente para revisão; não equivale a contagem física, e não identifica todos os objetos ou cartelas. Fotos mistas com códigos e sem códigos ainda exigem seleção manual dos não reconhecidos. Motor Tesseract incluído; sem API paga.
+- Farmácia Popular: importação integral por versão, com etapas em lotes de 80, contagem declarada, conferência e ativação atômica. Versão anterior arquivada, códigos ausentes retirados do conjunto ativo. Um produto antes classificado como habilitado que não aparece na nova versão passa a requerer confirmação; ausência não comprova que seja exclusivamente comercial. Importador incremental legado funciona antes de ativar versão integral. **Lista oficial real ainda não incluída**; download do PDF falhou neste ambiente. `tools/extract-popular.py` gera candidatos de arquivo oficial local, exigindo conferência integral. Fonte: Ministério da Saúde, https://www.gov.br/saude/pt-br/composicao/sectics/farmacia-popular/codigos-de-barras/2026 (lista EAN medicamentos atualizada 16/10/2026 no momento da consulta; conferir também insumos/fraldas/absorventes e versões posteriores).
+- Guia farmacêutico: importador em lotes de 25 registros previamente conferidos, campos de marca, princípio ativo, concentração, laboratório, classificação, apresentação, indicação, população, posologia, alimentação, contraindicações, interações, advertências, efeitos adversos, ajustes e exigência de receita; indicações clicáveis e calculadora preservadas. Retirada de indicação inválida sem excluir registro técnico. Consulta de intercambialidade direta registrada por farmacêutico, com EANs exatos, fonte e data da Anvisa; candidatos por composição não são classificados como equivalência oficial automática. **Não há base clínica completa validada, nem lista oficial de relações carregada.** Acesse https://consultas.anvisa.gov.br/#/medicamentos/ e https://www.gov.br/anvisa/pt-br/assuntos/medicamentos/similares. Não inventar regimes nem inferir intercambialidade genérico–similar.
+- Relatórios: filtros de produto/laboratório/categoria e datas de movimentos, estoque atual por lote (não saldo histórico na data do filtro), Excel XLSX e CSV, impressão/salvar PDF via navegador. Não é gerador de PDF independente do navegador. Excel: modelo CSV para entrada/saída comercial/perda/devolução com ID e revisão de lote, prévia e confirmação atômica. Importação rejeita CSV obsoleto e não baixa produtos Farmácia Popular pelo fluxo de venda comercial do CSV. XLSX de identificação de lotes. Não há sincronização automática Microsoft Graph/OAuth.
+- Preferências de validade 180/90/60/30/15/7 dias, som em primeiro plano, central de alertas e marcação de leitura por usuário. Atualização periódica (30 segundos enquanto visível) do saldo e contador de alertas; atualização da lista de estoque sem interromper formulários. Não é WebSocket nem garantia de tempo real; relatórios e carrinhos são instantâneos de consulta, servidor valida as transações. Push genérico continua exigindo VAPID/HTTPS/permissão, cron verifica preferências e limita 35 inscrições candidatas por execução; deduplicação diária e som conforme aparelho. Escalabilidade e entrega reais não homologadas.
+- Gerenciamento de acesso: redefinição de senha por administrador autorizado, troca pelo próprio usuário, encerramento das sessões anteriores, registro de ação sem senha em histórico. Backup/restauração local por utilitário de linha de comando em arquivo novo, verificação de integridade/revisões/recibos e hash de fonte NF. Instruções D1 e Excel em `tools/D1-E-EXCEL.md`. Backup remoto automático não configurado; arquivo de backup precisa armazenamento autorizado e criptografado.
+
+## Testes locais executados
+Node 22.16, SQLite experimental; Python 3 para backup.
+```
+node test.cjs
+node --experimental-sqlite test-api.mjs
+for f in public/*.js src/*.mjs tools/*.mjs; do node --check "$f"; done
+```
+Todos passaram, inclusive testes legados e novos de pedidos parciais/limite excedido/atomicidade, correção concorrente, devolução/perdas, arquivo fiscal/hash/idempotência, versões EAN/exclusões, intercambialidade fictícia, preferências de alertas/leitura, guia/retirada, recuperação de credenciais, parser GS1 e CSV. Push testado com transporte simulado, não entregue a aparelho. Snapshot fictício: backup, restauração e verificação passaram, SHA-256 idêntico; arquivos de teste não incluídos. Ícones SVG/PNG com hashes idênticos à v0.5. Não houve homologação de navegador, câmera, scanner, OCR, impressão PDF, dispositivo real, sincronização simultânea ou D1 real. Não afirme que todos os fluxos da interface passaram por teste end-to-end.
+
+## Executar localmente
+`node --experimental-sqlite tools/local-server.mjs` na raiz. Servidor local em SQLite em memória, apenas dados de teste; credencial de teste documentada em CONTINUIDADE-v0.4.md (nunca usar em servidor público). Aplique migrations 0001 a 0004 apenas em banco de homologação separado e confira backups. Configure identificador D1 no wrangler.toml, secrets de bootstrap e VAPID conforme documentação anterior. Revisar ambiente, segurança, limites de CPU, armazenamento e cotas; não publicar dados reais nesta fase.
+
+## Pendências de conclusão
+1. Carregar versões oficiais completas da Farmácia Popular e relações da Anvisa, revisar e alimentar guia farmacológico com fontes profissionais; validação humana obrigatória. As telas e importadores existem, dados oficiais não estão completos.
+2. Homologar scanner/câmera/OCR/fotografias, QR/DataMatrix nos dispositivos, recepção de notas grandes, impressão/relatórios XLSX, concorrência entre funcionários, notificações reais, sessões e recuperação de credenciais. Se necessário, incorporar decoder QR/DataMatrix compatível com Safari; isso ainda é código pendente, não só teste. Melhorar OCR de DANFE por layouts, leitura mista e tratamento de divergências físicas. Não considerar OCR como contagem de objetos.
+3. GitHub privado, Cloudflare Worker/Assets e D1, HTTPS, configuração VAPID, monitoramento, rotina de backup remoto e restauração em banco isolado; Excel Microsoft Graph/OAuth só após escolha do workbook e autorização compatível. PWA em iPhone/Android/computador. Não ativar serviço pago sem autorização.
+4. Segunda etapa (adiada por decisão do usuário): IA visual para interpretação de receitas manuscritas, contagem/reconhecimento avançado de objetos por fotos e vídeos, assistente conversacional. Exclusão automática das cópias temporárias de receitas após 7 dias, guarda legal em arquivo oficial separado. Nenhum desses recursos é necessário para os saldos, cálculo, consulta a bases cadastradas e registros convencionais.
+
+Leia CONTINUIDADE-v0.5.md e CONTINUIDADE-v0.4.md para histórico. A v0.6 é uma evolução funcional, não uma liberação de produção.
+
+## v0.11
+Consulte `CONTINUIDADE-v0.10-v0.11.md` e `TESTES-v0.11.txt` para o estado mais recente. Novas rotas autenticadas de consulta ao Bulário e arquivo interno de PDF, migration 0006, e workflow de atualização com ativação condicionada. As limitações das versões anteriores continuam válidas quando não explicitamente superadas. Não há download automático de PDF confirmado nem corpus clínico completo.
+
+## v0.12 — elenco oficial e navegação de bulas
+Leia `CONTINUIDADE-v0.11-v0.12.md` para as alterações, testes e bloqueios. Aplicar também `migrations/0007_leaflet_sections.sql`. A nova rotina diária valida o elenco e as listas EAN; o guia permite consulta literal das seções da bula arquivada e conferida. Não confundir com catálogo clínico validado nem com recuperação automática do PDF. O acesso à API Anvisa ainda precisa ser resolvido; foram localizados dois CSVs públicos de documentos e produtos de bulas, ainda não inspecionados. O aplicativo permanece em preparação, sem publicação e sem homologação real.
+
+## v0.13 — contrato oficial do Bulário
+Leia `CONTINUIDADE-v0.12-v0.13.md`. Corrigido o contrato dos dados de bula conforme OpenAPI recebido, adicionados histórico e consulta regulatória por processo, comparação de registro e expediente e testes simulados. O contrato não inclui download de bula; não há corpus clínico validado nem teste ao vivo. Credenciais privadas só no servidor. Sem novas migrações.
+
+## v0.14 — preparação de homologação
+Leia `CONTINUIDADE-v0.13-v0.14.md`. Correção de scripts da PWA, piloto de recuperação de PDF oficial com seleção e controles de segurança, smoke test HTTP, workflow manual isolado e testes de QR/DataMatrix com biblioteca real preparados para CI. O piloto PDF permanece desativado até confirmação da rota e teste autorizado; não confundir com base clínica validada. O pacote não é produção. Não há credenciais reais incluídas.
