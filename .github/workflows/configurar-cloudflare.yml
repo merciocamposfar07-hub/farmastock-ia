@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Importação inicial do estoque Excel/CSV, com validação e auditoria.
+# QR alfanumérico compatível com o codificador local; importação inicial Excel.
 on:
   workflow_dispatch:
   push:
