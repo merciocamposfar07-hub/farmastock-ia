@@ -1,0 +1,70 @@
+name: Configurar Cloudflare e publicar homologação
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: farmastock-homologacao
+  cancel-in-progress: false
+jobs:
+  homologacao:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verificar pacote e credenciais de implantação
+        run: |
+          set -euo pipefail
+          test -f src/worker.mjs
+          test -f public/index.html
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+      - name: Testar antes de alterar recursos externos
+        run: |
+          set -e
+          for test in test.cjs test-api.mjs test-v07.cjs test-v08.cjs test-v09.mjs test-v010.cjs test-v011.mjs test-v012.mjs test-v013.mjs test-v014.mjs; do node "$test"; done
+          node tools/smoke-local.mjs
+          for f in public/*.js src/*.mjs; do node --check "$f"; done
+          node tools/vendor-zxing.mjs
+          node test-scanner-real.cjs
+      - name: Provisionar exclusivamente D1 de homologação
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re, urllib.request, urllib.parse
+          account = os.environ["CLOUDFLARE_ACCOUNT_ID"]
+          if not re.fullmatch(r"[0-9a-fA-F]{32}", account):
+              raise SystemExit("ID de conta Cloudflare inválido.")
+          url = f"https://api.cloudflare.com/client/v4/accounts/{account}/d1/database"
+          name = "farmastock-ia-homologacao"
+          headers = {"Authorization": "Bearer " + os.environ["CLOUDFLARE_API_TOKEN"], "Content-Type": "application/json"}
+          def call(u, data=None):
+              req = urllib.request.Request(u, headers=headers, data=json.dumps(data).encode() if data is not None else None)
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  value = json.load(response)
+              if not value.get("success"):
+                  raise SystemExit("Operação Cloudflare recusada.")
+              return value["result"]
+          matches = [x for x in call(url + "?" + urllib.parse.urlencode({"name": name})) if x.get("name") == name]
+          if len(matches) > 1:
+              raise SystemExit("Mais de um banco de homologação encontrado.")
+          db = matches[0] if matches else call(url, {"name": name})
+          if db.get("name") != name or not re.fullmatch(r"[0-9a-fA-F-]{36}", db.get("uuid", "")):
+              raise SystemExit("Identificação do banco não confirmada.")
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write("FARMA_HOMOLOG_D1_ID=" + db["uuid"] + "\n")
+          print("D1 exclusivo identificado.")
+          PY
+      - name: Aplicar migrações e publicar Worker isolado
+        run: |
+          set -e
+          node tools/prepare-homologation.mjs
+          npx --yes wrangler@4 d1 migrations apply farmastock-ia-homologacao --remote --config wrangler.homologacao.toml
+          npx --yes wrangler@4 deploy --config wrangler.homologacao.toml
