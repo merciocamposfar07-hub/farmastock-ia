@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Revisão da interface: cadastro nominal e sessão independente por aparelho.
+# Revisão da interface: seleção de múltiplas funções e cadastro inicial.
 on:
   workflow_dispatch:
   push:

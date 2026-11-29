@@ -23,8 +23,8 @@ export async function pinRoutes(req,env,s,h){
   validate(b.pin);
   let user=await find(b.pin);
   if(!await one(env,'SELECT id FROM staff LIMIT 1')){
-   const name=text(b.name,100);if(!name)fail(400,'Informe o nome do administrador.');const id=crypto.randomUUID(),salt=random();
-   await env.DB.batch([stmt(env,'INSERT INTO staff SELECT ?,?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM staff)',id,'fs-'+id,name,'Administrador',1,JSON.stringify(perms),await pwHash(random(),salt),salt,now()),stmt(env,'INSERT INTO staff_pins VALUES(?,?)',id,await tag(env,b.pin))]);
+   const name=text(b.name,100);if(!name)fail(400,'Informe o nome do administrador.');const id=crypto.randomUUID(),salt=random();const initial=checkStaff({name,login:'fs-'+id,roles:['Administrador',...(Array.isArray(b.roles)?b.roles:[])],permissions:perms});
+   await env.DB.batch([stmt(env,'INSERT INTO staff SELECT ?,?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM staff)',id,'fs-'+id,name,initial.role,1,JSON.stringify(perms),await pwHash(random(),salt),salt,now()),stmt(env,'INSERT INTO staff_pins VALUES(?,?)',id,await tag(env,b.pin))]);
    user=await one(env,'SELECT * FROM staff WHERE id=?',id);
   }
   if(!user)fail(403,'Ativação não autorizada.');
@@ -39,6 +39,10 @@ export async function pinRoutes(req,env,s,h){
  if(path==='/api/staff/pin/create'&&method==='POST'){
   allow(s,'staff.manage');const b=await body(req);validate(b.pin);const id=crypto.randomUUID(),v=checkStaff({...b,login:'fs-'+id}),salt=random(),pinTag=await tag(env,b.pin);checkDelegation(s,v.permissions);if(await one(env,'SELECT staff_id FROM staff_pins WHERE pin_tag=?',pinTag))fail(409,'PIN indisponível. Escolha outro.');
   await env.DB.batch([stmt(env,'INSERT INTO staff VALUES(?,?,?,?,?,?,?,?,?)',id,v.login,v.name,v.role,1,JSON.stringify(v.permissions),await pwHash(random(),salt),salt,now()),stmt(env,'INSERT INTO staff_pins VALUES(?,?)',id,pinTag),stmt(env,'INSERT INTO staff_audit VALUES(?,?,?,?,?,?,?)',crypto.randomUUID(),s.id,id,'create',null,JSON.stringify(v),now())]);return result({id},201);
+ }
+ if(path==='/api/staff/pin/roles'&&method==='POST'){
+  allow(s,'staff.manage');const b=await body(req);if(!Array.isArray(b.roles)||!b.roles.includes('Administrador'))fail(400,'Mantenha a função de administrador no próprio perfil.');const v=checkStaff({...authView(s),roles:b.roles});
+  await env.DB.batch([stmt(env,'UPDATE staff SET role=? WHERE id=?',v.role,s.id),stmt(env,'INSERT INTO staff_audit VALUES(?,?,?,?,?,?,?)',crypto.randomUUID(),s.id,s.id,'roles',JSON.stringify(authView(s)),JSON.stringify({...authView(s),role:v.role,roles:b.roles}),now())]);return result({...authView(s),role:v.role,roles:[...new Set(b.roles)]});
  }
  if(path==='/api/staff/pin/change'&&method==='POST'){
   const b=await body(req);validate(b.pin);let target=s;
