@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Otimização de consultas D1, histórico de compras e verificação da ativação.
+# Simulador de preço, OCR financeiro provisório e giro de estoque.
 on:
   workflow_dispatch:
   push:
@@ -35,7 +35,7 @@ jobs:
         run: |
           set -e
           node tools/vendor-sync.mjs
-          for test in test.cjs test-api.mjs test-v07.cjs test-v08.cjs test-v09.mjs test-v010.cjs test-v011.mjs test-v012.mjs test-v013.mjs test-v014.mjs test-pin.mjs test-xlsx-opening.cjs test-opening-api.mjs test-fiscal.cjs test-fiscal-api.mjs test-finance.mjs test-finance-history.cjs; do node "$test"; done
+          for test in test.cjs test-api.mjs test-v07.cjs test-v08.cjs test-v09.mjs test-v010.cjs test-v011.mjs test-v012.mjs test-v013.mjs test-v014.mjs test-pin.mjs test-xlsx-opening.cjs test-opening-api.mjs test-fiscal.cjs test-fiscal-api.mjs test-finance.mjs test-finance-history.cjs test-turnover.cjs; do node "$test"; done
           node tools/smoke-local.mjs
           for f in public/*.js src/*.mjs; do node --check "$f"; done
           node tools/vendor-zxing.mjs
