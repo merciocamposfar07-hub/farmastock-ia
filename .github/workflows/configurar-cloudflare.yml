@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Recebimento fiscal ampliado, cadastro integrado e relatório de notas.
+# Leitura local de arquivos PDF e anexos de notas fiscais.
 on:
   workflow_dispatch:
   push:
@@ -40,6 +40,8 @@ jobs:
           node tools/vendor-zxing.mjs
           node test-scanner-real.cjs
           node test-qr-enroll.cjs
+          node tools/vendor-pdf.mjs
+          node test-fiscal-pdf.mjs
       - name: Provisionar exclusivamente D1 de homologação
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
