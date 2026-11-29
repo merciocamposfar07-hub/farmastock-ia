@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# QR alfanumérico compatível com o codificador local; importação inicial Excel.
+# Recebimento fiscal ampliado, cadastro integrado e relatório de notas.
 on:
   workflow_dispatch:
   push:
@@ -34,7 +34,7 @@ jobs:
       - name: Testar antes de alterar recursos externos
         run: |
           set -e
-          for test in test.cjs test-api.mjs test-v07.cjs test-v08.cjs test-v09.mjs test-v010.cjs test-v011.mjs test-v012.mjs test-v013.mjs test-v014.mjs test-pin.mjs test-xlsx-opening.cjs test-opening-api.mjs; do node "$test"; done
+          for test in test.cjs test-api.mjs test-v07.cjs test-v08.cjs test-v09.mjs test-v010.cjs test-v011.mjs test-v012.mjs test-v013.mjs test-v014.mjs test-pin.mjs test-xlsx-opening.cjs test-opening-api.mjs test-fiscal.cjs test-fiscal-api.mjs; do node "$test"; done
           node tools/smoke-local.mjs
           for f in public/*.js src/*.mjs; do node --check "$f"; done
           node tools/vendor-zxing.mjs
