@@ -1,0 +1,54 @@
+name: Importar código FarmaStock v0.14
+on:
+  push:
+    branches: [main]
+    paths: ['FarmaStock_Publicacao.zip']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: farmastock-importacao
+  cancel-in-progress: false
+jobs:
+  importar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Conferir e extrair pacote autorizado
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f FarmaStock_Publicacao.zip
+          echo '63d3610f1d73e5458297a1ecdc660702775a25853162a969f252b5bcab48ce20  FarmaStock_Publicacao.zip' | sha256sum -c -
+          python3 - <<'PY'
+          import zipfile, pathlib, stat
+          root = pathlib.Path.cwd()
+          with zipfile.ZipFile('FarmaStock_Publicacao.zip') as z:
+              assert len([i for i in z.infolist() if not i.is_dir()]) == 2899
+              for i in z.infolist():
+                  p = pathlib.PurePosixPath(i.filename)
+                  assert not p.is_absolute() and '..' not in p.parts and '.git' not in p.parts
+                  assert not stat.S_ISLNK(i.external_attr >> 16)
+              z.extractall(root)
+          PY
+          test -f src/worker.mjs
+          test -f public/index.html
+          test -f wrangler.toml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Testes locais do código
+        run: |
+          set -e
+          for test in test.cjs test-api.mjs test-v07.cjs test-v08.cjs test-v09.mjs test-v010.cjs test-v011.mjs test-v012.mjs test-v013.mjs test-v014.mjs; do node "$test"; done
+          node tools/smoke-local.mjs
+          for f in public/*.js src/*.mjs; do node --check "$f"; done
+      - name: Publicar código-fonte integral
+        run: |
+          set -e
+          rm FarmaStock_Publicacao.zip
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Importar FarmaStock IA v0.14 para homologação'
+          git push origin HEAD:main
