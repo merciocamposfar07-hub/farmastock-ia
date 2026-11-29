@@ -2,7 +2,7 @@ name: Importar código FarmaStock v0.14
 on:
   push:
     branches: [main]
-    paths: ['FarmaStock_Publicacao.zip']
+    paths: ['FarmaStock_Publicacao.zip', '.github/workflows/importar-farmastock.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -29,7 +29,15 @@ jobs:
                   p = pathlib.PurePosixPath(i.filename)
                   assert not p.is_absolute() and '..' not in p.parts and '.git' not in p.parts
                   assert not stat.S_ISLNK(i.external_attr >> 16)
-              z.extractall(root)
+              for i in z.infolist():
+                  p = pathlib.PurePosixPath(i.filename)
+                  if p.parts[0] == '.github':
+                      if not i.is_dir():
+                          target = root / 'workflow-templates' / pathlib.Path(*p.parts[1:])
+                          target.parent.mkdir(parents=True, exist_ok=True)
+                          target.write_bytes(z.read(i))
+                      continue
+                  z.extract(i, root)
           PY
           test -f src/worker.mjs
           test -f public/index.html
@@ -49,6 +57,7 @@ jobs:
           rm FarmaStock_Publicacao.zip
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -A
+          git add -A -- . ':!.github/workflows'
+          if ! git diff --cached --quiet -- .github/workflows; then exit 1; fi
           git commit -m 'Importar FarmaStock IA v0.14 para homologação'
           git push origin HEAD:main
