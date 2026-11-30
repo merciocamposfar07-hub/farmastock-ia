@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict'),p=require('./public/leaflet-clinical.js');
+assert.deepEqual(p.parseFixed('Tomar 1 cápsula a cada 6 horas por 7 dias.'),{dose:1,interval:6,days:7});
+assert.deepEqual(p.parseFixed('Tomar 1 comprimido de 8 em 8 horas durante 5 dias.'),{dose:1,interval:8,days:5});
+assert.deepEqual(p.parseFixed('Tomar 1 comprimido 12/12 h por 10 dias.'),{dose:1,interval:12,days:10});
+for(const t of ['Tomar 1 ou 2 comprimidos a cada 6 horas por 7 dias.','Tomar 1 cápsula a cada 6 horas por 7 a 10 dias.','Tomar 1 cápsula a cada 6 horas por 7 dias, conforme peso.','Tomar 5 mL a cada 6 horas por 7 dias.'])assert.equal(p.parseFixed(t),null);
+assert.equal(p.packFromPresentation('500 MG CAP DURA CT BL AL PLAS TRANS X 10'),10);
+assert.equal(p.packFromPresentation('500 MG CAP DURA CX 50 BL X 10'),null);
+const sections=[{number:1,text:'Indicação fictícia para teste.'},{number:8,text:'Adultos. Tomar 1 cápsula a cada 6 horas por 7 dias. Administrar com alimentos.'}];const c=p.candidates(sections);assert.equal(c.indications.length,1);assert.equal(c.food.length,1);assert.equal(c.regimens[1].fixed.days,7);
+assert(p.contains(sections[1].text,'Administrar com alimentos.'));assert(!p.contains(sections[1].text,'Administrar sem alimentos.'));
+console.log('Motor clínico: extração literal, dose fixa, rejeição de ambiguidades e conferência de evidência OK (dados sintéticos).');
