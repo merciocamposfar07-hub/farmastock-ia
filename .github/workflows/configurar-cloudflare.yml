@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Revisão r27: convite de dispositivo por QR de URL, link e código copiável.
+# Revisão r28: exclusão definitiva de cadastro, sem apagar trilha de operações.
 on:
   workflow_dispatch:
   push:
@@ -138,11 +138,11 @@ jobs:
           base="https://farmastock-ia-homologacao.merciocamposfar.workers.dev"
           for attempt in range(8):
               try:
-                  with urllib.request.urlopen(urllib.request.Request(base+"/api/health?check=r27",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
+                  with urllib.request.urlopen(urllib.request.Request(base+"/api/health?check=r28",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
                       health=json.load(r)
-                  with urllib.request.urlopen(urllib.request.Request(base+"/api/pin/status?check=r27",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
+                  with urllib.request.urlopen(urllib.request.Request(base+"/api/pin/status?check=r28",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
                       pin=json.load(r)
-                  if health.get("ok") is not True or health.get("revision") != "homologacao-20261130-r27" or not isinstance(pin.get("configured"),bool):
+                  if health.get("ok") is not True or health.get("revision") != "homologacao-20261130-r28" or not isinstance(pin.get("configured"),bool):
                       raise ValueError("Health revision="+str(health.get("revision"))+"; pin configured boolean="+str(isinstance(pin.get("configured"),bool)))
                   with urllib.request.urlopen(urllib.request.Request(base+"/theme.css?check=navy15",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
                       css=r.read().decode("utf-8")

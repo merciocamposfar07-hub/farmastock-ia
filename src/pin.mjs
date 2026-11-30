@@ -55,7 +55,7 @@ export async function pinRoutes(req,env,s,h){
  }
  if(path==='/api/staff/pin/change'&&method==='POST'){
   const b=await body(req);validate(b.pin);let target=s;
-  if(b.id&&b.id!==s.id){allow(s,'staff.manage');target=await one(env,'SELECT * FROM staff WHERE id=?',b.id);if(!target)fail(404,'Funcionário não encontrado.');checkDelegation(s,JSON.parse(target.permissions));}
+  if(b.id&&b.id!==s.id){allow(s,'staff.manage');target=await one(env,"SELECT * FROM staff WHERE id=? AND password_hash<>'deleted-account'",b.id);if(!target)fail(404,'Funcionário não encontrado.');checkDelegation(s,JSON.parse(target.permissions));}
   else {const key=await hash('pin-change|'+s.id);await throttle(key);const prev=await one(env,'SELECT pin_tag FROM staff_pins WHERE staff_id=?',s.id);if(!valid(b.current)||!eq(await tag(env,b.current),prev?.pin_tag))fail(403,'PIN atual incorreto.');}
   const pinTag=await tag(env,b.pin),owner=await one(env,'SELECT staff_id FROM staff_pins WHERE pin_tag=?',pinTag);if(owner&&owner.staff_id!==target.id)fail(409,'PIN indisponível. Escolha outro.');
   await env.DB.batch([stmt(env,'INSERT INTO staff_pins VALUES(?,?) ON CONFLICT(staff_id) DO UPDATE SET pin_tag=excluded.pin_tag',target.id,pinTag),stmt(env,'DELETE FROM sessions WHERE staff_id=?',target.id),stmt(env,'INSERT INTO staff_audit VALUES(?,?,?,?,?,?,?)',crypto.randomUUID(),s.id,target.id,'pin_reset',null,null,now())]);return result({ok:true});
