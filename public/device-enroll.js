@@ -1,5 +1,5 @@
 async function deviceInvite(person){
- render('<h2>Autorizar aparelho</h2><p>'+e(person.name)+' · '+e(person.role)+'</p><p>O código é individual, válido por cinco minutos e só pode ser usado uma vez.</p><div id="deviceQR"></div><button class="secondary" id="deviceBack">Voltar</button>');bind('deviceBack',staff);const v=viewVersion;
+ render('<h2>Autorizar aparelho</h2><p>'+e(person.name)+' · '+e(person.role)+'</p><p>O código é individual, válido por cinco minutos e só pode ser usado uma vez.</p><div id="deviceQR"></div><button class="secondary" id="deviceBack">Voltar</button>');bind('deviceBack',navBack);const v=viewVersion;
  const z=await FarmaMultiFormat.load();if(v!==viewVersion)return;if(!z?.QRCodeWriter)throw Error('Gerador QR indisponível.');
  const invite=await api('staff/pin/invite',{staffId:person.id});if(v!==viewVersion)return;
  const matrix=new z.QRCodeWriter().encode(invite.token.toUpperCase(),z.BarcodeFormat.QR_CODE,280,280,new Map());const cv=document.createElement('canvas');cv.width=matrix.getWidth();cv.height=matrix.getHeight();cv.style.maxWidth='100%';const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);ctx.fillStyle='#000';for(let y=0;y<cv.height;y++)for(let x=0;x<cv.width;x++)if(matrix.get(x,y))ctx.fillRect(x,y,1,1);$('deviceQR').append(cv);
