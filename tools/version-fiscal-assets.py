@@ -5,16 +5,16 @@ root=Path(__file__).resolve().parents[1]/'public'
 scripts=['photo-text.js','ocr-fields.js','operations.js','fiscal-reader.js','fiscal-pdf.js','fiscal-receiving.js','central.js']
 for name in scripts:
     original=root/name
-    copy=root/(original.stem+'-r15.js')
+    copy=root/(original.stem+'-r16.js')
     copy.write_bytes(original.read_bytes())
 for name in ['index.html','central.html','instalar-farmastock.html','instalar-farmastock-v4.html']:
     page=root/name
     html=page.read_text(encoding='utf8')
     for script in scripts:
         old='<script src="'+script+'"></script>'
-        new='<script src="'+Path(script).stem+'-r15.js"></script>'
+        new='<script src="'+Path(script).stem+'-r16.js"></script>'
         assert html.count(old)==1,(name,script)
         html=html.replace(old,new)
     page.write_text(html,encoding='utf8')
-(root/'central-r15.html').write_bytes((root/'central.html').read_bytes())
-print('Fiscal r15: URLs de scripts inéditas, rodapé e página versionada.')
+(root/'central-r16.html').write_bytes((root/'central.html').read_bytes())
+print('Fiscal r16: URLs de scripts inéditas, rodapé e página versionada.')
