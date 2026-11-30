@@ -110,13 +110,15 @@ jobs:
           base="https://farmastock-ia-homologacao.merciocamposfar.workers.dev"
           for attempt in range(8):
               try:
-                  with urllib.request.urlopen(base+"/api/health",timeout=15) as r:
+                  with urllib.request.urlopen(urllib.request.Request(base+"/api/health?check=r3",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
                       health=json.load(r)
-                  with urllib.request.urlopen(base+"/api/pin/status",timeout=15) as r:
+                  with urllib.request.urlopen(urllib.request.Request(base+"/api/pin/status?check=r3",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
                       pin=json.load(r)
-                  if health.get("ok") is not True or health.get("revision") != "homologacao-20261129-r2" or not isinstance(pin.get("configured"),bool):
-                      raise ValueError("Estado não reconhecido")
+                  if health.get("ok") is not True or health.get("revision") != "homologacao-20261129-r3" or not isinstance(pin.get("configured"),bool):
+                      raise ValueError("Health revision="+str(health.get("revision"))+"; pin configured boolean="+str(isinstance(pin.get("configured"),bool)))
                   print("Aplicativo público verificado.")
+                  print("ANVISA_CONFIGURADA="+str(health.get("anvisaConfigured",False)).lower())
+                  print("ANVISA_PDF_PILOTO="+str(health.get("anvisaPdfPilot",False)).lower())
                   print("ATIVACAO_CONFIGURADA="+str(pin["configured"]).lower())
                   print("ADMINISTRADOR_CADASTRADO="+str(pin.get("initialized",False)).lower())
                   break
