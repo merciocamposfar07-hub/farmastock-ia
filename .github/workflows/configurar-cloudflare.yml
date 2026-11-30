@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Revisão r16: DANFE com PMC, rastreio em linha e leitura dedicada da chave.
+# Revisão r16: DANFE com PMC, rastreio, chave e razão social da transportadora.
 on:
   workflow_dispatch:
   push:
