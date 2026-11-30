@@ -57,6 +57,18 @@ export async function bulaRoutes(req,env,s,h){const {allow,result,fail,stmt,one,
  if(p==='/api/bulario/detail'&&req.method==='GET')return result(await detailBula(env,u.searchParams.get('id')||''));
  if(p==='/api/bulario/medication'&&req.method==='GET')return result(await medicationDetail(env,u.searchParams.get('process')||''));
  if(p==='/api/bulario/live-pdf'&&req.method==='POST'){const b=await h.body(req),bytes=await retrieveProfessionalPdf(env,b);return new Response(bytes,{headers:{'Content-Type':'application/pdf','Content-Disposition':'inline; filename="bula-profissional-anvisa.pdf"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});}
+ if(p==='/api/bulario/import-official'&&req.method==='POST'){
+  allow(s,'pharma.manage');const b=await h.body(req),registration=reg(b.registration),presentation=text(b.presentation,300),holder=text(b.holder,300),expedient=text(b.expedient,80);
+  if(!/^\d{13}$/.test(registration)||!presentation||!holder||!expedient)fail(400,'Selecione a apresentação comercial exata para importar.');
+  const bytes=await retrieveProfessionalPdf(env,{...b,registration,holder,expedient});
+  const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+  const found=await one(env,'SELECT id,registration,presentation,holder,expedient,sha256 FROM leaflet_docs WHERE registration=? AND presentation=? AND sha256=?',registration,presentation,sha256);
+  if(found){if(norm(found.holder)!==norm(holder)||found.expedient!==expedient)fail(409,'Metadados divergentes do documento existente.');return result({...found,duplicate:true,clinicalReviewRequired:true});}
+  const id=crypto.randomUUID(),batch=[stmt(env,'INSERT INTO leaflet_docs VALUES(?,?,?,?,?,?,?,?,?)',id,registration,presentation,holder,expedient,'https://consultas.anvisa.gov.br/#/bulario/',sha256,now(),'Importação automática — revisão clínica pendente')];
+  for(let i=0;i<bytes.length;i+=400000)batch.push(stmt(env,'INSERT INTO leaflet_chunks VALUES(?,?,?)',id,i/400000,bytes.slice(i,i+400000)));
+  try{await env.DB.batch(batch)}catch(e){const same=await one(env,'SELECT id,registration,presentation,holder,expedient,sha256 FROM leaflet_docs WHERE registration=? AND presentation=? AND sha256=?',registration,presentation,sha256);if(same&&norm(same.holder)===norm(holder)&&same.expedient===expedient)return result({...same,duplicate:true,clinicalReviewRequired:true});throw e}
+  return result({id,registration,presentation,holder,expedient,sha256,clinicalReviewRequired:true},201);
+ }
  if(p==='/api/bulario/indications'&&req.method==='GET'){
   const q=norm(u.searchParams.get('q')||''),after=text(u.searchParams.get('after')||'',80);
   if(q.length<3||q.length>120)fail(400,'Informe uma indicação de 3 a 120 caracteres.');
