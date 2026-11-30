@@ -27,3 +27,8 @@
 
 /favicon*
   Cache-Control: no-cache, max-age=0, must-revalidate
+
+/FarmaStock-IA.mobileconfig
+  Content-Type: application/x-apple-aspen-config
+  Cache-Control: no-store
+  Content-Disposition: attachment; filename="FarmaStock-IA.mobileconfig"
