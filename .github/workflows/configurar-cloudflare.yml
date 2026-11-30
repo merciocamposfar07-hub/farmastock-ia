@@ -37,6 +37,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/farma-icon-venv"
           "$RUNNER_TEMP/farma-icon-venv/bin/python" -m pip install --disable-pip-version-check --quiet Pillow==11.3.0
           "$RUNNER_TEMP/farma-icon-venv/bin/python" tools/prepare-install-icons.py
+          python3 tools/prepare-webclip.py
           "$RUNNER_TEMP/farma-icon-venv/bin/python" tools/check-install-icons.py
       - name: Testar antes de alterar recursos externos
         run: |
@@ -163,3 +164,22 @@ jobs:
       - name: Verificar ícones v3 e rota de instalação no endereço público
         run: |
           "$RUNNER_TEMP/farma-icon-venv/bin/python" tools/check-install-icons.py https://farmastock-ia-homologacao.merciocamposfar.workers.dev
+      - name: Verificar perfil opcional Web Clip publicado
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import urllib.request, plistlib
+          url='https://farmastock-ia-homologacao.merciocamposfar.workers.dev/FarmaStock-IA.mobileconfig'
+          with urllib.request.urlopen(url,timeout=20) as r:
+              assert r.headers.get_content_type()=='application/x-apple-aspen-config',r.headers.get_content_type()
+              raw=r.read()
+          assert raw==Path('public/FarmaStock-IA.mobileconfig').read_bytes()
+          profile=plistlib.loads(raw)
+          assert profile['PayloadType']=='Configuration' and profile['PayloadRemovalDisallowed'] is False
+          assert len(profile['PayloadContent'])==1
+          clip=profile['PayloadContent'][0]
+          assert clip['PayloadType']=='com.apple.webClip.managed' and clip['IsRemovable'] is True and clip['FullScreen'] is True
+          assert clip['URL']=='https://farmastock-ia-homologacao.merciocamposfar.workers.dev/central'
+          assert clip['Icon']==Path('public/farmastock-ios-v3.png').read_bytes()
+          print('WEBCLIP_PUBLICADO_VALIDADO=true; apenas atalho web e ícone, sem outros payloads.')
+          PY
