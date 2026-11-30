@@ -31,6 +31,13 @@ jobs:
           test -f public/index.html
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_ACCOUNT_ID"
+      - name: Gerar e validar ícones oficiais de instalação
+        run: |
+          set -e
+          python3 -m venv "$RUNNER_TEMP/farma-icon-venv"
+          "$RUNNER_TEMP/farma-icon-venv/bin/python" -m pip install --disable-pip-version-check --quiet Pillow==11.3.0
+          "$RUNNER_TEMP/farma-icon-venv/bin/python" tools/prepare-install-icons.py
+          "$RUNNER_TEMP/farma-icon-venv/bin/python" tools/check-install-icons.py
       - name: Testar antes de alterar recursos externos
         run: |
           set -e
@@ -153,3 +160,6 @@ jobs:
                   else:
                       time.sleep(5)
           PY
+      - name: Verificar instalação iOS no endereço público
+        run: |
+          "$RUNNER_TEMP/farma-icon-venv/bin/python" tools/check-install-icons.py https://farmastock-ia-homologacao.merciocamposfar.workers.dev
