@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Revisão r16: versão verificável no iPhone, URLs inéditas e contraste adaptativo para segunda leitura.
+# Revisão r16: DANFE com PMC, rastreio em linha e leitura dedicada da chave.
 on:
   workflow_dispatch:
   push:
