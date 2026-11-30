@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Interface acessível, navegação por etapas e ambientes real/teste fisicamente isolados.
+# Validar v0.15, travar operações durante a mudança e bloquear gravações após fechar o teste.
 on:
   workflow_dispatch:
   push:
