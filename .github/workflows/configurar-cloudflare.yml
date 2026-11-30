@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Unificar pesquisa do guia farmacêutico e catálogo oficial, preservando conteúdo validado.
+# Separar consultas de estoque e oficiais; ferramentas clínicas opcionais; consulta automática de bula.
 on:
   workflow_dispatch:
   push:
@@ -35,7 +35,7 @@ jobs:
         run: |
           set -e
           node tools/vendor-sync.mjs
-          for test in test.cjs test-api.mjs test-v07.cjs test-v08.cjs test-v09.mjs test-v010.cjs test-v011.mjs test-v012.mjs test-v013.mjs test-v014.mjs test-pin.mjs test-xlsx-opening.cjs test-opening-api.mjs test-fiscal.cjs test-fiscal-api.mjs test-finance.mjs test-finance-history.cjs test-turnover.cjs test-pmc.cjs test-promotion-alerts.mjs test-modes.mjs test-guide-unified.cjs; do node "$test"; done
+          for test in test.cjs test-api.mjs test-v07.cjs test-v08.cjs test-v09.mjs test-v010.cjs test-v011.mjs test-v012.mjs test-v013.mjs test-v014.mjs test-pin.mjs test-xlsx-opening.cjs test-opening-api.mjs test-fiscal.cjs test-fiscal-api.mjs test-finance.mjs test-finance-history.cjs test-turnover.cjs test-pmc.cjs test-promotion-alerts.mjs test-modes.mjs test-guide-unified.cjs test-pharma-menu.cjs; do node "$test"; done
           node tools/smoke-local.mjs
           for f in public/*.js src/*.mjs; do node --check "$f"; done
           node tools/vendor-zxing.mjs
