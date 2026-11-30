@@ -5,6 +5,7 @@ No MDM enrollment, certificates, VPN, permissions or other settings.
 from pathlib import Path
 import plistlib
 import hashlib
+import json
 root=Path(__file__).resolve().parents[1]/'public'
 base='https://farmastock-ia-homologacao.merciocamposfar.workers.dev'
 original=root/'icon-512.png'
@@ -25,4 +26,7 @@ profile={
 out=root/'FarmaStock-IA.mobileconfig'
 out.write_bytes(plistlib.dumps(profile,fmt=plistlib.FMT_XML))
 assert plistlib.loads(out.read_bytes())==profile
+# Worker serves a fixed, public, user-authorized profile, without D1 or authentication.
+module=root.parent/'src'/'webclip-payload.mjs'
+module.write_text('export const webclipPayload = '+json.dumps(out.read_text(),ensure_ascii=True)+';\n',encoding='utf-8')
 print('Perfil opcional Web Clip criado: apenas URL, ícone e atalho removível. Não assinado.')
