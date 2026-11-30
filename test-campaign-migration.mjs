@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';import {readFileSync,readdirSync} from 'node:fs';
+const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');for(const f of readdirSync('migrations').filter(x=>x.endsWith('.sql')).sort())db.exec(readFileSync('migrations/'+f,'utf8'));
+db.prepare("INSERT INTO products VALUES(?,?,?,?,?,?)").run('lot-test','{}',0,'','L1','2030-01-01');
+const ins=db.prepare("INSERT INTO promotion_campaigns VALUES(?,?,?,?,?,?,?,?,?,?,?,?)");
+const add=id=>ins.run(id,'lot-test','Campanha','2026-12-01T00:00:00.000Z','2026-12-10T00:00:00.000Z',900,1000,500,'draft',1,'actor','2026-11-29T00:00:00.000Z');
+add('a');add('b');assert.equal(db.prepare('SELECT count(*) n FROM promotion_campaign_audit').get().n,2);
+db.exec("UPDATE promotion_campaigns SET status='approved',revision=2 WHERE id='a'");assert.equal(db.prepare("SELECT count(*) n FROM promotion_campaign_audit WHERE action='approve'").get().n,1);
+assert.throws(()=>db.exec("UPDATE promotion_campaigns SET status='approved' WHERE id='b'"),/overlapping_campaign/);
+db.exec("UPDATE app_mode SET test_guard=1,mode='real' WHERE id=1");assert.throws(()=>add('c'),/test_environment_closed/);assert.throws(()=>db.exec("UPDATE promotion_campaigns SET status='ended' WHERE id='a'"),/test_environment_closed/);
+db.exec("DELETE FROM promotion_campaign_audit;DELETE FROM promotion_campaigns");assert.equal(db.prepare('SELECT count(*) n FROM promotion_campaigns').get().n,0);
+console.log('Migrações D1 em SQLite: auditoria, sobreposição, bloqueio pós-teste e limpeza OK.');
