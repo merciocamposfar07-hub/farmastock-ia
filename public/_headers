@@ -90,11 +90,11 @@
 /sw.js
   Cache-Control: no-store
 
-/central-r30.html
+/central-r31.html
   Cache-Control: no-store
 
-/central-r30
+/central-r31
   Cache-Control: no-store
 
-/*-r30.js
+/*-r31.js
   Cache-Control: public, max-age=31536000, immutable
