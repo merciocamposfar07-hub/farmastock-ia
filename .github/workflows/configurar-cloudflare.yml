@@ -196,3 +196,5 @@ jobs:
 # Homologar proteção de navegação e mensagens de telas anteriores.
 
 # Revalidar compilação neural modular sem inline de assets.
+
+# Homologar runtime neural CPU/WASM sem JSEP.
