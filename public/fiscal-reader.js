@@ -80,5 +80,32 @@ function danfeTable(text){
 }
 function ocr(text,codes,products,expected={}){const existing=root.FarmaOCR.invoice(text,codes,products),r=existing.rows.map(x=>({...x,sourceFields:{}}));const lines=String(text??'').split(/\r?\n/);for(const l of lines){const m=l.match(/^\s*(\d{8}|\d{12,14})\s+(.{3,120}?)\s+(?:QTD(?:E)?\.?|QUANTIDADE)\s*[:=]\s*(\d{1,6})(?:[,.]0+)?\s*(UN|UND|UNID|UNIDADE|CX|CAIXA)\s*$/i);if(!m||!root.FarmaGS1.gtin(m[1]))continue;const found=r.find(x=>x.code===m[1]);if(found){if(!found.qty){found.qty=m[3];found.unit=m[4]}}else r.push({name:m[2],code:m[1],qty:m[3],unit:m[4],lot:'',expiry:'',ocrSuggestion:true,sourceFields:{linha:l}})}ocrFinancial(text,r);const table=danfeTable(text);if(table.table&&table.rows.length){r.splice(0,r.length,...table.rows);}const header=fiscalHeader(text);if(!existing.meta.supplier)existing.meta.supplier=header.supplier;if(!existing.meta.number)existing.meta.number=header.number;if(!existing.meta.carrier)existing.meta.carrier=header.carrier;if(!existing.meta.issued)existing.meta.issued=header.issued;let recipient=unique(text,/^\s*(?:Destinat[aá]rio|Raz[aã]o Social do Destinat[aá]rio)\s*[:\-]\s*(.{3,180})$/i),recipientCNPJ=unique(text,/^\s*CNPJ\s+(?:do\s+)?Destinat[aá]rio\s*[:\-]\s*([0-9./-]+)\s*$/i);recipient=recipient||header.recipient;recipientCNPJ=recipientCNPJ||header.recipientCNPJ;const normalized=norm(text),start=normalized.search(/DESTINATARIO\s*(?:REMETENTE)?/),part=start>=0?normalized.slice(start,start+1200).split(/CALCULO DO IMPOSTO|TRANSPORTADOR|DADOS DOS PRODUTOS|FATURA/)[0]:'';if(!recipient&&expected.legal_name&&part.includes(norm(expected.legal_name)))recipient=expected.legal_name;if(!recipientCNPJ&&expected.cnpj&&part.replace(/\D/g,'').includes(expected.cnpj))recipientCNPJ=expected.cnpj;if(recipient&&header.carrier&&norm(recipient)===norm(header.carrier))recipient='';if(recipientCNPJ&&header.carrierCNPJ&&recipientCNPJ===header.carrierCNPJ)recipientCNPJ='';if(recipient&&!/\p{L}{3,}/u.test(recipient))recipient='';const key=existing.meta.key;if(key&&root.FarmaOCR.keyValid(key)&&!existing.meta.number)existing.meta.number=String(Number(key.slice(25,34)));existing.meta.fiscal={version:1,recipient,recipientCNPJ,carrierCNPJ:header.carrierCNPJ,supplierCNPJ:unique(text,/^\s*CNPJ\s+(?:do\s+)?(?:Emitente|Fornecedor)\s*[:\-]\s*([0-9./-]+)\s*$/i)||header.supplierCNPJ||(key&&root.FarmaOCR.keyValid(key)?key.slice(6,20):''),header:{'valor total':unique(text,/(?:V\.?\s*TOTAL DA NOTA|VALOR TOTAL DA NOTA)\s*[:\-]?\s*([0-9.,]+)\s*$/i)},lines:[]};return {meta:existing.meta,rows:r,diagnostics:{table:table.table,unread:table.unread,textChars:String(text??'').trim().length}}}
 function sectioned(headerText,tableText,codes,products,expected={}){const h=ocr(headerText,codes,[],expected),t=danfeTable(tableText);return {meta:h.meta,rows:t.rows,diagnostics:{table:t.table,unread:t.unread,textChars:String(headerText).length+String(tableText).length,sectioned:true}}}
-root.FarmaFiscal={norm,xml,ocr,label,ocrFinancial,danfeTable,fiscalDecimal,fiscalHeader,sectioned};if(typeof module!=='undefined')module.exports=root.FarmaFiscal;
+// Recover only visible candidate descriptions from a focused product crop.
+// Do not infer a GTIN, amount, lot, or date from corrupted OCR. The source is retained.
+function draftProductRows(text){
+ const rows=[];
+ for(const raw of String(text||'').split(/\r?\n/)){
+  const line=raw.trim().replace(/^[|[\] ]+/,'').replace(/\|/g,' ').replace(/\s+/g,' ');
+  const m=line.match(/^([A-Z0-9]{3,16})\s+(.{5,180})$/i);if(!m)continue;
+  if(/^(?:DADOS|PADOS|CODIGO|DESCRICAO|NCM|CHAVE|VALOR|TOTAL|LOTE|NOTA|FATURA|CNPJ|DATA)$/i.test(norm(m[1])))continue;
+  const body=m[2],size=body.match(/\b\d[\d.,ºoOsS]{0,5}\s*(?:M[LlIi1]|MG|MCG|KG|G|L|UN|CP|CAPS?)\b/i);
+  if(!size||!/\p{L}{3}/u.test(body.slice(0,size.index)))continue;
+  // An additional traceability/discount anchor is required, preventing loose
+  // prose, addresses or monetary totals from becoming products.
+  const tail=body.slice(size.index+size[0].length);
+  if(!/(?:\b[LVQ]\s*[:.\-]?\s*\d|\bV\s*[:.\-]?\s*[0-9OIl]{5,}|%?\s*DN\s*[:.\-]?\s*[\dI]|%DN|LOTE|VALIDADE)/i.test(tail))continue;
+  const name=body.slice(0,size.index+size[0].length).trim();
+  if(!name||rows.length>=80)continue;
+  rows.push({line:String(rows.length+1),name,code:'',supplierCode:/^\d{4,12}$/.test(m[1])?m[1]:'',qty:'',unit:'',lot:'',expiry:'',ocrSuggestion:true,draftOnly:true,sourceFields:{linha:raw,'codigo_lido':m[1],observacao:'Descrição parcial de OCR. Conferir identificação, quantidade, lote e validade. Nenhum valor presumido.'}});
+ }
+ return rows;
+}
+function recoverKey(meta,text,codes=[]){
+ const candidates=[...new Set([meta.key,...root.FarmaOCR.invoiceKey(text,codes)].filter(k=>root.FarmaOCR.keyValid(k)))];
+ if(candidates.length!==1)return {ok:false,conflict:candidates.length>1};
+ const key=candidates[0],number=String(Number(key.slice(25,34))),cnpj=key.slice(6,20);
+ if((meta.number&&Number(meta.number)!==Number(number))||(meta.fiscal.supplierCNPJ&&meta.fiscal.supplierCNPJ.replace(/\D/g,'')!==cnpj))return {ok:false,conflict:true};
+ meta.key=key;meta.number=number;meta.fiscal.supplierCNPJ=cnpj;return {ok:true,conflict:false};
+}
+root.FarmaFiscal={norm,xml,ocr,label,ocrFinancial,danfeTable,fiscalDecimal,fiscalHeader,sectioned,draftProductRows,recoverKey};if(typeof module!=='undefined')module.exports=root.FarmaFiscal;
 })(globalThis);
