@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Check exact deployed install assets, not merely the health endpoint."""
+from pathlib import Path
+from html.parser import HTMLParser
+from PIL import Image
+import hashlib,io,json,sys,time,urllib.request
+root=Path(__file__).resolve().parents[1]/'public'
+icons={'/apple-touch-icon-v2.png':180,'/apple-touch-icon.png':180,'/apple-touch-icon-167x167.png':167,'/apple-touch-icon-152x152.png':152,'/icon-192.png':192,'/icon-512.png':512}
+class Head(HTMLParser):
+    def __init__(self):
+        super().__init__();self.inhead=False;self.links=[]
+    def handle_starttag(self,tag,attrs):
+        if tag=='head':self.inhead=True
+        if self.inhead and tag=='link':self.links.append(dict(attrs))
+    def handle_endtag(self,tag):
+        if tag=='head':self.inhead=False
+def check(read):
+    for path in ['/', '/central','/central.html']:
+        head=Head();head.feed(read(path,'text/html').decode())
+        for size,icon in [(180,'/apple-touch-icon-v2.png'),(167,'/apple-touch-icon-167x167.png'),(152,'/apple-touch-icon-152x152.png')]:
+            assert any(x.get('rel')=='apple-touch-icon' and x.get('sizes')==f'{size}x{size}' and x.get('href')==icon for x in head.links),path+' sem ícone iOS '+str(size)
+        assert any(x.get('rel')=='manifest' and x.get('href')=='/manifest.webmanifest' for x in head.links),path
+    manifest=json.loads(read('/manifest.webmanifest','manifest'))
+    assert manifest['name']=='FarmaStock IA' and manifest['id']=='/' and manifest['start_url']=='/central.html'
+    for item in manifest['icons']:
+        assert item['src'] in icons and item['sizes']==f"{icons[item['src']]}x{icons[item['src']]}"
+    for path,size in icons.items():
+        data=read(path,'image/png')
+        assert hashlib.sha256(data).digest()==hashlib.sha256((root/path.lstrip('/')).read_bytes()).digest(),path+' diverge do pacote'
+        with Image.open(io.BytesIO(data)) as image:
+            image.load()
+            assert image.format=='PNG' and image.size==(size,size),path+' PNG inválido'
+            if path.startswith('/apple-touch-icon'):assert image.mode=='RGB',path+' não opaco'
+    assert hashlib.sha256(read('/icon-512.png','image/png')).hexdigest()=='cad59439e4f82b0dc8b5cda1453745e1321ca25ab2971f8a8e1a3bffa9eda0b2'
+    assert (root/'apple-touch-icon.png').read_bytes()==(root/'apple-touch-icon-v2.png').read_bytes()
+def local(path,mime):
+    return (root/('index.html' if path=='/' else 'central.html' if path=='/central' else path.lstrip('/'))).read_bytes()
+check(local)
+print('Ícone oficial, tamanhos, HTML e manifesto: pacote aprovado.')
+if len(sys.argv)>1:
+    base=sys.argv[1].rstrip('/')
+    def remote(path,mime):
+        req=urllib.request.Request(base+path,headers={'User-Agent':'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1','Cache-Control':'no-cache'})
+        with urllib.request.urlopen(req,timeout=15) as r:
+            actual=r.headers.get_content_type()
+            assert actual==mime or (mime=='manifest' and actual in ('application/manifest+json','application/json')),path+' MIME '+actual
+            return r.read()
+    for i in range(6):
+        try:
+            check(remote);print('ICONES_IOS_PUBLICADOS_VERIFICADOS=true — HTML público, MIME, dimensões e SHA-256 conferidos.');break
+        except Exception as err:
+            print('Verificação de ícones:',type(err).__name__,str(err)[:200])
+            if i==5:raise
+            time.sleep(5)
