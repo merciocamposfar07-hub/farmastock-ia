@@ -2,7 +2,7 @@ import * as Core from './core.mjs';
 const money=x=>{if(typeof x!=='string'&&typeof x!=='number')return null;const s=String(x).trim();if(!/^\d{1,11}(?:[.,]\d{1,2})?$/.test(s))return null;const [a,b='']=s.replace(',','.').split('.');return Number(a)*100+Number(b.padEnd(2,'0'))};
 const qty=x=>{const s=String(x??'').trim();return /^\d{1,7}(?:[.,]0+)?$/.test(s)&&Number(s.replace(',','.'))>0?Number(s.replace(',','.')):null};
 const textNorm=x=>String(x??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
-const nonMedicine=x=>/^(perfumaria\s*\/\s*cosmeticos|higiene pessoal|suplemento alimentar|outro nao medicamento)$/.test(textNorm(x).trim());
+const nonMedicine=x=>/^(perfumaria\s*\/\s*cosmeticos|higiene pessoal|suplemento alimentar|fralda geriatrica|fralda infantil|absorvente|outro nao medicamento)$/.test(textNorm(x).trim());
 const additions=['vIPI','vICMSST','vFCPST','vII'];
 const credits=['vICMS','vPIS','vCOFINS','vIPI','vICMSST','vFCPST','vII'];
 function fieldSum(fields,tag){const rows=Object.entries(fields||{}).filter(([k])=>k.startsWith('imposto.')&&k.split('.').at(-1)===tag);if(rows.length>1)return null;if(!rows.length)return 0;return money(rows[0][1])}
