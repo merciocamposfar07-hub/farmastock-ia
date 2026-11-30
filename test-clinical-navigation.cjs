@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const src=fs.readFileSync('public/clinical-calculator.js','utf8'),ctx={};vm.createContext(ctx);vm.runInContext(src,ctx);
+assert(ctx.astroReferenceRows('Azitromicina 500').length>=4);
+assert.equal(ctx.astroReferenceRows('Azitromicina 250').length,0);
+assert.equal(ctx.astroReferenceRows('Cefalexina 500').length,0);
+assert.equal(ctx.astroReferenceRows('500').length,0);
+assert(ctx.astroReferenceRows('Azitromicina 500').every(x=>x.referenceOnly&&x.brand==='Astro'&&x.source.startsWith('https://eurofarma.com.br/')&&x.pack===undefined));
+assert(src.includes('return inlineClinicalLeaflet(found.rows[i]'));assert(!src.includes('navOpen(()=>bularioView(found.rows'));
+assert(src.includes("if(!status.configured)return inlineClinicalLeaflet"));
+const a=require('./public/anvisa-catalog.js');
+const fetcher=async uri=>{const p=path.join(__dirname,'public',uri);return{ok:fs.existsSync(p),json:async()=>JSON.parse(fs.readFileSync(p,'utf8'))}};
+(async()=>{const q=await a.search('Azitromicina 500',{fetcher,limit:200});assert(q.total>0);assert(q.rows.some(r=>r[1]==='ASTRO'));assert(q.rows[0][1].toLowerCase().includes('azitromicina'));console.log('Consulta clínica: referência limitada ao Astro 500, busca preservada, princípio ativo priorizado e bula inline OK.')})().catch(e=>{console.error(e);process.exitCode=1});
