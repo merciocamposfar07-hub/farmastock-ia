@@ -36,6 +36,7 @@ async function readLabel(image,options={}){
   });
   creating.then(w=>{if(closed)Promise.resolve(w.terminate()).catch(()=>{})},()=>{});
   worker=await farmaDeadline(creating,60000,'O motor OCR não iniciou em 60 segundos. Tente novamente ou anexe o XML.',signal);
+  if(options.psm){await farmaDeadline(worker.setParameters({tessedit_pageseg_mode:String(options.psm),preserve_interword_spaces:'1'}),10000,'Não foi possível ajustar o layout OCR.',signal);}
   report('Reconhecendo texto',0);
   const result=await farmaDeadline(worker.recognize(image),90000,'O reconhecimento excedeu 90 segundos. Fotografe a nota em partes mais nítidas ou anexe o XML/PDF.',signal);
   return String(result?.data?.text||'').trim();
