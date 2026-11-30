@@ -16,7 +16,7 @@ with Image.open(original) as im:
     color=src.getpixel((256,40))[:3]
     opaque=Image.new('RGBA',src.size,(*color,255))
     opaque.alpha_composite(src)
-    for size,name in [(180,'apple-touch-icon-v2.png'),(180,'farmastock-ios-v3.png'),(180,'apple-touch-icon-v4.png'),(192,'farmastock-install-192-v4.png'),(512,'farmastock-install-512-v4.png'),(512,'farmastock-oficial-ios-v5.png'),(167,'apple-touch-icon-167x167.png'),(152,'apple-touch-icon-152x152.png'),(192,'farmastock-install-192-v3.png'),(512,'farmastock-install-512-v3.png'),(32,'favicon-32.png')]:
+    for size,name in [(180,'apple-touch-icon-v2.png'),(180,'farmastock-ios-v3.png'),(180,'apple-touch-icon-v4.png'),(180,'farmastock-touch-180-v6.png'),(192,'farmastock-install-192-v4.png'),(512,'farmastock-install-512-v4.png'),(512,'farmastock-oficial-ios-v5.png'),(167,'apple-touch-icon-167x167.png'),(152,'apple-touch-icon-152x152.png'),(192,'farmastock-install-192-v3.png'),(512,'farmastock-install-512-v3.png'),(32,'favicon-32.png')]:
         img=opaque.convert('RGB').resize((size,size),Image.Resampling.LANCZOS)
         img.save(root/name,'PNG',optimize=True)
         with Image.open(root/name) as check:

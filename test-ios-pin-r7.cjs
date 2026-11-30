@@ -1,8 +1,8 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const read=p=>fs.readFileSync('public/'+p,'utf8');
 const css=read('theme.css'),html=read('central.html'),m=JSON.parse(read('manifest.webmanifest'));
-assert.equal(html,read('index.html'));assert(html.includes('sizes="512x512" href="/farmastock-oficial-ios-v5.png"'));assert(html.includes('/theme.css?v=clinical-r8'));
-assert(m.icons.some(i=>i.src==='/farmastock-oficial-ios-v5.png'&&i.sizes==='512x512'));assert(html.includes('rel="apple-touch-icon-precomposed"'));assert.equal(m.start_url,'/?app=farmastock-ia');assert.deepEqual(m,JSON.parse(read('manifest-farmastock-ios-v5.webmanifest')));
+assert.equal(html,read('index.html'));assert(html.includes('sizes="180x180" href="/farmastock-touch-180-v6.png"'));assert(html.includes('/theme.css?v=clinical-r8'));
+assert(m.icons.some(i=>i.src==='/farmastock-oficial-ios-v5.png'&&i.sizes==='512x512'));assert(html.includes('rel="apple-touch-icon-precomposed"'));assert.equal(m.start_url,'/?app=farmastock-ia');assert.deepEqual(m,JSON.parse(read('manifest-farmastock-ios-v6.webmanifest')));assert(m.icons.some(i=>i.src==='/farmastock-touch-180-v6.png'&&i.sizes==='180x180'));const landing=read('instalar-farmastock-ios.html');assert(!landing.includes('<script src='));assert(!landing.includes('serviceWorker.register'));assert(landing.includes('location.replace'));
 assert(css.includes('flex-direction:column;align-items:stretch;gap:12px'));assert(css.includes('#view form>#pin+button.wide{display:block;width:100%;min-width:0;min-height:52px;margin:4px 0 0'));
 assert(read('central.js').includes('id="pin"'));assert(read('sw.js').includes('ios-18-pin-r7'));
 console.log('PIN r7: espaçamento e metadados iOS v4 verificados no código.');
