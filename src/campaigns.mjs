@@ -8,7 +8,8 @@ export async function campaignRoutes(req,env,s,h){
  allow(s,'stock.receive');allow(s,'stock.read');
  if(path==='/api/campaigns'&&req.method==='GET'){
  const rows=(await stmt(env,"SELECT c.*,p.data AS product FROM promotion_campaigns c JOIN products p ON p.id=c.product_id ORDER BY c.updated_at DESC LIMIT 200").all()).results;
- const time=now();return result(rows.map(({product,...c})=>({...c,productName:JSON.parse(product).name,phase:c.status==='ended'?'Encerrada':c.status==='draft'?'Rascunho':time<c.starts_at?'Programada':time>=c.ends_at?'Expirada':'Ativa'})));
+ const time=now();const ids=JSON.stringify(rows.map(c=>c.id));const sales=(await stmt(env,`SELECT c.id, COALESCE(SUM(CASE WHEN m.unit='pack' THEN m.quantity WHEN m.unit='strip' THEN m.quantity*1.0/NULLIF(json_extract(m.before_data,'$.stripsPerPack'),0) ELSE 0 END),0) AS packs FROM promotion_campaigns c JOIN promotion_campaign_audit a ON a.campaign_id=c.id AND a.action='approve' LEFT JOIN movements m ON m.product_id=c.product_id AND m.type='sell' AND m.channel='commercial' AND m.created_at>=MAX(c.starts_at,a.created_at) AND m.created_at<MIN(c.ends_at,CASE WHEN c.status='ended' THEN c.updated_at ELSE ? END) WHERE c.id IN (SELECT value FROM json_each(?)) GROUP BY c.id`,time,ids).all()).results;
+ const counts=new Map(sales.map(x=>[x.id,x.packs]));return result(rows.map(({product,...c})=>({...c,productName:JSON.parse(product).name,commercialPacksInPeriod:counts.get(c.id)??null,phase:c.status==='ended'?'Encerrada':c.status==='draft'?'Rascunho':time<c.starts_at?'Programada':time>=c.ends_at?'Expirada':'Ativa'})));
  }
  if(path==='/api/campaigns/save'&&req.method==='POST'){
  const b=await body(req),old=b.id?await one(env,'SELECT * FROM promotion_campaigns WHERE id=?',text(b.id,80)):null;
