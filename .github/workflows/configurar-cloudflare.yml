@@ -43,7 +43,7 @@ jobs:
         run: |
           set -e
           node tools/vendor-sync.mjs
-          for test in test.cjs test-api.mjs test-v07.cjs test-v08.cjs test-v09.mjs test-v010.cjs test-v011.mjs test-v012.mjs test-v013.mjs test-v014.mjs test-pin.mjs test-xlsx-opening.cjs test-opening-api.mjs test-fiscal.cjs test-fiscal-api.mjs test-finance.mjs test-finance-history.cjs test-turnover.cjs test-pmc.cjs test-promotion-alerts.mjs test-modes.mjs test-guide-unified.cjs test-pharma-menu.cjs test-menu-organization.cjs test-theme-graphite.cjs test-review-v015.cjs test-campaign-migration.mjs test-leaflet-clinical.cjs test-clinical-navigation.cjs test-clinical-immediate.cjs; do node "$test"; done
+          for test in test.cjs test-api.mjs test-v07.cjs test-v08.cjs test-v09.mjs test-v010.cjs test-v011.mjs test-v012.mjs test-v013.mjs test-v014.mjs test-pin.mjs test-xlsx-opening.cjs test-opening-api.mjs test-fiscal.cjs test-fiscal-api.mjs test-finance.mjs test-finance-history.cjs test-turnover.cjs test-pmc.cjs test-promotion-alerts.mjs test-modes.mjs test-guide-unified.cjs test-pharma-menu.cjs test-menu-organization.cjs test-theme-graphite.cjs test-review-v015.cjs test-campaign-migration.mjs test-leaflet-clinical.cjs test-clinical-navigation.cjs test-clinical-immediate.cjs test-webclip-route.mjs; do node "$test"; done
           node tools/smoke-local.mjs
           for f in public/*.js src/*.mjs; do node --check "$f"; done
           node tools/vendor-zxing.mjs
@@ -169,9 +169,12 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import urllib.request, plistlib
-          url='https://farmastock-ia-homologacao.merciocamposfar.workers.dev/FarmaStock-IA.mobileconfig'
-          with urllib.request.urlopen(url,timeout=20) as r:
+          url='https://farmastock-ia-homologacao.merciocamposfar.workers.dev/instalar-ios'
+          req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1','Cache-Control':'no-cache'})
+          with urllib.request.urlopen(req,timeout=20) as r:
+              assert r.status==200
               assert r.headers.get_content_type()=='application/x-apple-aspen-config',r.headers.get_content_type()
+              assert 'FarmaStock-IA.mobileconfig' in r.headers.get('Content-Disposition','')
               raw=r.read()
           assert raw==Path('public/FarmaStock-IA.mobileconfig').read_bytes()
           profile=plistlib.loads(raw)
