@@ -1,0 +1,51 @@
+name: Auditar cobertura clínica FarmaStock (somente leitura)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/auditar-base-clinica.yml']
+permissions:
+  contents: read
+jobs:
+  cobertura:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Contar registros clínicos e bulas sem acessar dados pessoais
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.parse,re
+          account=os.environ['CLOUDFLARE_ACCOUNT_ID']
+          token=os.environ['CLOUDFLARE_API_TOKEN']
+          if not re.fullmatch(r'[0-9a-fA-F]{32}',account) or not token:
+              raise SystemExit('Credenciais Cloudflare indisponíveis.')
+          base=f'https://api.cloudflare.com/client/v4/accounts/{account}/d1/database'
+          headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'}
+          def call(url,body=None):
+              req=urllib.request.Request(url,headers=headers,data=None if body is None else json.dumps(body).encode())
+              with urllib.request.urlopen(req,timeout=30) as r: j=json.load(r)
+              if not j.get('success'): raise RuntimeError('Consulta D1 recusada.')
+              return j['result']
+          sql="""SELECT
+          (SELECT count(*) FROM guide g WHERE NOT EXISTS(SELECT 1 FROM guide_withdrawals w WHERE w.guide_id=g.id)) AS registros_nao_retirados,
+          (SELECT count(DISTINCT lower(trim(json_extract(g.data,'$.active')))) FROM guide g WHERE coalesce(trim(json_extract(g.data,'$.active')),'')<>'' AND NOT EXISTS(SELECT 1 FROM guide_withdrawals w WHERE w.guide_id=g.id)) AS principios_ativos_distintos,
+          (SELECT count(*) FROM guide g WHERE json_extract(g.data,'$.dose')>0 AND json_extract(g.data,'$.interval') IN (4,6,8,12,24) AND json_extract(g.data,'$.days')>0 AND NOT EXISTS(SELECT 1 FROM guide_withdrawals w WHERE w.guide_id=g.id)) AS registros_com_dose_intervalo_duracao,
+          (SELECT count(*) FROM leaflet_docs) AS pdfs_arquivados,
+          (SELECT count(*) FROM leaflet_docs d JOIN leaflet_transcriptions t ON t.id=d.id AND t.pdf_sha256=d.sha256) AS transcricoes_conferidas"""
+          for name in ('farmastock-ia-real','farmastock-ia-teste-isolado'):
+              found=[x for x in call(base+'?'+urllib.parse.urlencode({'name':name})) if x.get('name')==name]
+              if len(found)!=1: raise SystemExit('Banco não identificado: '+name)
+              uid=found[0]['uuid']
+              if not re.fullmatch(r'[0-9a-fA-F-]{36}',uid): raise SystemExit('ID inválido')
+              results=call(base+'/'+uid+'/query',{'sql':sql,'params':[]})
+              if len(results)!=1 or not results[0].get('success',True) or len(results[0].get('results',[]))!=1:
+                  raise SystemExit('Resultado da auditoria não confirmado.')
+              result=results[0]['results'][0]
+              if any(type(v)!=int or v<0 for v in result.values()): raise SystemExit('Contagem inválida.')
+              print(name+': '+json.dumps(result,ensure_ascii=False))
+              with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+                  f.write('### '+name+'\n\n'+ '\n'.join('- '+k+': '+str(v) for k,v in result.items())+'\n\n')
+          print('Apenas contagens agregadas. Não comprovam cobertura terapêutica, vigência ou adequação clínica. Nenhum registro alterado.')
+          PY
