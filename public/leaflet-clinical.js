@@ -4,7 +4,7 @@
  function blocks(text){return String(text??'').split(/\n{2,}|(?<=[.!?;])\s+(?=[A-ZÁÉÍÓÚÃÕÂÊÔÇ])/u).map(s=>s.trim()).filter(s=>s.length>=5&&s.length<=1600)}
  function parseFixed(text){const q=norm(text);
  // A fixed regimen is proposed only when all explicit parameters are unique.
- if(/\b(ou|ate|variar|variavel|alternativa|conforme|grave|graves|crianca|pediatrico|kg|peso|renal|hepatica|ajust|aument|reduz)\b/.test(q)||/\d\s*(?:-|–|a)\s*\d/.test(q))return null;
+ if(/\b(nao|evitar|exceto|somente|ou|ate|variar|variavel|alternativa|conforme|grave|graves|crianca|pediatrico|kg|peso|renal|hepatica|ajust|aument|reduz)\b/.test(q)||/\d\s*(?:-|–|a)\s*\d/.test(q))return null;
  const dose=[...q.matchAll(/\b(\d+(?:[,.]\d+)?)\s*(?:comprimido(?:s)?|capsula(?:s)?)\b/g)];
  const interval=[...q.matchAll(/\b(?:a cada\s+(\d+)\s*horas?|de\s+(\d+)\s+em\s+\2\s+horas?|(\d+)\s*\/\s*\3\s*h(?:oras?)?\b)/g)];
  const days=[...q.matchAll(/\b(?:por|durante)\s+(\d+)\s+dias?\b/g)];
