@@ -71,3 +71,18 @@
 /manifest-farmastock-ios-v6.webmanifest
   Content-Type: application/manifest+json
   Cache-Control: no-cache, max-age=0, must-revalidate
+
+/ocr/*
+  Cache-Control: public, max-age=86400
+
+/photo-text.js
+  Cache-Control: no-cache, max-age=0, must-revalidate
+
+/fiscal-receiving.js
+  Cache-Control: no-cache, max-age=0, must-revalidate
+
+/fiscal-reader.js
+  Cache-Control: no-cache, max-age=0, must-revalidate
+
+/operations.js
+  Cache-Control: no-cache, max-age=0, must-revalidate
