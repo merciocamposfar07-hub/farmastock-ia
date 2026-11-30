@@ -1,0 +1,74 @@
+name: Avaliar PP-StructureV3 fiscal
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/avaliar-ppstructure.yml']
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - name: Instalar motor CPU
+        run: |
+          python -m pip install paddlepaddle==3.0.0
+          python -m pip install "paddleocr[doc-parser]==3.0.3"
+      - name: Avaliar estrutura de tabela fiscal sintética
+        run: |
+          python - <<'PY'
+          from PIL import Image, ImageDraw, ImageFont
+          from paddleocr import PPStructureV3
+          import time, pathlib
+          im=Image.new('RGB',(1600,1000),'white')
+          d=ImageDraw.Draw(im)
+          f=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',30)
+          d.text((60,40),'DANFE - DOCUMENTO SINTETICO DE TESTE',font=f,fill='black')
+          xs=[50,650,850,1050,1250,1550]
+          rows=[['PRODUTO','LOTE','QTD','UNITARIO','TOTAL'],['PRODUTO ALFA','A123','12','10,00','120,00'],['PRODUTO BETA','B456','7','20,00','140,00']]
+          for i,row in enumerate(rows):
+              y=220+i*100
+              for j,v in enumerate(row):
+                  d.rectangle((xs[j],y,xs[j+1],y+100),outline='black',width=3)
+                  d.text((xs[j]+12,y+28),v,font=f,fill='black')
+          im.save('danfe-sintetica.png')
+          start=time.monotonic()
+          pipeline=PPStructureV3(device='cpu',use_doc_orientation_classify=False,use_doc_unwarping=False,use_textline_orientation=False)
+          out=pathlib.Path('resultado');out.mkdir()
+          tables=[]
+          for result in pipeline.predict('danfe-sintetica.png'):
+              result.save_to_json(str(out))
+              data=result.json
+              if 'res' in data: data=data['res']
+              for table in data.get('table_res_list',[]):
+                  tables.append(table.get('pred_html',''))
+          from html.parser import HTMLParser
+          class Cells(HTMLParser):
+              def __init__(self): super().__init__();self.rows=[];self.row=None;self.cell=None
+              def handle_starttag(self,t,a):
+                  if t=='tr': self.row=[]
+                  if t in ('td','th'): self.cell=''
+              def handle_data(self,s):
+                  if self.cell is not None:self.cell+=s
+              def handle_endtag(self,t):
+                  if t in ('td','th') and self.cell is not None:
+                      if self.row is not None:self.row.append(' '.join(self.cell.split()))
+                      self.cell=None
+                  if t=='tr' and self.row is not None:self.rows.append(self.row);self.row=None
+          parsed=[]
+          for table in tables:
+              p=Cells();p.feed(table);parsed.extend(p.rows)
+          print('TEMPO_CPU_SEGUNDOS',round(time.monotonic()-start,1))
+          print('LINHAS',parsed)
+          assert all(any(r==expected for r in parsed) for expected in rows[1:]), 'Falha na associação exata produto/lote/quantidade/preço'
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: avaliacao-fiscal-sintetica
+          path: |
+            resultado/
+            danfe-sintetica.png
