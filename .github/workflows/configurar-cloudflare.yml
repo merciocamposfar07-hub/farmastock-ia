@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Revisão r33: confirmar sessão após autorização e testar cookies e acesso real ao início.
+# Homologação: validar também menus simplificados e exportação PDF local antes da publicação.
 on:
   workflow_dispatch:
   push:
