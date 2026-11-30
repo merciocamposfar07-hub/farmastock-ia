@@ -6,12 +6,13 @@
  // Qualificadores de uso não são prova de indicação etária; mantêm busca cadastral.
  const qualifiers=new Set(['pediatrico','pediatrica','infantil','adulto','adulta','crianca']);
  const forms={xarope:'xpe',comprimido:'com',comprimidos:'com',capsula:'cap',capsulas:'cap'};
- function queryParts(q){const raw=tokens(q);return {words:raw.filter(w=>!qualifiers.has(w)).map(w=>forms[w]||w),qualified:raw.some(w=>qualifiers.has(w))}}
- async function search(query,{fetcher=fetch,limit=80}={}){const q=norm(query),compact=q.replace(/[\s.-]/g,''),{words,qualified}=queryParts(q);let kind,keys;
+ function strengths(q){return [...norm(q).matchAll(/(?:^|\s|\()([0-9]+(?:[,.][0-9]+)?)\s*(mg|mcg|g|ui)\b(?:\s*\/\s*(?:([0-9]+(?:[,.][0-9]+)?)\s*)?(ml|g)\b)?/g)].map(m=>[Number(m[1].replace(',','.')),m[2],m[4]||'',m[4]?Number((m[3]||'1').replace(',','.')):0].join('|'))}
+ function queryParts(q){const raw=tokens(q),str=strengths(q),without=norm(q).replace(/(?:^|\s|\()([0-9]+(?:[,.][0-9]+)?)\s*(mg|mcg|g|ui)\b(?:\s*\/\s*(?:([0-9]+(?:[,.][0-9]+)?)\s*)?(ml|g)\b)?/g,' ');return {words:tokens(without).filter(w=>!qualifiers.has(w)).map(w=>forms[w]||w),qualified:raw.some(w=>qualifiers.has(w)),str}}
+ async function search(query,{fetcher=fetch,limit=80}={}){const q=norm(query),compact=q.replace(/[\s.-]/g,''),{words,qualified,str}=queryParts(q);let kind,keys;
  if(/^\d{8,14}$/.test(compact)){kind='ean';keys=[compact.slice(0,4)]}else{kind='name';const candidates=words.filter(x=>/[a-z]/.test(x)&&x.length>=3&&!Object.values(forms).includes(x)&&!['mg','ml','g','mcg','ui','sol','oral','com','cap','xpe'].includes(x));if(!candidates.length)return{rows:[],total:0,short:true,qualified};keys=[...new Set(candidates.map(x=>x.slice(0,3)))].slice(0,4)}
  const meta=await read('manifest.json',fetcher),valid=keys.filter(k=>(kind==='ean'?meta.ean_shards:meta.name_shards).includes(k));if(!valid.length)return{rows:[],total:0,meta,qualified};
  const shards=await Promise.all(valid.map(k=>read(kind+'/'+k+'.json',fetcher))),unique=new Map();
- for(const r of shards.flat()){const rt=tokens([r[1],r[2],r[0]==='C'?r[7]:''].join(' '));if(kind==='ean'?r[0]==='C'&&r[8].includes(compact):words.every(w=>rt.some(t=>/^\d+$/.test(w)?t===w:t.startsWith(w))))unique.set(JSON.stringify(r),r)}
+ for(const r of shards.flat()){const rt=tokens([r[1],r[2],r[0]==='C'?r[7]:''].join(' '));if(kind==='ean'?r[0]==='C'&&r[8].includes(compact):words.every(w=>rt.some(t=>/^\d+$/.test(w)?t===w:t.startsWith(w)))&&str.every(x=>strengths(r[0]==='C'?r[7]:'').includes(x)))unique.set(JSON.stringify(r),r)}
  const result=[...unique.values()];result.sort((a,b)=>(a[0]==='C'?0:a[6]==='Ativo'?1:2)-(b[0]==='C'?0:b[6]==='Ativo'?1:2)||a[1].localeCompare(b[1],'pt-BR')||a[4].localeCompare(b[4]));return {rows:result.slice(0,limit),total:result.length,meta,qualified};}
  root.FarmaAnvisa={search,norm};if(typeof module!=='undefined')module.exports=root.FarmaAnvisa;
 })(typeof globalThis!=='undefined'?globalThis:this);
