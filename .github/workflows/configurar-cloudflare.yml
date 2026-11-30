@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Unificar identidade visual, agrupar relatórios e planilhas e manter Reconsultar compacto.
+# Corrigir fechamento do manipulador de PDF e validar menus e identidade.
 on:
   workflow_dispatch:
   push:
