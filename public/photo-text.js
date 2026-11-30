@@ -20,6 +20,16 @@ function loadOcrEngine(){
  }).catch(err=>{farmaOcrLoading=null;throw err});
  return farmaOcrLoading;
 }
+// Rebuild visual rows from word bounding boxes, not OCR block reading order.
+function fiscalVisualRows(tsv){
+ const words=String(tsv||'').split(/\r?\n/).slice(1).flatMap(line=>{const a=line.split('\t');if(a.length<12||a[0]!=='5')return [];const [x,y,w,h,confidence]=a.slice(6,11).map(Number),text=a.slice(11).join('\t').trim();return text&&Number.isFinite(x)&&Number.isFinite(y)&&w>0&&h>0&&confidence>=25?[{x,y:y+h/2,w,h,text}]:[]});
+ if(!words.length)return '';
+ const heights=words.map(w=>w.h).sort((a,b)=>a-b),median=heights[Math.floor(heights.length/2)],tol=Math.max(2,median*.42),rows=[];
+ for(const w of words.sort((a,b)=>a.y-b.y||a.x-b.x)){
+  let r=rows.find(r=>Math.abs(r.y-w.y)<=tol);if(!r){r={y:w.y,words:[]};rows.push(r)}r.words.push(w);r.y=r.words.reduce((s,a)=>s+a.y,0)/r.words.length;
+ }
+ return rows.sort((a,b)=>a.y-b.y).map(r=>r.words.sort((a,b)=>a.x-b.x).map(w=>w.text).join(' ')).join('\n');
+}
 async function readLabel(image,options={}){
  const progress=options.progress||(()=>{}),signal=options.signal;
  const report=(stage,value)=>{if(!signal?.aborted)progress(stage,value)};
@@ -38,8 +48,8 @@ async function readLabel(image,options={}){
   worker=await farmaDeadline(creating,60000,'O motor OCR não iniciou em 60 segundos. Tente novamente ou anexe o XML.',signal);
   if(options.psm){await farmaDeadline(worker.setParameters({tessedit_pageseg_mode:String(options.psm),preserve_interword_spaces:'1'}),10000,'Não foi possível ajustar o layout OCR.',signal);}
   report('Reconhecendo texto',0);
-  const result=await farmaDeadline(worker.recognize(image),90000,'O reconhecimento excedeu 90 segundos. Fotografe a nota em partes mais nítidas ou anexe o XML/PDF.',signal);
-  return String(result?.data?.text||'').trim();
+  const result=await farmaDeadline(worker.recognize(image,{},options.spatial?{text:true,tsv:true}:{text:true}),90000,'O reconhecimento excedeu 90 segundos. Fotografe a nota em partes mais nítidas ou anexe o XML/PDF.',signal);
+  return options.spatial?(fiscalVisualRows(result?.data?.tsv)||String(result?.data?.text||'').trim()):String(result?.data?.text||'').trim();
  }finally{stop()}
 }
-if(typeof module!=='undefined')module.exports={farmaDeadline};
+if(typeof module!=='undefined')module.exports={farmaDeadline,fiscalVisualRows};
