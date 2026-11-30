@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Revisão r14: cabeçalhos e colunas multilineares, segunda leitura OCR e diagnóstico.
+# Revisão r15: versão verificável no iPhone, URLs inéditas e contraste adaptativo para segunda leitura.
 on:
   workflow_dispatch:
   push:
@@ -53,6 +53,7 @@ jobs:
           node test-fiscal-pdf.mjs
           node test-personal-sync.cjs
           python3 tools/build-pmc.py
+          python3 tools/version-fiscal-assets.py
       - name: Provisionar exclusivamente D1 de homologação
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -137,11 +138,11 @@ jobs:
           base="https://farmastock-ia-homologacao.merciocamposfar.workers.dev"
           for attempt in range(8):
               try:
-                  with urllib.request.urlopen(urllib.request.Request(base+"/api/health?check=r14",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
+                  with urllib.request.urlopen(urllib.request.Request(base+"/api/health?check=r15",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
                       health=json.load(r)
-                  with urllib.request.urlopen(urllib.request.Request(base+"/api/pin/status?check=r14",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
+                  with urllib.request.urlopen(urllib.request.Request(base+"/api/pin/status?check=r15",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
                       pin=json.load(r)
-                  if health.get("ok") is not True or health.get("revision") != "homologacao-20261130-r14" or not isinstance(pin.get("configured"),bool):
+                  if health.get("ok") is not True or health.get("revision") != "homologacao-20261130-r15" or not isinstance(pin.get("configured"),bool):
                       raise ValueError("Health revision="+str(health.get("revision"))+"; pin configured boolean="+str(isinstance(pin.get("configured"),bool)))
                   with urllib.request.urlopen(urllib.request.Request(base+"/theme.css?check=navy15",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
                       css=r.read().decode("utf-8")
@@ -164,6 +165,7 @@ jobs:
       - name: Verificar ícone incorporado e página leve e rota de instalação no endereço público
         run: |
           "$RUNNER_TEMP/farma-icon-venv/bin/python" tools/check-install-icons.py https://farmastock-ia-homologacao.merciocamposfar.workers.dev
+          python3 tools/check-fiscal-release.py https://farmastock-ia-homologacao.merciocamposfar.workers.dev
       - name: Verificar perfil opcional Web Clip publicado
         run: |
           python3 - <<'PY'

@@ -86,3 +86,15 @@
 
 /operations.js
   Cache-Control: no-cache, max-age=0, must-revalidate
+
+/sw.js
+  Cache-Control: no-store
+
+/central-r15.html
+  Cache-Control: no-store
+
+/central-r15
+  Cache-Control: no-store
+
+/*-r15.js
+  Cache-Control: public, max-age=31536000, immutable
