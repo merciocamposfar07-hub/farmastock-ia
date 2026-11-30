@@ -5,7 +5,7 @@ from html.parser import HTMLParser
 from PIL import Image
 import hashlib,io,json,sys,time,urllib.request
 root=Path(__file__).resolve().parents[1]/'public'
-icons={'/apple-touch-icon-v4.png':180,'/farmastock-install-192-v4.png':192,'/farmastock-install-512-v4.png':512,'/apple-touch-icon-v2.png':180,'/apple-touch-icon.png':180,'/apple-touch-icon-167x167.png':167,'/apple-touch-icon-152x152.png':152,'/icon-192.png':192,'/icon-512.png':512,'/farmastock-ios-v3.png':180,'/farmastock-install-192-v3.png':192,'/farmastock-install-512-v3.png':512,'/apple-touch-icon-precomposed.png':180,'/favicon-32.png':32}
+icons={'/farmastock-oficial-ios-v5.png':512,'/apple-touch-icon-v4.png':180,'/farmastock-install-192-v4.png':192,'/farmastock-install-512-v4.png':512,'/apple-touch-icon-v2.png':180,'/apple-touch-icon.png':180,'/apple-touch-icon-167x167.png':167,'/apple-touch-icon-152x152.png':152,'/icon-192.png':192,'/icon-512.png':512,'/farmastock-ios-v3.png':180,'/farmastock-install-192-v3.png':192,'/farmastock-install-512-v3.png':512,'/apple-touch-icon-precomposed.png':180,'/favicon-32.png':32}
 class Head(HTMLParser):
     def __init__(self):
         super().__init__();self.inhead=False;self.links=[]
@@ -15,13 +15,16 @@ class Head(HTMLParser):
     def handle_endtag(self,tag):
         if tag=='head':self.inhead=False
 def check(read):
-    for path in ['/', '/central','/central.html','/instalar-farmastock','/instalar-farmastock.html','/instalar-farmastock-v4','/instalar-farmastock-v4.html']:
+    for path in ['/', '/central','/central.html','/instalar-farmastock','/instalar-farmastock.html','/instalar-farmastock-v4','/instalar-farmastock-v4.html','/?app=farmastock-ia']:
         head=Head();head.feed(read(path,'text/html').decode())
-        assert any(x.get('rel')=='apple-touch-icon' and x.get('href')=='/apple-touch-icon-v4.png' and x.get('sizes')=='180x180' for x in head.links),path+' sem ícone iOS oficial'
-        assert any(x.get('rel')=='shortcut icon' and x.get('href')=='/favicon.ico' for x in head.links),path+' sem favicon'
-        assert any(x.get('rel')=='manifest' and x.get('href')=='/manifest.webmanifest' for x in head.links),path
-    manifest=json.loads(read('/manifest.webmanifest','manifest'))
-    assert manifest['name']=='FarmaStock IA' and manifest['id']=='/' and manifest['start_url']=='/central.html'
+        assert any(x.get('rel')=='apple-touch-icon' and x.get('href')=='/farmastock-oficial-ios-v5.png' and x.get('sizes')=='512x512' for x in head.links),path+' sem ícone iOS oficial'
+        assert any(x.get('rel')=='icon' and x.get('href')=='/farmastock-oficial-ios-v5.png' for x in head.links),path+' sem favicon oficial'
+        assert any(x.get('rel')=='apple-touch-icon-precomposed' and x.get('href')=='/farmastock-oficial-ios-v5.png' for x in head.links),path+' sem ícone precomposed'
+        assert any(x.get('rel')=='manifest' and x.get('href')=='/manifest-farmastock-ios-v5.webmanifest' for x in head.links),path
+    manifest=json.loads(read('/manifest-farmastock-ios-v5.webmanifest','manifest'))
+    assert manifest==json.loads(read('/manifest.webmanifest','manifest'))
+    assert manifest['name']=='FarmaStock IA' and manifest['id']=='/' and manifest['start_url']=='/?app=farmastock-ia'
+    assert manifest['icons'][0]['src']=='/farmastock-oficial-ios-v5.png'
     for item in manifest['icons']:
         assert item['src'] in icons and item['sizes']==f"{icons[item['src']]}x{icons[item['src']]}"
     for path,size in icons.items():
@@ -30,12 +33,12 @@ def check(read):
         with Image.open(io.BytesIO(data)) as image:
             image.load()
             assert image.format=='PNG' and image.size==(size,size),path+' PNG inválido'
-            if path.startswith(('/apple-touch-icon','/farmastock-ios','/farmastock-install')):assert image.mode=='RGB',path+' não opaco'
+            if path.startswith(('/apple-touch-icon','/farmastock-ios','/farmastock-install','/farmastock-oficial')):assert image.mode=='RGB',path+' não opaco'
     assert hashlib.sha256(read('/icon-512.png','image/png')).hexdigest()=='cad59439e4f82b0dc8b5cda1453745e1321ca25ab2971f8a8e1a3bffa9eda0b2'
     with Image.open(io.BytesIO(read('/favicon.ico','ico'))) as image:assert image.format=='ICO' and (32,32) in image.ico.sizes()
     assert (root/'apple-touch-icon.png').read_bytes()==(root/'apple-touch-icon-v2.png').read_bytes()
 def local(path,mime):
-    return (root/('index.html' if path=='/' else 'central.html' if path=='/central' else 'instalar-farmastock.html' if path=='/instalar-farmastock' else 'instalar-farmastock-v4.html' if path=='/instalar-farmastock-v4' else path.lstrip('/'))).read_bytes()
+    return (root/('index.html' if path in ('/','/?app=farmastock-ia') else 'central.html' if path=='/central' else 'instalar-farmastock.html' if path=='/instalar-farmastock' else 'instalar-farmastock-v4.html' if path=='/instalar-farmastock-v4' else path.lstrip('/'))).read_bytes()
 check(local)
 print('Ícone oficial, tamanhos, HTML e manifesto: pacote aprovado.')
 if len(sys.argv)>1:

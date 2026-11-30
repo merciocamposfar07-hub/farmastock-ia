@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Revisão clínica r9: triagem de sintomas, classificação terapêutica e embalagens alternativas.
+# Revisão r10: padrão de instalação iOS alinhado ao CSC, sem modificar o CSC.
 on:
   workflow_dispatch:
   push:
@@ -137,11 +137,11 @@ jobs:
           base="https://farmastock-ia-homologacao.merciocamposfar.workers.dev"
           for attempt in range(8):
               try:
-                  with urllib.request.urlopen(urllib.request.Request(base+"/api/health?check=r9",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
+                  with urllib.request.urlopen(urllib.request.Request(base+"/api/health?check=r10",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
                       health=json.load(r)
-                  with urllib.request.urlopen(urllib.request.Request(base+"/api/pin/status?check=r9",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
+                  with urllib.request.urlopen(urllib.request.Request(base+"/api/pin/status?check=r10",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
                       pin=json.load(r)
-                  if health.get("ok") is not True or health.get("revision") != "homologacao-20261130-r9" or not isinstance(pin.get("configured"),bool):
+                  if health.get("ok") is not True or health.get("revision") != "homologacao-20261130-r10" or not isinstance(pin.get("configured"),bool):
                       raise ValueError("Health revision="+str(health.get("revision"))+"; pin configured boolean="+str(isinstance(pin.get("configured"),bool)))
                   with urllib.request.urlopen(urllib.request.Request(base+"/theme.css?check=navy15",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
                       css=r.read().decode("utf-8")
@@ -161,7 +161,7 @@ jobs:
                   else:
                       time.sleep(5)
           PY
-      - name: Verificar ícones v4 e rota de instalação no endereço público
+      - name: Verificar ícones v5 e rota de instalação no endereço público
         run: |
           "$RUNNER_TEMP/farma-icon-venv/bin/python" tools/check-install-icons.py https://farmastock-ia-homologacao.merciocamposfar.workers.dev
       - name: Verificar perfil opcional Web Clip publicado
