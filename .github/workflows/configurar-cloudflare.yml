@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Tema azul-marinho aprovado, contraste e atualização PWA.
+# Tema azul-marinho aprovado; rota dedicada e ícones de instalação iOS v3.
 on:
   workflow_dispatch:
   push:
@@ -160,6 +160,6 @@ jobs:
                   else:
                       time.sleep(5)
           PY
-      - name: Verificar instalação iOS no endereço público
+      - name: Verificar ícones v3 e rota de instalação no endereço público
         run: |
           "$RUNNER_TEMP/farma-icon-venv/bin/python" tools/check-install-icons.py https://farmastock-ia-homologacao.merciocamposfar.workers.dev
