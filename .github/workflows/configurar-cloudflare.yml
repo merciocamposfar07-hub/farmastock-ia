@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Tema azul-marinho aprovado; rota dedicada e ícones de instalação iOS v3.
+# Tema aprovado; instalação iOS v4 e separação visual do PIN r7.
 on:
   workflow_dispatch:
   push:
@@ -43,7 +43,7 @@ jobs:
         run: |
           set -e
           node tools/vendor-sync.mjs
-          for test in test.cjs test-api.mjs test-v07.cjs test-v08.cjs test-v09.mjs test-v010.cjs test-v011.mjs test-v012.mjs test-v013.mjs test-v014.mjs test-pin.mjs test-xlsx-opening.cjs test-opening-api.mjs test-fiscal.cjs test-fiscal-api.mjs test-finance.mjs test-finance-history.cjs test-turnover.cjs test-pmc.cjs test-promotion-alerts.mjs test-modes.mjs test-guide-unified.cjs test-pharma-menu.cjs test-menu-organization.cjs test-theme-graphite.cjs test-review-v015.cjs test-campaign-migration.mjs test-leaflet-clinical.cjs test-clinical-navigation.cjs test-clinical-immediate.cjs test-webclip-route.mjs; do node "$test"; done
+          for test in test.cjs test-api.mjs test-v07.cjs test-v08.cjs test-v09.mjs test-v010.cjs test-v011.mjs test-v012.mjs test-v013.mjs test-v014.mjs test-pin.mjs test-xlsx-opening.cjs test-opening-api.mjs test-fiscal.cjs test-fiscal-api.mjs test-finance.mjs test-finance-history.cjs test-turnover.cjs test-pmc.cjs test-promotion-alerts.mjs test-modes.mjs test-guide-unified.cjs test-pharma-menu.cjs test-menu-organization.cjs test-theme-graphite.cjs test-review-v015.cjs test-campaign-migration.mjs test-leaflet-clinical.cjs test-clinical-navigation.cjs test-clinical-immediate.cjs test-webclip-route.mjs test-ios-pin-r7.cjs; do node "$test"; done
           node tools/smoke-local.mjs
           for f in public/*.js src/*.mjs; do node --check "$f"; done
           node tools/vendor-zxing.mjs
@@ -137,15 +137,15 @@ jobs:
           base="https://farmastock-ia-homologacao.merciocamposfar.workers.dev"
           for attempt in range(8):
               try:
-                  with urllib.request.urlopen(urllib.request.Request(base+"/api/health?check=r6",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
+                  with urllib.request.urlopen(urllib.request.Request(base+"/api/health?check=r7",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
                       health=json.load(r)
-                  with urllib.request.urlopen(urllib.request.Request(base+"/api/pin/status?check=r6",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
+                  with urllib.request.urlopen(urllib.request.Request(base+"/api/pin/status?check=r7",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
                       pin=json.load(r)
-                  if health.get("ok") is not True or health.get("revision") != "homologacao-20261130-r6" or not isinstance(pin.get("configured"),bool):
+                  if health.get("ok") is not True or health.get("revision") != "homologacao-20261130-r7" or not isinstance(pin.get("configured"),bool):
                       raise ValueError("Health revision="+str(health.get("revision"))+"; pin configured boolean="+str(isinstance(pin.get("configured"),bool)))
                   with urllib.request.urlopen(urllib.request.Request(base+"/theme.css?check=navy15",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
                       css=r.read().decode("utf-8")
-                  if not all(x in css for x in ("--fs-bg:#111f30","--fs-card:#21384e","--accent:#83d5d2")):
+                  if not all(x in css for x in ("--fs-bg:#111f30","--fs-card:#21384e","--accent:#83d5d2","#view form>#pin+button.wide","margin:4px 0 0")):
                       raise ValueError("Paleta azul-marinho não encontrada no CSS publicado")
                   print("TEMA_AZUL_MARINHO_VERIFICADO=true")
                   print("Aplicativo público verificado.")
@@ -161,7 +161,7 @@ jobs:
                   else:
                       time.sleep(5)
           PY
-      - name: Verificar ícones v3 e rota de instalação no endereço público
+      - name: Verificar ícones v4 e rota de instalação no endereço público
         run: |
           "$RUNNER_TEMP/farma-icon-venv/bin/python" tools/check-install-icons.py https://farmastock-ia-homologacao.merciocamposfar.workers.dev
       - name: Verificar perfil opcional Web Clip publicado

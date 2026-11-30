@@ -32,3 +32,12 @@
   Content-Type: application/x-apple-aspen-config
   Cache-Control: no-store
   Content-Disposition: attachment; filename="FarmaStock-IA.mobileconfig"
+
+/instalar-farmastock-v4
+  Cache-Control: no-store
+
+/instalar-farmastock-v4.html
+  Cache-Control: no-store
+
+/theme.css
+  Cache-Control: no-cache, max-age=0, must-revalidate

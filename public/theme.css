@@ -55,3 +55,9 @@ button:disabled{opacity:.65}
 video{background:#14273a}
 #deviceQR canvas{background:white;border-color:white}
 }
+
+/* Login: independent controls with visible clearance, including iPhone Safari. */
+#view form:has(> #pin){display:flex;flex-direction:column;align-items:stretch;gap:12px;min-width:0}
+#view form:has(> #pin)>label{margin:0}
+#view form>#pin{display:block;width:100%;min-width:0;min-height:60px;padding:12px;box-sizing:border-box}
+#view form>#pin+button.wide{display:block;width:100%;min-width:0;min-height:52px;margin:4px 0 0;box-sizing:border-box}
