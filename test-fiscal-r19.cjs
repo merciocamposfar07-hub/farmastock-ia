@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict');require('./public/ocr-fields.js');require('./public/gs1.js');const F=require('./public/fiscal-reader.js');
+const header='DADOS DOS PRODUTOS / SERVIÇOS\n';
+const a=F.danfeTable(header+'COD PROD NCM DESCRIÇÃO CST CFOP UN QTDE VALOR UNITARIO VALOR DESC UN VALOR TOTAL\n1234 96190000 FRALDA TESTE PCT 8 Lote: AB123 Val:31/08/2030 560 5405 UN 10,0000 3,20 0,20 30,00\nDADOS ADICIONAIS');
+assert.equal(a.rows.length,1);assert.equal(a.rows[0].qty,'10');assert.equal(a.rows[0].lot,'AB123');assert.equal(a.rows[0].expiry,'31/08/2030');assert.equal(a.rows[0].sourceFields['prod.vProd'],'30');assert.equal(a.rows[0].code,'');
+const b=F.danfeTable(header+'COD PROD DESCRIÇÃO NCM CST CFOP UN QUANTIDADE VALOR UNITARIO VALOR TOTAL\n1234 PRODUTO FICTICIO 30049099 060 5102 UN 2 10,00 20,00\nLOTE: ABC123\nQTD: 2\nFAB: 01/01/2030\nVAL: 31/12/2030\nDADOS ADICIONAIS');
+assert.equal(b.rows.length,1);assert.equal(b.rows[0].lot,'ABC123');assert.equal(b.rows[0].expiry,'31/12/2030');
+const c=F.danfeTable(header+'COD PROD DESCRIÇÃO NCM CST CFOP UN QTDE VALOR UNITARIO VALOR DESC UN VALOR TOTAL\n1234 PRODUTO TESTE 30049099 060 5102 UN 2 10,00 1,00 18,00\nDADOS ADICIONAIS');assert.equal(c.rows[0].qty,'2');assert.equal(c.rows[0].sourceFields['prod.vProd'],'18');
+const bad=F.danfeTable(header+'COD PROD NCM DESCRIÇÃO CST CFOP UN QTDE VALOR UNITARIO VALOR DESC UN VALOR TOTAL\n1234 96190000 FRALDA TESTE PCT 8 560 5405 UN 10 3,20 0,20 99,00');assert.equal(bad.rows[0].qty,'');assert(bad.rows[0].draftOnly);
+const page=header+'COD PROD DESCRIÇÃO NCM CST CFOP UN QTDE VALOR UNITARIO VALOR TOTAL\n1234 PRODUTO TESTE 30049099 060 5102 UN 2 10,00 20,00\nDADOS ADICIONAIS\n';
+const multi=F.danfeTable(page+page.replace('1234 PRODUTO','1235 OUTRO PRODUTO'));assert.equal(multi.rows.length,2);assert.equal(multi.rows[1].line,'2');
+console.log('Fiscal r19: NCM deslocado, desconto unitário, rastreio multilinear, continuação e rejeição de divergência. Fixtures sintéticas.');

@@ -30,7 +30,7 @@ function fiscalHeader(text){
  const recipientName=named(recipient,label)||named(lines,/^(?:DESTINAT[AÁ]RIO|RAZ[AÃ]O SOCIAL DO DESTINAT[AÁ]RIO)\s*[:\-]\s*(.*)$/i);
  return {number:one(numbers),supplier,issued,recipient:recipientName,recipientCNPJ:cnpjs(recipient),supplierCNPJ:cnpjs(emit),carrier:named(carrier,label),carrierCNPJ:cnpjs(carrier)};
 }
-function danfeTable(text){
+function legacyDanfeTable(text){
  const lines=String(text??'').split(/\r?\n/),start=lines.findIndex(l=>/DADOS (?:DOS|DO) PRODUTOS?|PRODUTOS\s*\/\s*SERVI[CÇ]OS/i.test(l));
  const firstHeader=lines.findIndex((l,i)=>/\bNCM(?:\/SH)?\b/i.test(l)&&/\bCFOP\b/i.test(lines.slice(Math.max(0,i-1),i+3).join(' ')));if(start<0&&firstHeader<0)return {rows:[],unread:0,table:false};
  const rows=[];let unread=0,header=false,last=null,buffer='',headerWindow='',pmc=false;
@@ -78,8 +78,93 @@ function danfeTable(text){
  }
  if(buffer)unread++;return {rows,unread,table:header};
 }
-function ocr(text,codes,products,expected={}){const existing=root.FarmaOCR.invoice(text,codes,products),r=existing.rows.map(x=>({...x,sourceFields:{}}));const lines=String(text??'').split(/\r?\n/);for(const l of lines){const m=l.match(/^\s*(\d{8}|\d{12,14})\s+(.{3,120}?)\s+(?:QTD(?:E)?\.?|QUANTIDADE)\s*[:=]\s*(\d{1,6})(?:[,.]0+)?\s*(UN|UND|UNID|UNIDADE|CX|CAIXA)\s*$/i);if(!m||!root.FarmaGS1.gtin(m[1]))continue;const found=r.find(x=>x.code===m[1]);if(found){if(!found.qty){found.qty=m[3];found.unit=m[4]}}else r.push({name:m[2],code:m[1],qty:m[3],unit:m[4],lot:'',expiry:'',ocrSuggestion:true,sourceFields:{linha:l}})}ocrFinancial(text,r);const table=danfeTable(text);if(table.table&&table.rows.length){r.splice(0,r.length,...table.rows);}const header=fiscalHeader(text);if(!existing.meta.supplier)existing.meta.supplier=header.supplier;if(!existing.meta.number)existing.meta.number=header.number;if(!existing.meta.carrier)existing.meta.carrier=header.carrier;if(!existing.meta.issued)existing.meta.issued=header.issued;let recipient=unique(text,/^\s*(?:Destinat[aá]rio|Raz[aã]o Social do Destinat[aá]rio)\s*[:\-]\s*(.{3,180})$/i),recipientCNPJ=unique(text,/^\s*CNPJ\s+(?:do\s+)?Destinat[aá]rio\s*[:\-]\s*([0-9./-]+)\s*$/i);recipient=recipient||header.recipient;recipientCNPJ=recipientCNPJ||header.recipientCNPJ;const normalized=norm(text),start=normalized.search(/DESTINATARIO\s*(?:REMETENTE)?/),part=start>=0?normalized.slice(start,start+1200).split(/CALCULO DO IMPOSTO|TRANSPORTADOR|DADOS DOS PRODUTOS|FATURA/)[0]:'';if(!recipient&&expected.legal_name&&part.includes(norm(expected.legal_name)))recipient=expected.legal_name;if(!recipientCNPJ&&expected.cnpj&&part.replace(/\D/g,'').includes(expected.cnpj))recipientCNPJ=expected.cnpj;if(recipient&&header.carrier&&norm(recipient)===norm(header.carrier))recipient='';if(recipientCNPJ&&header.carrierCNPJ&&recipientCNPJ===header.carrierCNPJ)recipientCNPJ='';if(recipient&&!/\p{L}{3,}/u.test(recipient))recipient='';const key=existing.meta.key;if(key&&root.FarmaOCR.keyValid(key)&&!existing.meta.number)existing.meta.number=String(Number(key.slice(25,34)));existing.meta.fiscal={version:1,recipient,recipientCNPJ,carrierCNPJ:header.carrierCNPJ,supplierCNPJ:unique(text,/^\s*CNPJ\s+(?:do\s+)?(?:Emitente|Fornecedor)\s*[:\-]\s*([0-9./-]+)\s*$/i)||header.supplierCNPJ||(key&&root.FarmaOCR.keyValid(key)?key.slice(6,20):''),header:{'valor total':unique(text,/(?:V\.?\s*TOTAL DA NOTA|VALOR TOTAL DA NOTA)\s*[:\-]?\s*([0-9.,]+)\s*$/i)},lines:[]};return {meta:existing.meta,rows:r,diagnostics:{table:table.table,unread:table.unread,textChars:String(text??'').trim().length}}}
-function sectioned(headerText,tableText,codes,products,expected={}){const h=ocr(headerText,codes,[],expected),t=danfeTable(tableText);return {meta:h.meta,rows:t.rows,diagnostics:{table:t.table,unread:t.unread,textChars:String(headerText).length+String(tableText).length,sectioned:true}}}
+/* Preloaded structural layouts, not tied to supplier identity. Sources and limitations:
+   docs/LEITOR-FISCAL-LAYOUTS.md. Never infer fiscal quantities from a product name. */
+const DANFE_LAYOUTS=Object.freeze([
+ {id:'nfe55-padrao',label:'NF-e 55 — colunas usuais'},
+ {id:'pmc-rastreio',label:'PMC e rastreabilidade em colunas'},
+ {id:'ncm-antes-descricao',label:'NCM antes da descrição'},
+ {id:'desconto-unitario',label:'Desconto unitário antes do total'},
+ {id:'rastreio-descricao',label:'Rastreabilidade na descrição ou em linhas adicionais'}
+]);
+function fiscalLayout(text){
+ const lines=String(text||'').split(/\r?\n/),idx=lines.findIndex((l,i)=>/\bNCM\s*(?:\/\s*SH)?\b/i.test(l)&&/\bCFOP\b/i.test(lines.slice(Math.max(0,i-1),i+3).join(' ')));
+ if(idx<0)return null;
+ const hdr=norm(lines.slice(Math.max(0,idx-1),idx+1).join(' ')+' '+lines.slice(idx+1,idx+3).filter(l=>!/\d{4}/.test(l)).join(' '));
+ const ncm=hdr.indexOf('NCM'),desc=hdr.indexOf('DESCRICAO');
+ const before=ncm>=0&&desc>=0&&ncm<desc;
+ const pmc=/\bPMC\b/.test(hdr),discount=/\b(?:VALOR|VR|V) DESC(?:ONTO)? UN(?:ITARIO|IT)?\b/.test(hdr);
+ return {id:before?'ncm-antes-descricao':discount?'desconto-unitario':pmc?'pmc-rastreio':'nfe55-padrao',before,pmc,discount,idx};
+}
+function traceFields(row,raw){
+ const texts=String(raw||'');const lot=[...texts.matchAll(/\b(?:N[UÚ]MERO DO LOTE|LOTE|LOT|L)\s*[:.=]\s*([A-Z0-9][A-Z0-9./-]{0,39})/gi)].map(m=>m[1]);
+ const date=[...texts.matchAll(/\b(?:VALIDADE|VAL|VENCIMENTO|VENC|V)\s*[:.=]+\s*(\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2})(?!\d)/gi)].map(m=>m[1]);
+ const fab=[...texts.matchAll(/\b(?:FABRICA[CÇ][AÃ]O|FABR|FAB)\s*[:.=]+\s*(\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2})/gi)].map(m=>m[1]);
+ const qs=[...texts.matchAll(/\b(?:QTDE|QTD|Q)\s*[:.=]\s*(\d[\d.,]*)/gi)].map(m=>fiscalDecimal(m[1]));
+ const unique=a=>[...new Set(a.filter(x=>x!==null))];
+ const l=unique([row.lot,...lot].filter(Boolean)),d=unique([row.expiry,...date].filter(Boolean)),q=unique(qs);
+ const validDate=s=>{const m=s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/),z=m?m[3]+'-'+m[2]+'-'+m[1]:s;const t=new Date(z+'T00:00:00Z');return !Number.isNaN(t.valueOf())&&t.toISOString().slice(0,10)===z};
+ if(row.traceAmbiguous||l.length>1||d.length>1||lot.length>1||date.length>1||q.length>1||(q.length===1&&(!row.qty||Math.abs(q[0]-Number(row.qty))>1e-6))||(d.length&&!validDate(d[0]))){row.lot='';row.expiry='';row.traceAmbiguous=true;return false}
+ row.lot=l[0]||'';row.expiry=d[0]||'';if(fab.length===1&&validDate(fab[0]))row.sourceFields['prod.dFab']=fab[0];if(lot.length||date.length||fab.length)row.sourceFields.rastreio=texts;return true;
+}
+function variantTable(text,profile){
+ const lines=String(text||'').split(/\r?\n/),rows=[];let unread=0,buffer='',last=null,trace=[];
+ const flush=()=>{if(last&&trace.length&&!traceFields(last,trace.join(' ')))unread++;trace=[]};
+ const end=/^(?:DADOS ADICIONAIS|INFORMACOES COMPLEMENTARES|RESERVADO AO FISCO|CALCULO DO ISSQN)/;
+ const header=/\b(?:NCM|CFOP|DESCRICAO DO PRODUTO|VALOR UNITARIO)\b/;
+ // Anchor numeric fiscal columns. Supplier code is never assumed to be GTIN.
+ const after=/^([A-Z0-9][A-Z0-9._/-]{0,29})\s+(.{3,260}?)\s+(\d{8})\s+(\d{2,3})\s+([123567]\d{3})\s+([A-Z]{1,6})\s+([\d.,]+(?:\s+[\d.,]+)+)(?:\s+[%\d., -]+)?$/i;
+ const before=/^([A-Z0-9][A-Z0-9._/-]{0,29})\s+(\d{8})\s+(.{3,260}?)\s+(\d{2,3})\s+([123567]\d{3})\s+([A-Z]{1,6})\s+([\d.,]+(?:\s+[\d.,]+)+)(?:\s+[%\d., -]+)?$/i;
+ for(const raw of lines.slice(profile.idx+1)){
+  let line=raw.replace(/\|/g,' ').trim();if(!line)continue;const n=norm(line);
+  if(end.test(n)){flush();break}
+  if(header.test(n)&&!/^\d/.test(line))continue;
+  let m=(profile.before?before:after).exec(line);
+  if(!m&&buffer){const joined=buffer+' '+line;m=(profile.before?before:after).exec(joined);if(m)line=joined}
+  if(m){
+   flush();buffer='';let description=m[profile.before?3:2],ncm=m[profile.before?2:3],vals=m[7].trim().split(/\s+/).map(fiscalDecimal),i=profile.pmc?1:0;
+   const q=vals[i],u=vals[i+1],discount=profile.discount?vals[i+2]:0,total=vals[i+(profile.discount?3:2)];
+   const valid=[q,u,discount,total].every(Number.isFinite)&&q>0&&u>=0&&discount>=0&&discount<=u&&total>=0&&Math.abs(q*(u-discount)-total)<=Math.max(.02,q*.0001);
+   const name=description.split(/\s+(?:[-–]\s*)?(?:N[UÚ]MERO DO LOTE|LOTE|LOT|L)\s*[:.=]/i)[0].trim();
+   if(!name||!/\p{L}{2}/u.test(name)){unread++;last=null;continue}
+   last={line:String(rows.length+1),name,code:'',supplierCode:m[1],qty:valid?String(q):'',unit:m[6].toUpperCase(),lot:'',expiry:'',ocrSuggestion:true,sourceFields:{linha:line,'prod.cProd':m[1],'prod.xProd':name,'prod.NCM':ncm,'prod.CFOP':m[5],'prod.uCom':m[6].toUpperCase(),layout:profile.id}};
+   if(valid){Object.assign(last.sourceFields,{'prod.qCom':String(q),'prod.vUnCom':String(u),'prod.vProd':String(total)});if(profile.discount)last.sourceFields['desconto unitario lido']=String(discount);}
+   else{last.draftOnly=true;unread++}if(profile.pmc&&Number.isFinite(vals[0]))last.sourceFields.PMC=String(vals[0]);
+   trace=[description];rows.push(last);continue;
+  }
+  if(last&&/^(?:LOTE|LOT|L\s*[:.]|VAL(?:IDADE)?\s*[:.]|VENC(?:IMENTO)?[.: ]|FAB(?:RICA[CÇ][AÃ]O)?[.: ]|QTDE?[.: ]|Q\s*[:.])/i.test(line)){trace.push(line);continue}
+  if(/^[A-Z0-9][A-Z0-9._/-]{0,29}\s+.{3,260}$/i.test(line)&&/^\d/.test(line)&&/\p{L}{2}/u.test(line)){flush();if(buffer)unread++;buffer=line;last=null;continue}
+  if(buffer){unread++;buffer=''}
+ }
+ flush();if(buffer)unread++;return {rows,unread,table:true,layout:profile.id};
+}
+function danfeTable(text){
+ const source=String(text||'');
+ // A repeated product section is a new table, not a reason to discard subsequent pages.
+ const sections=source.split(/(?=^[ \t]*(?:CONTINUA[CÇ][AÃ]O (?:DOS|DO) |DADOS (?:DOS|DO) )PRODUTOS?(?:[ \t]*[/ ]|[ \t]*$))/gmi);
+ const segments=sections.length>1?sections.filter(s=>fiscalLayout(s)): [source];
+ const all=[];let unread=0,table=false,layouts=[];
+ for(const segment of segments.length?segments:[source]){
+  const profile=fiscalLayout(segment);
+  // Use the variant engine for header-declared column changes, otherwise retain
+  // the regression-tested original parser and enrich inline traceability.
+  let result=profile&&(profile.before||profile.discount)?variantTable(segment,profile):legacyDanfeTable(segment);
+  if(profile&&!profile.before&&!profile.discount&&!profile.pmc){
+   const richer=variantTable(segment,profile);
+   // Prefer the stricter parser unless the alternative adds traceability to the same complete rows.
+   if(richer.rows.length===result.rows.length&&richer.rows.length&&richer.rows.every((r,i)=>r.supplierCode===result.rows[i].supplierCode&&r.qty===result.rows[i].qty)&&richer.rows.filter(r=>r.lot&&r.expiry).length>result.rows.filter(r=>r.lot&&r.expiry).length)result=richer;
+  }
+  for(const row of result.rows){
+   const old=row.name;
+   if(/\s+(?:LOTE|LOT)\s*[:.=]/i.test(old)){row.name=old.split(/\s+(?:[-–]\s*)?(?:LOTE|LOT)\s*[:.=]/i)[0].trim();if(!traceFields(row,old))result.unread++;}
+   row.line=String(all.length+1);all.push(row);
+  }
+  unread+=result.unread;table=table||result.table;if(result.table)layouts.push(result.layout||profile?.id||'nfe55-padrao');
+ }
+ return {rows:all,unread,table,layouts:[...new Set(layouts)]};
+}
+function ocr(text,codes,products,expected={}){const existing=root.FarmaOCR.invoice(text,codes,products),r=existing.rows.map(x=>({...x,sourceFields:{}}));const lines=String(text??'').split(/\r?\n/);for(const l of lines){const m=l.match(/^\s*(\d{8}|\d{12,14})\s+(.{3,120}?)\s+(?:QTD(?:E)?\.?|QUANTIDADE)\s*[:=]\s*(\d{1,6})(?:[,.]0+)?\s*(UN|UND|UNID|UNIDADE|CX|CAIXA)\s*$/i);if(!m||!root.FarmaGS1.gtin(m[1]))continue;const found=r.find(x=>x.code===m[1]);if(found){if(!found.qty){found.qty=m[3];found.unit=m[4]}}else r.push({name:m[2],code:m[1],qty:m[3],unit:m[4],lot:'',expiry:'',ocrSuggestion:true,sourceFields:{linha:l}})}ocrFinancial(text,r);const table=danfeTable(text);if(table.table&&table.rows.length){r.splice(0,r.length,...table.rows);}const header=fiscalHeader(text);if(!existing.meta.supplier)existing.meta.supplier=header.supplier;if(!existing.meta.number)existing.meta.number=header.number;if(!existing.meta.carrier)existing.meta.carrier=header.carrier;if(!existing.meta.issued)existing.meta.issued=header.issued;let recipient=unique(text,/^\s*(?:Destinat[aá]rio|Raz[aã]o Social do Destinat[aá]rio)\s*[:\-]\s*(.{3,180})$/i),recipientCNPJ=unique(text,/^\s*CNPJ\s+(?:do\s+)?Destinat[aá]rio\s*[:\-]\s*([0-9./-]+)\s*$/i);recipient=recipient||header.recipient;recipientCNPJ=recipientCNPJ||header.recipientCNPJ;const normalized=norm(text),start=normalized.search(/DESTINATARIO\s*(?:REMETENTE)?/),part=start>=0?normalized.slice(start,start+1200).split(/CALCULO DO IMPOSTO|TRANSPORTADOR|DADOS DOS PRODUTOS|FATURA/)[0]:'';if(!recipient&&expected.legal_name&&part.includes(norm(expected.legal_name)))recipient=expected.legal_name;if(!recipientCNPJ&&expected.cnpj&&part.replace(/\D/g,'').includes(expected.cnpj))recipientCNPJ=expected.cnpj;if(recipient&&header.carrier&&norm(recipient)===norm(header.carrier))recipient='';if(recipientCNPJ&&header.carrierCNPJ&&recipientCNPJ===header.carrierCNPJ)recipientCNPJ='';if(recipient&&!/\p{L}{3,}/u.test(recipient))recipient='';const key=existing.meta.key;if(key&&root.FarmaOCR.keyValid(key)&&!existing.meta.number)existing.meta.number=String(Number(key.slice(25,34)));existing.meta.fiscal={version:1,recipient,recipientCNPJ,carrierCNPJ:header.carrierCNPJ,supplierCNPJ:unique(text,/^\s*CNPJ\s+(?:do\s+)?(?:Emitente|Fornecedor)\s*[:\-]\s*([0-9./-]+)\s*$/i)||header.supplierCNPJ||(key&&root.FarmaOCR.keyValid(key)?key.slice(6,20):''),header:{'valor total':unique(text,/(?:V\.?\s*TOTAL DA NOTA|VALOR TOTAL DA NOTA)\s*[:\-]?\s*([0-9.,]+)\s*$/i)},lines:[]};return {meta:existing.meta,rows:r,diagnostics:{table:table.table,layouts:table.layouts,unread:table.unread,textChars:String(text??'').trim().length}}}
+function sectioned(headerText,tableText,codes,products,expected={}){const h=ocr(headerText,codes,[],expected),t=danfeTable(tableText);return {meta:h.meta,rows:t.rows,diagnostics:{table:t.table,layouts:t.layouts,unread:t.unread,textChars:String(headerText).length+String(tableText).length,sectioned:true}}}
 // Recover only visible candidate descriptions from a focused product crop.
 // Do not infer a GTIN, amount, lot, or date from corrupted OCR. The source is retained.
 function draftProductRows(text){
@@ -107,5 +192,5 @@ function recoverKey(meta,text,codes=[]){
  if((meta.number&&Number(meta.number)!==Number(number))||(meta.fiscal.supplierCNPJ&&meta.fiscal.supplierCNPJ.replace(/\D/g,'')!==cnpj))return {ok:false,conflict:true};
  meta.key=key;meta.number=number;meta.fiscal.supplierCNPJ=cnpj;return {ok:true,conflict:false};
 }
-root.FarmaFiscal={norm,xml,ocr,label,ocrFinancial,danfeTable,fiscalDecimal,fiscalHeader,sectioned,draftProductRows,recoverKey};if(typeof module!=='undefined')module.exports=root.FarmaFiscal;
+root.FarmaFiscal={norm,xml,ocr,label,ocrFinancial,danfeTable,fiscalDecimal,fiscalHeader,sectioned,draftProductRows,recoverKey,DANFE_LAYOUTS,fiscalLayout};if(typeof module!=='undefined')module.exports=root.FarmaFiscal;
 })(globalThis);
