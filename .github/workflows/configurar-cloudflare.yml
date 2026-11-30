@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Tema grafite tecnológico aprovado, contraste e atualização PWA.
+# Tema azul-marinho aprovado, contraste e atualização PWA.
 on:
   workflow_dispatch:
   push:
@@ -135,6 +135,11 @@ jobs:
                       pin=json.load(r)
                   if health.get("ok") is not True or health.get("revision") != "homologacao-20261130-r6" or not isinstance(pin.get("configured"),bool):
                       raise ValueError("Health revision="+str(health.get("revision"))+"; pin configured boolean="+str(isinstance(pin.get("configured"),bool)))
+                  with urllib.request.urlopen(urllib.request.Request(base+"/theme.css?check=navy15",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
+                      css=r.read().decode("utf-8")
+                  if not all(x in css for x in ("--fs-bg:#111f30","--fs-card:#21384e","--accent:#83d5d2")):
+                      raise ValueError("Paleta azul-marinho não encontrada no CSS publicado")
+                  print("TEMA_AZUL_MARINHO_VERIFICADO=true")
                   print("Aplicativo público verificado.")
                   print("ANVISA_CONFIGURADA="+str(health.get("anvisaConfigured",False)).lower())
                   print("ANVISA_PDF_PILOTO="+str(health.get("anvisaPdfPilot",False)).lower())
