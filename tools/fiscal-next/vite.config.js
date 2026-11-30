@@ -1,0 +1,2 @@
+import {defineConfig} from 'vite';import {resolve} from 'node:path';
+export default defineConfig({base:'./',worker:{format:'es'},build:{outDir:resolve(process.cwd(),'../../public/ocr-next'),emptyOutDir:true,assetsInlineLimit:0,target:'es2020',lib:{entry:resolve(process.cwd(),'entry.js'),formats:['es'],fileName:()=> 'reader.mjs'},rollupOptions:{output:{chunkFileNames:'assets/[name]-[hash].mjs',assetFileNames:'assets/[name]-[hash][extname]'}}}});

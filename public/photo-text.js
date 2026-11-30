@@ -30,6 +30,11 @@ function fiscalVisualRows(tsv){
  }
  return rows.sort((a,b)=>a.y-b.y).map(r=>r.words.sort((a,b)=>a.x-b.x).map(w=>w.text).join(' ')).join('\n');
 }
+async function readFiscalNeural(image,options={}){
+ const progress=options.progress||(()=>{}),signal=options.signal,controller=new AbortController(),abort=()=>controller.abort();signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
+ try{progress('Carregando o segundo motor fiscal…');const mod=await farmaDeadline(import('/ocr-next/reader.mjs'),25000,'Motor neural indisponível.',controller.signal);return await farmaDeadline(mod.recognize(image,{signal:controller.signal,progress}),120000,'Motor neural excedeu o tempo limite.',controller.signal);}
+ finally{controller.abort();signal?.removeEventListener('abort',abort);}
+}
 async function readLabel(image,options={}){
  const progress=options.progress||(()=>{}),signal=options.signal;
  const report=(stage,value)=>{if(!signal?.aborted)progress(stage,value)};
