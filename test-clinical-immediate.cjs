@@ -13,5 +13,5 @@ assert.equal(C.summary({...x,form:'Comprimido'},core).calculation,null);
 const ref=ctx.astroReferenceRows('Azitromicina 500')[0];assert.deepEqual(JSON.parse(JSON.stringify(C.summary(ref,core).packages)),[{pack:2,boxes:2},{pack:3,boxes:1},{pack:5,boxes:1}]);
 const opts=[{dataset:{clinicalOption:'0'}}];el('clinicalIndications').querySelectorAll=s=>s==='[data-clinical-option]'?opts:[];
 (async()=>{await ctx.clinicalCalculator();el('clinicalSearch').value='Exemplo sintético';el('clinicalSearch').oninput();assert.equal(typeof opts[0].onclick,'function');opts[0].onclick();const html=el('clinicalSelection').innerHTML;
-for(const word of ['Substância de teste','Via de administração','Oral','A cada 6 horas','4 comprimido','7 dias','06:00 · 12:00 · 18:00 · 00:00','Com alimento','28 comprimido','3 caixa(s) de 10'])assert(html.includes(word),word);
+for(const word of ['Substância de teste','Via de administração','Oral','A cada 6 horas (6/6 h)','4 comprimido','7 dias','06:00 · 12:00 · 18:00 · 00:00','Com alimento','28 comprimido','3 caixa(s) de 10'])assert(html.includes(word),word);
 assert(!html.includes('clinicalConfirm'));assert(!html.includes('refConfirm'));console.log('Seleção clínica: painel completo imediato, via, horários, quantidades e embalagens; sem segundo clique. Dados sintéticos.');})().catch(e=>{console.error(e);process.exitCode=1});

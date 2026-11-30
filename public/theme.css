@@ -61,3 +61,20 @@ video{background:#14273a}
 #view form:has(> #pin)>label{margin:0}
 #view form>#pin{display:block;width:100%;min-width:0;min-height:60px;padding:12px;box-sizing:border-box}
 #view form>#pin+button.wide{display:block;width:100%;min-width:0;min-height:52px;margin:4px 0 0;box-sizing:border-box}
+
+/* Mobile layout: constrain content at its source, including long clinical URLs. */
+@media screen {
+ html,body{width:100%;max-width:100%;overflow-x:clip}
+ main{width:100%;min-width:0;max-width:760px;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+ #view,#view section,#view form,#view details,#view .item,#view .panel,#view .grid,#view .row{min-width:0;max-width:100%}
+ #view p,#view a,#view b,#view strong,#view small,#view label,#view summary,#view h2,#view h3,#view h4,#view button{overflow-wrap:anywhere;word-break:normal;white-space:normal}
+ #view p[style*="pre-wrap"]{white-space:pre-wrap}
+ #view button,#view input,#view select,#view textarea,#view iframe,#view img,#view canvas{max-width:100%;min-width:0}
+ #view .row>*{min-width:0;max-width:100%}
+ #view .tablewrap{max-width:100%;overflow-x:auto}
+ #clinicalIndications button{margin:0 0 8px}
+ #clinicalSelection,#clinicalCatalog,#clinicalManual,#clinicalSearchForm{width:100%;max-width:100%;min-width:0}
+ .clinical-result .item p{margin:5px 0 0;line-height:1.5}
+ .clinical-source{overflow-wrap:anywhere}
+ @media(max-width:480px){#clinicalManualPanel .grid,#clinicalAdjustPanel .grid{grid-template-columns:minmax(0,1fr)}}
+}
