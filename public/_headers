@@ -1,0 +1,29 @@
+/
+  Cache-Control: no-cache, max-age=0, must-revalidate
+
+/central
+  Cache-Control: no-cache, max-age=0, must-revalidate
+
+/central.html
+  Cache-Control: no-cache, max-age=0, must-revalidate
+
+/instalar-farmastock
+  Cache-Control: no-cache, max-age=0, must-revalidate
+
+/instalar-farmastock.html
+  Cache-Control: no-cache, max-age=0, must-revalidate
+
+/manifest.webmanifest
+  Cache-Control: no-cache, max-age=0, must-revalidate
+
+/apple-touch-icon*
+  Cache-Control: no-cache, max-age=0, must-revalidate
+
+/farmastock-ios-v3.png
+  Cache-Control: no-cache, max-age=0, must-revalidate
+
+/farmastock-install-*
+  Cache-Control: no-cache, max-age=0, must-revalidate
+
+/favicon*
+  Cache-Control: no-cache, max-age=0, must-revalidate
