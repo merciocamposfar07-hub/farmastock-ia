@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Revisão r29: QR compacto, inicialização segura, teste real de formulário e gestão exclusiva do administrador.
+# Revisão r30: exclusão definitiva e gestão exclusiva administrativa; candidato QR separado da publicação.
 on:
   workflow_dispatch:
   push:
@@ -49,8 +49,7 @@ jobs:
           node tools/vendor-zxing.mjs
           node test-scanner-real.cjs
           node test-qr-enroll.cjs
-          npm install --prefix "$RUNNER_TEMP/farma-enroll-browser" --no-save --ignore-scripts playwright-core@1.56.1
-          NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" node test-enroll-browser.cjs
+          node test-staff-delete-ui.cjs
           node tools/vendor-pdf.mjs
           node test-fiscal-pdf.mjs
           node test-personal-sync.cjs
@@ -140,11 +139,11 @@ jobs:
           base="https://farmastock-ia-homologacao.merciocamposfar.workers.dev"
           for attempt in range(8):
               try:
-                  with urllib.request.urlopen(urllib.request.Request(base+"/api/health?check=r29",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
+                  with urllib.request.urlopen(urllib.request.Request(base+"/api/health?check=r30",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
                       health=json.load(r)
-                  with urllib.request.urlopen(urllib.request.Request(base+"/api/pin/status?check=r29",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
+                  with urllib.request.urlopen(urllib.request.Request(base+"/api/pin/status?check=r30",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
                       pin=json.load(r)
-                  if health.get("ok") is not True or health.get("revision") != "homologacao-20261130-r29" or not isinstance(pin.get("configured"),bool):
+                  if health.get("ok") is not True or health.get("revision") != "homologacao-20261130-r30" or not isinstance(pin.get("configured"),bool):
                       raise ValueError("Health revision="+str(health.get("revision"))+"; pin configured boolean="+str(isinstance(pin.get("configured"),bool)))
                   with urllib.request.urlopen(urllib.request.Request(base+"/theme.css?check=navy15",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
                       css=r.read().decode("utf-8")
