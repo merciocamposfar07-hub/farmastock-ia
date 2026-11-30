@@ -21,37 +21,37 @@ body{background:linear-gradient(180deg,#d9e9ee 0,#e7f0f3 260px,#edf3f5 100%);min
 section{border-color:#b8ccd5;box-shadow:0 2px 8px #1034590a}
 @media print{body{background:white}.brand{border-bottom:0}}
 
-/* Approved graphite technology palette. Screen only; printed reports retain a light paper theme. */
+/* Approved navy blue palette. Screen only; printed reports retain a light paper theme. */
 @media screen {
-:root{color-scheme:dark;--navy:#353f42;--green:#8be6b1;--accent:#55d6be;--fs-bg:#242b2d;--fs-card:#353f42;--fs-input:#202729;--fs-border:#73888a;--fs-text:#ffffff;--fs-secondary:#edf6f4;background:var(--fs-bg);color:var(--fs-text)}
+:root{color-scheme:dark;--navy:#21384e;--green:#8be6b1;--accent:#83d5d2;--fs-bg:#111f30;--fs-card:#21384e;--fs-input:#14273a;--fs-border:#58768e;--fs-text:#ffffff;--fs-secondary:#dce8ef;background:var(--fs-bg);color:var(--fs-text)}
 html,body{background:var(--fs-bg);color:var(--fs-text)}
 body{background-image:none}
-.brand{border-bottom-color:#627d7b}.brand h1,.brand p,.brand b,h1,h2,h3,h4,label,legend,summary{color:#fff}
-.muted,.tile small,footer{color:#edf6f4!important;opacity:1}
-footer{border-top-color:#627d7b}footer strong,footer span{color:#edf6f4}
-section,.panel,.tile{background:var(--fs-card);color:var(--fs-text);border-color:#65797b;box-shadow:none}
-.item{border-bottom-color:#728587}
+.brand{border-bottom-color:#49667b}.brand h1,.brand p,.brand b,h1,h2,h3,h4,label,legend,summary{color:#fff}
+.muted,.tile small,footer{color:#dce8ef!important;opacity:1}
+footer{border-top-color:#49667b}footer strong,footer span{color:#dce8ef}
+section,.panel,.tile{background:var(--fs-card);color:var(--fs-text);border-color:#49667b;box-shadow:none}
+.item{border-bottom-color:#58768e}
 button,button.secondary,.listbutton,.module,.module.green,.module.slate,.scan{background:var(--fs-card);color:#fff;border:1px solid var(--fs-border);box-shadow:none}
-button:not(.secondary):not(.listbutton):not(.module):not(.scan){background:#55d6be;color:#142c28;border-color:#55d6be}
-.module,.module.green,.module.slate{border-left:4px solid #55d6be}
-.module .module-icon,.menu-arrow,.module small{color:#55d6be}
-.module small{color:#edf6f4}
-.menu-icon{background:#293b3a;color:#55d6be}
+button:not(.secondary):not(.listbutton):not(.module):not(.scan){background:#2b5069;color:#fff;border-color:#83d5d2}
+.module,.module.green,.module.slate{border-left:4px solid #83d5d2}
+.module .module-icon,.menu-arrow,.module small{color:#83d5d2}
+.module small{color:#dce8ef}
+.menu-icon{background:#1a3044;color:#83d5d2}
 .menu-title{color:#fff}
-input,select,textarea{background:var(--fs-input);color:#fff;border-color:#8da2a4;caret-color:#55d6be}
-input::placeholder,textarea::placeholder{color:#e0e9e7;opacity:1}
-input[type=checkbox],input[type=radio],input[type=range],progress{accent-color:#55d6be}
-input[type=file]::file-selector-button{background:#353f42;color:#fff;border:1px solid #8da2a4;border-radius:8px;padding:8px}
-option{background:#242b2d;color:#fff}
-a{color:#83ead7;text-decoration-color:#83ead7}
-.tag{background:#293b3a;color:#fff;border:1px solid #65797b}
+input,select,textarea{background:var(--fs-input);color:#fff;border-color:#7292aa;caret-color:#83d5d2}
+input::placeholder,textarea::placeholder{color:#d4e0e9;opacity:1}
+input[type=checkbox],input[type=radio],input[type=range],progress{accent-color:#83d5d2}
+input[type=file]::file-selector-button{background:#21384e;color:#fff;border:1px solid #7292aa;border-radius:8px;padding:8px}
+option{background:#111f30;color:#fff}
+a{color:#9ce7e3;text-decoration-color:#9ce7e3}
+.tag{background:#1a3044;color:#fff;border:1px solid #49667b}
 .notice{background:#3d3629;color:#ffe1a0;border-left-color:#e6b94f}
 .ok,.num{color:#8be6b1}.error{color:#ffaaaa}
-th{background:#293638;color:#fff}td,th{border-bottom-color:#728587}
-#msg:not(:empty){background:#353f42;color:#fff;border-color:#8da2a4}
+th{background:#1a3044;color:#fff}td,th{border-bottom-color:#58768e}
+#msg:not(:empty){background:#21384e;color:#fff;border-color:#7292aa}
 #msg.error:not(:empty){color:#ffaaaa}#msg.ok:not(:empty){color:#8be6b1}
-button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #55d6be;outline-offset:3px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #83d5d2;outline-offset:3px}
 button:disabled{opacity:.65}
-video{background:#202729}
+video{background:#14273a}
 #deviceQR canvas{background:white;border-color:white}
 }
