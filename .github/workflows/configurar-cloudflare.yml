@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Tema aprovado; instalação iOS v4 e separação visual do PIN r7.
+# Revisão clínica r8: revalidar scripts sem query e com Cache-Control explícito.
 on:
   workflow_dispatch:
   push:

@@ -41,3 +41,9 @@
 
 /theme.css
   Cache-Control: no-cache, max-age=0, must-revalidate
+
+/central.js
+  Cache-Control: no-cache, max-age=0, must-revalidate
+
+/clinical-calculator.js
+  Cache-Control: no-cache, max-age=0, must-revalidate
