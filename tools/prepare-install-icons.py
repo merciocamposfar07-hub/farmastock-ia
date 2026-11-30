@@ -2,6 +2,8 @@
 """Derive installation icons from the exact official image approved by the owner."""
 from pathlib import Path
 import hashlib
+import base64
+import re
 from PIL import Image
 root=Path(__file__).resolve().parents[1]/'public'
 original=root/'icon-512.png'
@@ -25,6 +27,19 @@ with Image.open(original) as im:
     (root/'apple-touch-icon-precomposed.png').write_bytes((root/'farmastock-ios-v3.png').read_bytes())
     opaque.convert('RGB').save(root/'favicon.ico',format='ICO',sizes=[(16,16),(32,32),(48,48)])
     src.resize((192,192),Image.Resampling.LANCZOS).save(root/'icon-192.png','PNG',optimize=True)
+# iOS 27 installation sheet may fail a separate network fetch of the touch icon.
+# Embed the exact generated PNG in the HTML at build time. Keep ordinary favicon
+# and manifest URLs intact for other platforms. Idempotent on repeated builds.
+touch_data='data:image/png;base64,'+base64.b64encode((root/'farmastock-touch-180-v6.png').read_bytes()).decode('ascii')
+for name in ['index.html','central.html','instalar-farmastock-ios.html']:
+    page=root/name
+    html=page.read_text(encoding='utf-8')
+    for rel in ['apple-touch-icon','apple-touch-icon-precomposed']:
+        pattern=r'(<link rel="'+rel+r'" sizes="180x180" href=")[^"]+(">)'
+        html,count=re.subn(pattern,lambda match:match.group(1)+touch_data+match.group(2),html)
+        assert count==1,(name,rel,count)
+    page.write_text(html,encoding='utf-8')
+print('Apple Touch Icon incorporado diretamente ao HTML, sem requisição externa na instalação.')
 (root/'instalar-farmastock.html').write_bytes((root/'central.html').read_bytes())
 (root/'instalar-farmastock-v4.html').write_bytes((root/'central.html').read_bytes())
 print('Ícones iOS gerados a partir do original oficial com SHA-256 conferido; 180, 167, 152 e 192 px.')
