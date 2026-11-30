@@ -90,19 +90,19 @@
 /sw.js
   Cache-Control: no-store
 
-/central-r32.html
+/central-r33.html
   Cache-Control: no-store
 
-/central-r32
+/central-r33
   Cache-Control: no-store
 
-/*-r32.js
+/*-r33.js
   Cache-Control: public, max-age=31536000, immutable
 
-/autorizar-r32
+/autorizar-r33
   Cache-Control: no-store
   Referrer-Policy: no-referrer
 
-/autorizar-r32.html
+/autorizar-r33.html
   Cache-Control: no-store
   Referrer-Policy: no-referrer
