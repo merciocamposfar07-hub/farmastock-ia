@@ -191,3 +191,5 @@ jobs:
           assert clip['Icon']==Path('public/farmastock-ios-v3.png').read_bytes()
           print('WEBCLIP_PUBLICADO_VALIDADO=true; apenas atalho web e ícone, sem outros payloads.')
           PY
+
+# Homologar proteção de navegação e mensagens de telas anteriores.
