@@ -223,3 +223,5 @@ jobs:
 # Publish unified sales history
 
 # Validate new sales history menu
+
+# Exercise actual pending sale persistence and history in isolated test database
