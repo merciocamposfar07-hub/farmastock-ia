@@ -200,3 +200,5 @@ jobs:
 # Homologar runtime neural CPU/WASM sem JSEP.
 
 # Homologar URLs fiscais imutáveis por hash de conteúdo.
+
+# Republicar HTML com referências de conteúdo corrigidas e aliases de autorização.
