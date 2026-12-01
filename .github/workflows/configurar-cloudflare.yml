@@ -235,3 +235,5 @@ jobs:
 # Revalidate every published asset with bounded propagation retries
 
 # Validate mixed photo region recognition
+
+# Validate quantity-based sale reversal
