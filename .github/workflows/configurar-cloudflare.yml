@@ -229,3 +229,5 @@ jobs:
 # Validate audited sale cancellation
 
 # Verify cancellation cleanup order
+
+# Validate photo region fallback
