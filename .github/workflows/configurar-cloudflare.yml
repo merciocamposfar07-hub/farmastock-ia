@@ -215,3 +215,5 @@ jobs:
 # Validate checkout with unresolved inventory links
 
 # Revalidate combined pending checkout contract
+
+# Recheck unresolved-only sale guard
