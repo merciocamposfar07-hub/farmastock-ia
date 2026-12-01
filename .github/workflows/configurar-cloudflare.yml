@@ -227,3 +227,5 @@ jobs:
 # Exercise actual pending sale persistence and history in isolated test database
 
 # Validate audited sale cancellation
+
+# Verify cancellation cleanup order
