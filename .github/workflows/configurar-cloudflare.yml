@@ -243,3 +243,5 @@ jobs:
 # Validate purchase reversal endpoint and interface
 
 # Revalidate administrative menu with purchase cancellation coverage
+
+# Validate canceled purchase financial reporting
