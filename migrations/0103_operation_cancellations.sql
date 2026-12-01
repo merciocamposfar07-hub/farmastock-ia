@@ -1,0 +1,1 @@
+CREATE TABLE operation_cancellations (batch_id TEXT PRIMARY KEY REFERENCES batches(id), actor_id TEXT NOT NULL REFERENCES staff(id), actor_name TEXT NOT NULL, reason TEXT NOT NULL, created_at TEXT NOT NULL);
