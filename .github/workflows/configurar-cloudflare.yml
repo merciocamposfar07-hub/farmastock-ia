@@ -219,3 +219,5 @@ jobs:
 # Recheck unresolved-only sale guard
 
 # Verify exact asset propagation on all entry routes
+
+# Publish unified sales history
