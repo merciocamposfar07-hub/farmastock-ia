@@ -23,3 +23,5 @@ jobs:
           bash tools/fiscal-next/build.sh
           export CHROME_PATH="$(command -v google-chrome || command -v chromium)"
           node tools/fiscal-next/test.cjs
+
+# Validar exports preservados no bundle neural.
