@@ -198,3 +198,5 @@ jobs:
 # Revalidar compilação neural modular sem inline de assets.
 
 # Homologar runtime neural CPU/WASM sem JSEP.
+
+# Homologar URLs fiscais imutáveis por hash de conteúdo.
