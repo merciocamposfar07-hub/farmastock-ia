@@ -217,3 +217,5 @@ jobs:
 # Revalidate combined pending checkout contract
 
 # Recheck unresolved-only sale guard
+
+# Verify exact asset propagation on all entry routes
