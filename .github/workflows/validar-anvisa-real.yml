@@ -1,0 +1,55 @@
+name: Validar Anvisa real
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/validar-anvisa-real.yml']
+permissions:
+  contents: read
+jobs:
+  anvisa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Consultar Anvisa com credenciais protegidas
+        env:
+          ANVISA_CLIENT_ID: ${{ secrets.ANVISA_CLIENT_ID }}
+          ANVISA_CLIENT_SECRET: ${{ secrets.ANVISA_CLIENT_SECRET }}
+          ANVISA_PUBLIC_PDF_ENABLED: '1'
+        run: |
+          node --input-type=module <<'JS'
+          import {searchBulas,detailBula,medicationDetail,retrieveProfessionalPdf} from './src/bulario.mjs';
+          const env=process.env;
+          let stage='autenticacao';
+          const transport=async (url,opts)=>{
+            const r=await fetch(url,opts);
+            console.log('HTTP',new URL(url).hostname,r.status);
+            return r;
+          };
+          try {
+            const s=await searchBulas(env,'KEFLEX',transport);
+            console.log('CONSULTA_BULARIO_OK',s.rows.length);
+            if(!s.rows.length)throw Error('Sem resultados');
+            stage='detalhe';
+            const row=s.rows.find(x=>x.professional)||s.rows[0];
+            const d=await detailBula(env,row.id,transport);
+            console.log('DETALHE_OK',Boolean(d.current));
+            stage='medicamento';
+            const p=String(row.process).replace(/\D/g,'');
+            if(p.length!==17)throw Error('Processo indisponivel');
+            const m=await medicationDetail(env,p,transport);
+            console.log('MEDICAMENTO_OK',m.presentations.length);
+            stage='pdf';
+            const bytes=await retrieveProfessionalPdf(env,row,transport);
+            console.log('PDF_VALIDO',bytes.length);
+          } catch(e) {
+            console.log('FALHA_ETAPA',stage,'STATUS',e.status||'indeterminado');
+            process.exitCode=1;
+          }
+          JS
