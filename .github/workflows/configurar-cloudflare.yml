@@ -213,3 +213,5 @@ jobs:
 # Homologate fractional pending sales and unit migration
 
 # Validate checkout with unresolved inventory links
+
+# Revalidate combined pending checkout contract
