@@ -241,3 +241,5 @@ jobs:
 # Validate commercial sales with insufficient stock
 
 # Validate purchase reversal endpoint and interface
+
+# Revalidate administrative menu with purchase cancellation coverage
