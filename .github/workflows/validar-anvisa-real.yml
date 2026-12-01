@@ -69,3 +69,5 @@ jobs:
             process.exitCode=1;
           }
           JS
+
+# Nova validacao apos atualizacao das credenciais pelo titular.
