@@ -18,3 +18,23 @@ function fiscalLocalContrast(ctx,w,h){
  for(let x=0;x<w;x++){let sum=0;for(let k=-radius;k<=radius;k++)sum+=tmp[Math.max(0,Math.min(h-1,k))*w+x];for(let y=0;y<h;y++){const i=y*w+x,p=4*i,v=Math.max(0,Math.min(255,Math.round(230*gray[i]/Math.max(40,sum/span))));d[p]=d[p+1]=d[p+2]=v;sum+=tmp[Math.min(h-1,y+radius+1)*w+x]-tmp[Math.max(0,y-radius)*w+x];}}
  ctx.putImageData(im,0,0);
 }
+
+
+/* Conservative foreground segmentation: separated objects on a plain contrasting surface.
+   Returns no estimate when the background or components are ambiguous. */
+function farmaObjectRegions(data,w,h){
+ const n=w*h,mask=new Uint8Array(n),seen=new Uint8Array(n),queue=new Int32Array(n);
+ const corners=[0,w-1,(h-1)*w,n-1].map(i=>Array.from(data.slice(i*4,i*4+3)));
+ const bg=[0,1,2].map(k=>corners.reduce((a,c)=>a+c[k],0)/4);
+ if(corners.some(c=>Math.hypot(...c.map((v,k)=>v-bg[k]))>45))return [];
+ for(let i=0;i<n;i++)mask[i]=Math.hypot(data[i*4]-bg[0],data[i*4+1]-bg[1],data[i*4+2]-bg[2])>48?1:0;
+ const out=[];
+ for(let i=0;i<n;i++){if(!mask[i]||seen[i])continue;let head=0,tail=1;queue[0]=i;seen[i]=1;let x0=w,y0=h,x1=0,y1=0;
+ while(head<tail){const p=queue[head++],x=p%w,y=Math.floor(p/w);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);for(const q of [x>0?p-1:-1,x<w-1?p+1:-1,y>0?p-w:-1,y<h-1?p+w:-1])if(q>=0&&mask[q]&&!seen[q]){seen[q]=1;queue[tail++]=q}}
+ const bw=x1-x0+1,bh=y1-y0+1;if(tail<n*.006||bw<12||bh<12)continue;
+ if(x0===0||y0===0||x1===w-1||y1===h-1||tail/(bw*bh)<.35||tail>n*.65)return [];
+ out.push({x:x0/w,y:y0/h,w:bw/w,h:bh/h});
+ }return out.length<=30?out:[];
+}
+function farmaPhotoRegions(img){const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height,scale=Math.min(1,480/Math.max(w,h)),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(w*scale));cv.height=Math.max(1,Math.round(h*scale));const ctx=cv.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0,cv.width,cv.height);return farmaObjectRegions(ctx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height);}
+function farmaRegionCrop(img,r){const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height,cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(r.w*w));cv.height=Math.max(1,Math.round(r.h*h));cv.getContext('2d').drawImage(img,r.x*w,r.y*h,r.w*w,r.h*h,0,0,cv.width,cv.height);return cv;}
