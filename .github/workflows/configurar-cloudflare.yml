@@ -225,3 +225,5 @@ jobs:
 # Validate new sales history menu
 
 # Exercise actual pending sale persistence and history in isolated test database
+
+# Validate audited sale cancellation
