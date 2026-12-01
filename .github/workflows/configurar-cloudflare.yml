@@ -233,3 +233,5 @@ jobs:
 # Validate photo region fallback
 
 # Revalidate every published asset with bounded propagation retries
+
+# Validate mixed photo region recognition
