@@ -13,9 +13,9 @@ for route in ['/','/central.html','/central-r33.html','/?app=farmastock-ia']:
         time.sleep(5)
     assert 'revisão 33' in html,route
     for name in ['photo-text','ocr-fields','operations','fiscal-reader','fiscal-pdf','fiscal-receiving','central','xlsx-read','sale','device-enroll']:
-        assert 'src="'+name+'-r33.js"' in html,(route,name)
+        assert 'src="'+name+'-r33-'+hashlib.sha256((root/(name+'.js')).read_bytes()).hexdigest()[:16]+'.js"' in html,(route,name)
 for name in ['photo-text','ocr-fields','operations','fiscal-reader','fiscal-pdf','fiscal-receiving','central','xlsx-read','sale','device-enroll']:
-    path=name+'-r33.js'
+    path=name+'-r33-'+hashlib.sha256((root/(name+'.js')).read_bytes()).hexdigest()[:16]+'.js'
     assert hashlib.sha256(get('/'+path)).digest()==hashlib.sha256((root/path).read_bytes()).digest(),path
 assert json.loads(get('/api/health?check=fiscal-r33'))['revision']=='homologacao-20261130-r33'
 print('RELEASE_FISCAL_R33_PUBLICA_VERIFICADA: HTML e dez scripts por SHA-256.')
