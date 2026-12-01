@@ -7,12 +7,15 @@ for name in scripts:
     original=root/name
     copy=root/(original.stem+'-r33-'+hashlib.sha256(original.read_bytes()).hexdigest()[:16]+'.js')
     copy.write_bytes(original.read_bytes())
+    (root/(original.stem+'-r33.js')).write_bytes(original.read_bytes())
 for name in ['index.html','central.html','instalar-farmastock.html','instalar-farmastock-v4.html']:
     page=root/name
     html=page.read_text(encoding='utf8')
     for script in scripts:
         old='<script src="'+script+'"></script>'
-        new='<script src="'+Path(script).stem+'-r33.js"></script>'
+        filename=Path(script).stem+'-r33-'+hashlib.sha256((root/script).read_bytes()).hexdigest()[:16]+'.js'
+        assert (root/filename).read_bytes()==(root/script).read_bytes()
+        new='<script src="'+filename+'"></script>'
         assert html.count(old)==1,(name,script)
         html=html.replace(old,new)
     page.write_text(html,encoding='utf8')
