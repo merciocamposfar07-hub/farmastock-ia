@@ -231,3 +231,5 @@ jobs:
 # Verify cancellation cleanup order
 
 # Validate photo region fallback
+
+# Revalidate every published asset with bounded propagation retries
