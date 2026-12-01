@@ -202,3 +202,5 @@ jobs:
 # Homologar URLs fiscais imutáveis por hash de conteúdo.
 
 # Republicar HTML com referências de conteúdo corrigidas e aliases de autorização.
+
+# Revalidar implantação com credenciais Anvisa cadastradas em 30/11/2026.
