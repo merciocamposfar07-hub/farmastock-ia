@@ -28,7 +28,15 @@ jobs:
           const env=process.env;
           let stage='autenticacao';
           const transport=async (url,opts)=>{
-            const r=await fetch(url,opts);
+            let r=await fetch(url,opts);
+            if(new URL(url).hostname==='acesso.prd.apps.anvisa.gov.br' && r.status===401){
+              const j=await r.clone().json().catch(()=>({}));
+              console.log('OAUTH_ERRO', ['invalid_client','unauthorized_client','invalid_grant','invalid_request'].includes(j.error)?j.error:'outro');
+              const body=new URLSearchParams({grant_type:'client_credentials'});
+              const basic=Buffer.from(env.ANVISA_CLIENT_ID+':'+env.ANVISA_CLIENT_SECRET).toString('base64');
+              r=await fetch(url,{...opts,body,headers:{...opts.headers,Authorization:'Basic '+basic}});
+              console.log('OAUTH_BASIC_HTTP',r.status);
+            }
             console.log('HTTP',new URL(url).hostname,r.status);
             return r;
           };
