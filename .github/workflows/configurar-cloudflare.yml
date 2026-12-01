@@ -239,3 +239,5 @@ jobs:
 # Validate quantity-based sale reversal
 
 # Validate commercial sales with insufficient stock
+
+# Validate purchase reversal endpoint and interface
