@@ -251,3 +251,5 @@ jobs:
 # Validate enhanced photo extraction and visible OCR
 
 # Homologate multiple label photo selection and barcode disambiguation
+
+# Validate flexible label field extraction
