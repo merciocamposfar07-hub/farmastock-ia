@@ -237,3 +237,5 @@ jobs:
 # Validate mixed photo region recognition
 
 # Validate quantity-based sale reversal
+
+# Validate commercial sales with insufficient stock
