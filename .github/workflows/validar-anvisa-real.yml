@@ -25,12 +25,20 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           import {searchBulas,detailBula,medicationDetail,retrieveProfessionalPdf} from './src/bulario.mjs';
-          const env=process.env;
+          const env={...process.env,ANVISA_CLIENT_ID:(process.env.ANVISA_CLIENT_ID||'').trim(),ANVISA_CLIENT_SECRET:(process.env.ANVISA_CLIENT_SECRET||'').trim()};
+          console.log('ID_FORMATO_CPF', /^\d{11}$/.test(env.ANVISA_CLIENT_ID));
+          console.log('SECRET_PRESENTE',Boolean(env.ANVISA_CLIENT_SECRET));
+          console.log('ESPACOS_REMOVIDOS',env.ANVISA_CLIENT_ID!==process.env.ANVISA_CLIENT_ID||env.ANVISA_CLIENT_SECRET!==process.env.ANVISA_CLIENT_SECRET);
           let stage='autenticacao';
           const transport=async (url,opts)=>{
+            if(new URL(url).hostname==='acesso.prd.apps.anvisa.gov.br'){
+              opts={...opts,body:new URLSearchParams({grant_type:'client_credentials',client_id:env.ANVISA_CLIENT_ID,client_secret:env.ANVISA_CLIENT_SECRET})};
+            }
             let r=await fetch(url,opts);
             if(new URL(url).hostname==='acesso.prd.apps.anvisa.gov.br' && r.status===401){
               const j=await r.clone().json().catch(()=>({}));
+              const desc=String(j.error_description||'').toLowerCase();
+              console.log('OAUTH_DIAGNOSTICO',desc.includes('service account')?'service_account':desc.includes('invalid client')?'invalid_client':desc.includes('not allowed')?'not_allowed':desc.includes('disabled')?'disabled':'nao_classificado');
               console.log('OAUTH_ERRO', ['invalid_client','unauthorized_client','invalid_grant','invalid_request'].includes(j.error)?j.error:'outro');
               const body=new URLSearchParams({grant_type:'client_credentials'});
               const basic=Buffer.from(env.ANVISA_CLIENT_ID+':'+env.ANVISA_CLIENT_SECRET).toString('base64');
