@@ -353,3 +353,5 @@ jobs:
 # Homologate exact snapshot validation and automatic recovery generation refresh with actual local D1.
 
 # Revalidate recovery with actual ordered migrations, seeded state and phase diagnostics.
+
+# Revalidate recovery with four-table SQL groups below the D1 five-term compound SELECT limit.
