@@ -285,3 +285,5 @@ jobs:
 # Preserve approved consolidated Gemini review; validate multi-label stock persistence before deploy.
 
 # Deploy Gemini receipt progress and optional laboratory
+
+# Verify release with resilient TLS checks
