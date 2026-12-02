@@ -299,3 +299,5 @@ jobs:
 # Homologacao: conferencia Gemini, exclusao individual e totais de embalagens.
 
 # Homologar classificacao manual e estorno de etiquetas incompletas.
+
+# Reexecutar homologacao apos atualizar teste de menu administrativo.
