@@ -62,3 +62,5 @@ export async function pinRoutes(req,env,s,h){
  }
  return null;
 }
+
+export async function verifyResetPin(env,s,pin){if(!configured(env)||!valid(pin))return false;const t=Date.now(),key='operational-reset:'+s.id;const row=await env.DB.prepare('INSERT INTO login_attempts VALUES(?,?,1) ON CONFLICT(key) DO UPDATE SET attempts=CASE WHEN window_start<? THEN 1 ELSE attempts+1 END,window_start=CASE WHEN window_start<? THEN excluded.window_start ELSE window_start END RETURNING attempts').bind(key,t,t-900000,t-900000).first();if(row.attempts>5)return false;const owner=await env.DB.prepare('SELECT staff_id FROM staff_pins WHERE pin_tag=?').bind(await tag(env,pin)).first();if(owner?.staff_id!==s.id)return false;await env.DB.prepare('DELETE FROM login_attempts WHERE key=?').bind(key).run();return true;}
