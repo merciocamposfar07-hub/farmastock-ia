@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readdirSync,readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {operationalBackup,inspectBackup} from './src/operational-backups.mjs';
+const require=createRequire(import.meta.url);
+const {Miniflare}=require('miniflare');
+const mf=new Miniflare({modules:true,script:"export default {fetch(){return new Response('test')}}",compatibilityDate:'2026-11-30',d1Databases:{DB:'farmastock-recovery-ci'}});
+try{
+ const db=await mf.getD1Database('DB');
+ // Use the actual schema, including real triggers, without any operational data.
+ const schema=new DatabaseSync(':memory:');
+ schema.exec('PRAGMA foreign_keys=ON');
+ for(const f of readdirSync('migrations').filter(x=>x.endsWith('.sql')).sort())schema.exec(readFileSync('migrations/'+f,'utf8'));
+ const defs=schema.prepare("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 WHEN 'view' THEN 2 ELSE 3 END,rowid").all();
+ for(let i=0;i<defs.length;i+=20)await db.batch(defs.slice(i,i+20).map(x=>db.prepare(x.sql)));
+ schema.close();
+ const product={id:'fixture-product',name:'Produto sintético',lab:'Teste',lot:'LOTE-A',expiry:'2030-12-31',closed:2,open:0,loose:0,shelf:3,strips:0,perBox:10};
+ const cols=(await db.prepare('PRAGMA table_info(products)').all()).results.map(x=>x.name);
+ const values={id:product.id,data:JSON.stringify(product),revision:1,code:'',lot:product.lot,updated_at:'2026-12-02T12:00:00.000Z'};
+ assert.ok(cols.every(c=>Object.hasOwn(values,c)),'Unexpected product schema');
+ await db.prepare('INSERT INTO products ('+cols.join(',')+') VALUES('+cols.map(()=>'?').join(',')+')').bind(...cols.map(c=>values[c])).run();
+ const actor='fixture-administrator';
+ const saved=await operationalBackup(db,actor,null,{snapshotOnly:true});
+ const preview=await inspectBackup(db,saved);
+ assert.equal(preview.rows.length,1);
+ assert.equal(preview.rows[0].id,product.id);
+ await db.prepare('UPDATE products SET revision=revision+1').run();
+ await assert.rejects(()=>operationalBackup(db,actor,null,{existingId:saved}),e=>e.code==='BACKUP_STALE'&&e.changedTables.includes('products'));
+ assert.equal((await db.prepare('SELECT count(*) AS n FROM products').first()).n,1);
+ await db.prepare('UPDATE products SET revision=revision-1').run();
+ await operationalBackup(db,actor,null,{existingId:saved});
+ assert.equal((await db.prepare('SELECT count(*) AS n FROM products').first()).n,0);
+ assert.equal((await db.prepare('SELECT count(*) AS n FROM operational_backups').first()).n,1);
+ const beforeRestore=await operationalBackup(db,actor,saved);
+ assert.ok(beforeRestore!==saved);
+ assert.equal((await db.prepare('SELECT count(*) AS n FROM products').first()).n,1);
+ assert.deepEqual((await inspectBackup(db,saved)).rows,(await db.prepare('SELECT * FROM products').all()).results);
+ await operationalBackup(db,actor,beforeRestore);
+ assert.equal((await db.prepare('SELECT count(*) AS n FROM products').first()).n,0);
+ console.log('D1 local (Miniflare), schema real: preview, stale protection, atomic reset and selected recovery passed.');
+}finally{await mf.dispose();}
