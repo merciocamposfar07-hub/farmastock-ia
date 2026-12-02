@@ -24,7 +24,7 @@ def verify_asset(path):
             last=str(exc)
         if attempt<17: time.sleep(5)
     raise AssertionError(f'{path}: {last}')
-names=['photo-text','ocr-fields','operations','fiscal-reader','fiscal-pdf','fiscal-receiving','central','xlsx-read','sale','device-enroll']
+names=['photo-text','ocr-fields','operations','fiscal-reader','fiscal-pdf','fiscal-receiving','central','xlsx-read','sale','device-enroll','completion']
 expected={name:'src="'+name+'-r33-'+hashlib.sha256((root/(name+'.js')).read_bytes()).hexdigest()[:16]+'.js"' for name in names}
 for route in ['/','/central.html','/central-r33.html','/?app=farmastock-ia']:
     for attempt in range(18):
@@ -34,11 +34,11 @@ for route in ['/','/central.html','/central-r33.html','/?app=farmastock-ia']:
         time.sleep(5)
     assert 'revisão 33' in html,route
     assert not missing,(route,missing)
-for name in ['photo-text','ocr-fields','operations','fiscal-reader','fiscal-pdf','fiscal-receiving','central','xlsx-read','sale','device-enroll']:
+for name in ['photo-text','ocr-fields','operations','fiscal-reader','fiscal-pdf','fiscal-receiving','central','xlsx-read','sale','device-enroll','completion']:
     path=name+'-r33-'+hashlib.sha256((root/(name+'.js')).read_bytes()).hexdigest()[:16]+'.js'
     verify_asset(path)
 assert json.loads(get('/api/health?check=fiscal-r33'))['revision']=='homologacao-20261130-r33'
-print('RELEASE_FISCAL_R33_PUBLICA_VERIFICADA: HTML e dez scripts por SHA-256.')
+print('RELEASE_FISCAL_R33_PUBLICA_VERIFICADA: HTML e onze scripts por SHA-256.')
 
 assert 'enrollment-standalone-r33.js' in get('/autorizar-r33').decode()
 for path in ['enrollment-standalone-r33.js','device-enroll-r33.js']:
