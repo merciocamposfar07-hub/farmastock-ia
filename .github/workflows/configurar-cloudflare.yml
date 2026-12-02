@@ -295,3 +295,5 @@ jobs:
 # Retry after fixing worker SQL string syntax.
 
 # Verify updated eligibility rules with regression tests.
+
+# Homologacao: conferencia Gemini, exclusao individual e totais de embalagens.
