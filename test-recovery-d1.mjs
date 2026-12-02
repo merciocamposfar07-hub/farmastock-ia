@@ -1,27 +1,44 @@
 import assert from 'node:assert/strict';
-import {DatabaseSync} from 'node:sqlite';
-import {readdirSync,readFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {readdirSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {operationalBackup,inspectBackup} from './src/operational-backups.mjs';
 const require=createRequire(import.meta.url);
 const {Miniflare}=require('miniflare');
-const mf=new Miniflare({modules:true,script:"export default {fetch(){return new Response('test')}}",compatibilityDate:'2026-11-30',d1Databases:{DB:'farmastock-recovery-ci'}});
+const mf=new Miniflare({modules:true,script:"export default {fetch(){return new Response('test')}}",compatibilityDate:'2025-01-01',d1Databases:{DB:'cb20af86-1ef7-4f75-8c2e-f67bdd773c11'}});
 try{
  const db=await mf.getD1Database('DB');
- // Use the actual schema, including real triggers, without any operational data.
- const schema=new DatabaseSync(':memory:');
- schema.exec('PRAGMA foreign_keys=ON');
- for(const f of readdirSync('migrations').filter(x=>x.endsWith('.sql')).sort())schema.exec(readFileSync('migrations/'+f,'utf8'));
- const defs=schema.prepare("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 WHEN 'view' THEN 2 ELSE 3 END,rowid").all();
- for(let i=0;i<defs.length;i+=20)await db.batch(defs.slice(i,i+20).map(x=>db.prepare(x.sql)));
- schema.close();
- const product={id:'fixture-product',name:'Produto sintético',lab:'Teste',lot:'LOTE-A',expiry:'2030-12-31',closed:2,open:0,loose:0,shelf:3,strips:0,perBox:10};
+ // Apply the original migrations, including their seed data and ordering.
+ // Python's SQLite parser recognizes full trigger bodies rather than
+ // incorrectly splitting CREATE TRIGGER at internal semicolons.
+ const splitter=`import sqlite3,json,sys
+from pathlib import Path
+sql=Path(sys.argv[1]).read_text(encoding='utf-8')
+statements=[]
+buf=''
+for char in sql:
+    buf+=char
+    if char==';' and sqlite3.complete_statement(buf):
+        if buf.strip(): statements.append(buf)
+        buf=''
+if buf.strip() and not all(not l.strip() or l.lstrip().startswith('--') for l in buf.splitlines()):
+    statements.append(buf)
+print(json.dumps(statements))`;
+ for(const f of readdirSync('migrations').filter(x=>x.endsWith('.sql')).sort()){
+   console.log('D1 fixture migration:',f);
+   const statements=JSON.parse(execFileSync('python3',['-c',splitter,'migrations/'+f],{encoding:'utf8',maxBuffer:20*1024*1024}));
+   if(statements.length)await db.batch(statements.map(sql=>db.prepare(sql)));
+ }
+ console.log('D1 fixture migrations completed.');
+ const product={id:'fixture-product',name:'Produto sintético',lab:'Teste',lot:'LOTE-A',expiry:'2030-12-31',code:'',classification:'Outro',popular:'no',closed:2,open:0,openBoxes:[],loose:0,shelf:3,strips:0,perBox:10,stripsPerPack:1,pillsPerStrip:1,min:0,target:0,fraction:false};
  const cols=(await db.prepare('PRAGMA table_info(products)').all()).results.map(x=>x.name);
- const values={id:product.id,data:JSON.stringify(product),revision:1,code:'',lot:product.lot,updated_at:'2026-12-02T12:00:00.000Z'};
+ const values={id:product.id,data:JSON.stringify(product),revision:1,code:'',lot:product.lot,expiry:product.expiry,updated_at:'2026-12-02T12:00:00.000Z'};
  assert.ok(cols.every(c=>Object.hasOwn(values,c)),'Unexpected product schema');
  await db.prepare('INSERT INTO products ('+cols.join(',')+') VALUES('+cols.map(()=>'?').join(',')+')').bind(...cols.map(c=>values[c])).run();
+ console.log('D1 fixture product inserted.');
  const actor='fixture-administrator';
  const saved=await operationalBackup(db,actor,null,{snapshotOnly:true});
+ console.log('D1 snapshot created.');
  const preview=await inspectBackup(db,saved);
  assert.equal(preview.rows.length,1);
  assert.equal(preview.rows[0].id,product.id);
@@ -29,9 +46,11 @@ try{
  await assert.rejects(()=>operationalBackup(db,actor,null,{existingId:saved}),e=>e.code==='BACKUP_STALE'&&e.changedTables.includes('products'));
  assert.equal((await db.prepare('SELECT count(*) AS n FROM products').first()).n,1);
  await db.prepare('UPDATE products SET revision=revision-1').run();
+ console.log('D1 stale snapshot rejected; proceeding with matching snapshot.');
  await operationalBackup(db,actor,null,{existingId:saved});
  assert.equal((await db.prepare('SELECT count(*) AS n FROM products').first()).n,0);
  assert.equal((await db.prepare('SELECT count(*) AS n FROM operational_backups').first()).n,1);
+ console.log('D1 atomic reset passed.');
  const beforeRestore=await operationalBackup(db,actor,saved);
  assert.ok(beforeRestore!==saved);
  assert.equal((await db.prepare('SELECT count(*) AS n FROM products').first()).n,1);
