@@ -1,0 +1,30 @@
+name: Validar Gemini com dados sintéticos
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/validar-gemini.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verificar disponibilidade sem expor credenciais
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error
+          key=os.environ.get("GEMINI_API_KEY","")
+          if not key: raise SystemExit("Secret ausente")
+          req=urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models",headers={"x-goog-api-key":key})
+          try:
+              with urllib.request.urlopen(req,timeout=30) as r: data=json.load(r)
+          except urllib.error.HTTPError as e:
+              raise SystemExit("HTTP "+str(e.code))
+          print("Credencial aceita para listar modelos")
+          for m in data.get("models",[]):
+              if "generateContent" in m.get("supportedGenerationMethods",[]) and "flash" in m.get("name",""):
+                  print(m["name"])
+          PY
