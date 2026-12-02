@@ -291,3 +291,5 @@ jobs:
 # Deploy optional-field Gemini label receipt storage and consultation.
 
 # Homologate commercial EAN classification corrections.
+
+# Retry after fixing worker SQL string syntax.
