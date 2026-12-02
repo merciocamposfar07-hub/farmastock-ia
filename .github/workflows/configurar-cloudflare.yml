@@ -62,9 +62,17 @@ jobs:
           python3 tools/version-fiscal-assets.py
       - name: Verificar backup e recuperação com D1 local (Miniflare)
         run: |
-          set -e
+          set -euo pipefail
           npm install --prefix "$RUNNER_TEMP/farma-recovery-d1" --no-save miniflare@4
-          NODE_PATH="$RUNNER_TEMP/farma-recovery-d1/node_modules" node test-recovery-d1.mjs
+          NODE_PATH="$RUNNER_TEMP/farma-recovery-d1/node_modules" node test-recovery-d1.mjs 2>&1 | tee "$RUNNER_TEMP/farma-recovery-d1.log"
+      - name: Preservar diagnóstico da validação D1
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: farma-recovery-d1-diagnostic
+          path: ${{ runner.temp }}/farma-recovery-d1.log
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Provisionar exclusivamente D1 de homologação
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -343,3 +351,5 @@ jobs:
 # Validate case-insensitive recovery confirmations.
 
 # Homologate exact snapshot validation and automatic recovery generation refresh with actual local D1.
+
+# Revalidate recovery with actual ordered migrations, seeded state and phase diagnostics.
