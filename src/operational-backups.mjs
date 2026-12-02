@@ -14,8 +14,16 @@ export async function operationalBackup(db,actor,restoreId=null,options={}){
  // Compare actual content, not timestamps or record counts alone. The same
  // predicates are checked again inside the atomic destructive batch.
  const mismatch=t=>{const c=cols[t];return '(EXISTS(SELECT '+c+' FROM '+t+' EXCEPT SELECT '+c+' FROM backup_'+t+' WHERE backup_id=?) OR EXISTS(SELECT '+c+' FROM backup_'+t+' WHERE backup_id=? EXCEPT SELECT '+c+' FROM '+t+') OR (SELECT count(*) FROM '+t+')<>(SELECT count(*) FROM backup_'+t+' WHERE backup_id=?))';};
- const probe=await p(tables.map(t=>"SELECT '"+t+"' AS table_name WHERE "+mismatch(t)).join(' UNION ALL '),...tables.flatMap(()=>[existing,existing,existing])).all();
- if(probe.results.length)throw Object.assign(Error('O estoque ou histórico mudou após o backup.'),{code:'BACKUP_STALE',changedTables:probe.results.map(r=>r.table_name)});
+ // Cloudflare D1 permits at most five terms in a compound SELECT.
+ // Check four tables per statement; aggregate ALL mismatches before proceeding.
+ // The destructive batch still rechecks each table independently and atomically.
+ const changedTables=[];
+ for(let i=0;i<tables.length;i+=4){
+   const group=tables.slice(i,i+4);
+   const probe=await p(group.map(t=>"SELECT '"+t+"' AS table_name WHERE "+mismatch(t)).join(' UNION ALL '),...group.flatMap(()=>[existing,existing,existing])).all();
+   changedTables.push(...probe.results.map(r=>r.table_name));
+ }
+ if(changedTables.length)throw Object.assign(Error('O estoque ou histórico mudou após o backup.'),{code:'BACKUP_STALE',changedTables});
  // Use a migration-provisioned guard, never create a schema object in the
  // destructive transaction. A failing CHECK rolls back every statement.
  q.length=0;
