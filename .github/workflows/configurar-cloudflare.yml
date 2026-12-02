@@ -297,3 +297,5 @@ jobs:
 # Verify updated eligibility rules with regression tests.
 
 # Homologacao: conferencia Gemini, exclusao individual e totais de embalagens.
+
+# Homologar classificacao manual e estorno de etiquetas incompletas.
