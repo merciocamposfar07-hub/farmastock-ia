@@ -60,6 +60,11 @@ jobs:
           node test-personal-sync.cjs
           python3 tools/build-pmc.py
           python3 tools/version-fiscal-assets.py
+      - name: Verificar backup e recuperação com D1 local (Miniflare)
+        run: |
+          set -e
+          npm install --prefix "$RUNNER_TEMP/farma-recovery-d1" --no-save miniflare@4
+          NODE_PATH="$RUNNER_TEMP/farma-recovery-d1/node_modules" node test-recovery-d1.mjs
       - name: Provisionar exclusivamente D1 de homologação
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -183,6 +188,25 @@ jobs:
         run: |
           "$RUNNER_TEMP/farma-icon-venv/bin/python" tools/check-install-icons.py https://farmastock-ia-homologacao.merciocamposfar.workers.dev
           python3 tools/check-fiscal-release.py https://farmastock-ia-homologacao.merciocamposfar.workers.dev
+      - name: Conferir código de recuperação publicado e atualização do PWA
+        run: |
+          python3 - <<'PY'
+          import urllib.request,time
+          from pathlib import Path
+          base='https://farmastock-ia-homologacao.merciocamposfar.workers.dev'
+          for file in ('central.js','sw.js'):
+              expected=Path('public/'+file).read_bytes()
+              for attempt in range(8):
+                  try:
+                      req=urllib.request.Request(base+'/'+file+'?recovery_check='+str(time.time_ns()),headers={'Cache-Control':'no-cache'})
+                      with urllib.request.urlopen(req,timeout=20) as response:
+                          assert response.read()==expected
+                      break
+                  except Exception:
+                      if attempt==7: raise
+                      time.sleep(5)
+          print('RECOVERY_ASSETS_PUBLISHED=true')
+          PY
       - name: Verificar perfil opcional Web Clip publicado
         run: |
           python3 - <<'PY'
@@ -317,3 +341,5 @@ jobs:
 # Revalidate explicit read queries and selected backup recovery.
 
 # Validate case-insensitive recovery confirmations.
+
+# Homologate exact snapshot validation and automatic recovery generation refresh with actual local D1.
