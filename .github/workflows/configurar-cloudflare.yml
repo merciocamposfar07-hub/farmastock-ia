@@ -315,3 +315,5 @@ jobs:
 # Validate explicit backup selection and preview before restoration.
 
 # Revalidate explicit read queries and selected backup recovery.
+
+# Validate case-insensitive recovery confirmations.
