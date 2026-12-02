@@ -40,16 +40,17 @@ const alternatives=(await call('mode/backups')).body;assert.ok(alternatives.leng
 
  // Practical receiving in isolated REAL-mode fixture, never a remote operational database.
  const practicalLot={...p,id:'practical-label-0001',name:'Metformina teste 500 mg',strength:'500 mg',code:'7898148291267',lot:'PRATICO-A',perBox:50,classification:'Genérico',manufacture:'10/2026',salesUse:'both',min:1,target:2};
- const practicalReceipt={batchId:'practical-receipt-0001',labelReceipt:true,newProducts:[practicalLot],items:[{type:'receive',productId:practicalLot.id,qty:10,unit:'box',receiptChannel:'both',receiptDetails:{classification:'Genérico',manufacture:'10/2026'},reason:'Conferência de uma etiqueta e dez caixas'}]};
+ const practicalReceipt={batchId:'practical-receipt-0001',labelReceipt:true,newProducts:[practicalLot],items:[{type:'receive',productId:practicalLot.id,qty:10,unit:'box',receiptChannel:'both',receiptDetails:{classification:'Genérico',manufacture:'10/2026',lab:'Laboratório teste',supplier:'Fornecedor A',distributor:'Distribuidora A'},reason:'Conferência de uma etiqueta e dez caixas'}]};
  let practical=await call('movements','POST',practicalReceipt);assert.equal(practical.status,200,JSON.stringify(practical.body));
  let registered=(await call('products')).body.find(x=>x.id===practicalLot.id);
  assert.equal(registered.closed,10);assert.equal(registered.closed*registered.perBox,500);assert.equal(registered.salesUse,'both');assert.equal(registered.classification,'Genérico');assert.equal(registered.manufacture,'10/2026');
  assert.equal((await call('movements','POST',practicalReceipt)).status,200);
- practical=await call('movements','POST',{batchId:'practical-receipt-0002',labelReceipt:true,newProducts:[],items:[{type:'receive',productId:practicalLot.id,qty:1,unit:'box',receiptChannel:'commercial',receiptDetails:{classification:'Genérico',manufacture:'10/2026'},reason:'Recebimento do mesmo lote'}]});
+ practical=await call('movements','POST',{batchId:'practical-receipt-0002',labelReceipt:true,newProducts:[],items:[{type:'receive',productId:practicalLot.id,qty:1,unit:'box',receiptChannel:'commercial',receiptDetails:{classification:'Genérico',manufacture:'10/2026',lab:'Laboratório teste',supplier:'Fornecedor B',distributor:'Distribuidora B'},reason:'Recebimento do mesmo lote'}]});
  assert.equal(practical.status,200,JSON.stringify(practical.body));
  registered=(await call('products')).body.find(x=>x.id===practicalLot.id);assert.equal(registered.closed,11);assert.equal(registered.salesUse,'commercial');assert.equal(registered.manufacture,'10/2026');
  assert.equal(test.db.prepare('SELECT count(*) n FROM products').get().n,0);
  const practicalForecast=await call('forecast');assert.equal(practicalForecast.status,200);assert.ok(practicalForecast.body.some(x=>x.key===practicalLot.code));
+ const companiesHistory=await call('label-receipts');assert.equal(companiesHistory.status,200,JSON.stringify(companiesHistory.body));const firstCompany=companiesHistory.body.find(x=>x.batch_id==='practical-receipt-0001'),secondCompany=companiesHistory.body.find(x=>x.batch_id==='practical-receipt-0002');assert.equal(JSON.parse(firstCompany.receipt_details).supplier,'Fornecedor A');assert.equal(JSON.parse(firstCompany.receipt_details).distributor,'Distribuidora A');assert.equal(JSON.parse(secondCompany.receipt_details).supplier,'Fornecedor B');assert.equal(JSON.parse(secondCompany.receipt_details).distributor,'Distribuidora B');assert.equal(JSON.parse(firstCompany.receipt_details).lab,'Laboratório teste');console.log('RECEIPT_COMPANIES_HISTORY=true; distinct roles preserved per receipt.');
  console.log('PRACTICAL_REAL_MODE_FIXTURE=true; single-label quantity, persistent classification and modality, manufacturing, replay protection, isolated stock and forecast passed.');
 
 

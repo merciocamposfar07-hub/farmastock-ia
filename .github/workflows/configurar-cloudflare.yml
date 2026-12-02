@@ -48,6 +48,7 @@ jobs:
           node test-practical-stock.mjs
           node test-photo-inventory.mjs
           node test-gemini-vision.mjs
+          node test-receipt-companies.cjs
           node test-object-count.cjs
           node tools/smoke-local.mjs
           for f in public/*.js src/*.mjs; do node --check "$f"; done
