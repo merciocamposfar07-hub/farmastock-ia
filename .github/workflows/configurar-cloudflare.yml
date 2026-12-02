@@ -199,18 +199,26 @@ jobs:
       - name: Conferir código de recuperação publicado e atualização do PWA
         run: |
           python3 - <<'PY'
-          import urllib.request,time
+          import hashlib,urllib.request,time
           from pathlib import Path
           base='https://farmastock-ia-homologacao.merciocamposfar.workers.dev'
-          for file in ('central.js','sw.js'):
-              expected=Path('public/'+file).read_bytes()
+          root=Path('public')
+          central=(root/'central.js').read_bytes()
+          versioned='central-r33-'+hashlib.sha256(central).hexdigest()[:16]+'.js'
+          assert (root/versioned).read_bytes()==central
+          assert 'src="'+versioned+'"' in (root/'central.html').read_text(encoding='utf8')
+          headers={'Cache-Control':'no-cache','User-Agent':'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 Mobile Safari/604.1'}
+          for file,expected in ((versioned,central),('sw.js',(root/'sw.js').read_bytes())):
               for attempt in range(8):
                   try:
-                      req=urllib.request.Request(base+'/'+file+'?recovery_check='+str(time.time_ns()),headers={'Cache-Control':'no-cache'})
+                      req=urllib.request.Request(base+'/'+file+'?recovery_check='+str(time.time_ns()),headers=headers)
                       with urllib.request.urlopen(req,timeout=20) as response:
-                          assert response.read()==expected
+                          actual=response.read()
+                          assert hashlib.sha256(actual).digest()==hashlib.sha256(expected).digest(),file+': SHA-256 divergente'
+                      print('Recovery asset verified:',file,hashlib.sha256(expected).hexdigest(),flush=True)
                       break
-                  except Exception:
+                  except Exception as exc:
+                      print('Recovery asset check:',file,'attempt',attempt+1,type(exc).__name__,str(exc),flush=True)
                       if attempt==7: raise
                       time.sleep(5)
           print('RECOVERY_ASSETS_PUBLISHED=true')
@@ -355,3 +363,5 @@ jobs:
 # Revalidate recovery with actual ordered migrations, seeded state and phase diagnostics.
 
 # Revalidate recovery with four-table SQL groups below the D1 five-term compound SELECT limit.
+
+# Verify actual versioned recovery script and service worker using the already validated public client headers.
