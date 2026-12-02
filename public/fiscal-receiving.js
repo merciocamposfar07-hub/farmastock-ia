@@ -75,5 +75,11 @@ async function geminiLabelQueue(files){
  const result=await api('vision/labels',{syntheticOnly:true,images});photos=result.photos;
  }catch(err){if(v!==viewVersion)return;notify('Gemini indisponível; utilizando leitores locais.',true);return labelPhotoQueue(files);}
  if(v!==viewVersion)return;
- let i=0;const next=async()=>{if(i>=photos.length)return dashboard();const n=i++;await labelReceipt(photos[n],next);const h=$('view').querySelector('h2');if(h)h.textContent='Gemini — conferir etiqueta '+(n+1)+' de '+photos.length;};await next();
+ render('<h2>Conferência das etiquetas Gemini</h2><p>Revise os textos extraídos. Selecione cada etiqueta para validar nome, EAN, lote, validade, conversão e quantidade. As entradas são gravadas somente após confirmação individual.</p><div id="geminiItems"></div><div class="actions"><button id="geminiContinue" class="wide">Iniciar conferência e recebimento</button><button id="geminiCancel" class="secondary">Descartar leitura</button></div>');
+ const escaped=photos.map((p,i)=>'<details'+(i===0?' open':'')+'><summary>Etiqueta '+(i+1)+'</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+e(p.text||'Sem texto reconhecido')+'</pre></details>').join('');
+ $('geminiItems').innerHTML=escaped;
+ $('geminiCancel').onclick=()=>invoiceV2();
+ $('geminiContinue').onclick=run(async()=>{
+   let i=0;const next=async()=>{if(i>=photos.length)return dashboard();const n=i++;await labelReceipt(photos[n],next);const h=$('view').querySelector('h2');if(h)h.textContent='Gemini — conferir etiqueta '+(n+1)+' de '+photos.length;};await next();
+ });
 }
