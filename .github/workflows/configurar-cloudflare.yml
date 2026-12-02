@@ -293,3 +293,5 @@ jobs:
 # Homologate commercial EAN classification corrections.
 
 # Retry after fixing worker SQL string syntax.
+
+# Verify updated eligibility rules with regression tests.
