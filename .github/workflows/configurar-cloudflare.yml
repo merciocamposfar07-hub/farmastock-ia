@@ -265,3 +265,5 @@ jobs:
 # Homologate multiple label photo selection and barcode disambiguation
 
 # Validate flexible label field extraction
+
+# Revalidate operational multimodal receipt integration.
