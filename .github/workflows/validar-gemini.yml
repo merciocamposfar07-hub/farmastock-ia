@@ -57,3 +57,27 @@ jobs:
           assert all(x["expiry"]=="2029-07-31" for x in rows)
           print("MULTIMODAL_OK: duas imagens, lotes, quantidades e validade conferidos")
           PY
+      - name: Testar cada modelo com imagem sintética e parâmetros do aplicativo
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,base64,io
+          from PIL import Image,ImageDraw,ImageFont
+          im=Image.new("RGB",(1200,650),"white")
+          ImageDraw.Draw(im).multiline_text((30,30),"PRODUTO: TESTE ALFA 500 mg\nLABORATORIO: TESTE LAB\nLOTE: A123\nFABRICACAO: 01/07/2026\nVALIDADE: 31/07/2029\nEMBALAGENS POR CAIXA: 20",font=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",40),fill="black",spacing=20)
+          buf=io.BytesIO();im.save(buf,format="JPEG")
+          payload={"contents":[{"parts":[{"text":"Transcreva os campos da etiqueta em JSON objeto photos contendo um objeto text. Não invente."},{"inlineData":{"mimeType":"image/jpeg","data":base64.b64encode(buf.getvalue()).decode()}}]}],"generationConfig":{"responseMimeType":"application/json","maxOutputTokens":4096}}
+          ok=0
+          for model in ["gemini-3.8-flash","gemini-2.5-flash","gemini-2.5-flash-lite"]:
+              req=urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",data=json.dumps(payload).encode(),headers={"x-goog-api-key":os.environ["GEMINI_API_KEY"],"Content-Type":"application/json"})
+              try:
+                  with urllib.request.urlopen(req,timeout=60) as resp: j=json.load(resp)
+                  rows=json.loads("".join(p["text"] for p in j["candidates"][0]["content"]["parts"] if "text" in p and not p.get("thought")))["photos"]
+                  t=rows[0]["text"].upper()
+                  assert all(v in t for v in ["A123","500","2026","2029","20","TESTE LAB"])
+                  print(model,"MULTIMODAL_OK");ok+=1
+              except urllib.error.HTTPError as e: print(model,"HTTP",e.code)
+              except Exception as e: print(model,"INVALID_RESPONSE",type(e).__name__)
+          assert ok>0,"Nenhum modelo passou"
+          PY
