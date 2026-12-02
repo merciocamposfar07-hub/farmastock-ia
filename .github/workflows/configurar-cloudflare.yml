@@ -277,3 +277,5 @@ jobs:
 # Deploy Gemini transient failure recovery.
 
 # Deploy the two live-validated Gemini Flash-Lite models.
+
+# Re-run deployment with corrected primary model assertion.
