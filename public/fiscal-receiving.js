@@ -68,10 +68,10 @@ async function geminiLabelQueue(files){
  if(!files.length)return;
  render('<h2>Leitura inteligente Gemini</h2><p id="geminiStatus" role="status">Preparando imagens…</p>');const v=viewVersion;
  const photos=[];
- for(let offset=0;offset<files.length;offset+=3){const group=files.slice(offset,offset+3);try{
- const images=[];for(const file of group){if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>4000000)throw Error('Imagem incompatível ou muito grande.');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file)});images.push({mimeType:file.type,data});}
+ for(let offset=0;offset<files.length;offset+=1){const group=files.slice(offset,offset+1);try{
+ const images=[];for(const file of group){const data=await geminiPrepareImage(file);images.push({mimeType:'image/jpeg',data});}
  if(v!==viewVersion)return;
- $('geminiStatus').textContent='Gemini: '+(offset+1)+'–'+Math.min(offset+3,files.length)+' de '+files.length;
+ $('geminiStatus').textContent='Gemini: '+(offset+1)+'–'+Math.min(offset+1,files.length)+' de '+files.length;
  const result=await api('vision/labels',{nonConfidential:true,images});if(!Array.isArray(result.photos)||result.photos.length!==group.length)throw Error('Leitura incompleta');photos.push(...result.photos);
  }catch(err){if(v!==viewVersion)return;for(const file of group)photos.push({text:'',codes:[],error:String(err.message||err)});}}
  if(v!==viewVersion)return;
@@ -86,8 +86,10 @@ async function geminiLabelQueue(files){
 
 async function fiscalGeminiPhoto(file,options){
  if(confirm('A fotografia fiscal está sem dados pessoais e comerciais confidenciais? Confirme somente se estiver anonimizada. Cancelar interrompe a leitura Gemini.')){
- try{if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>4000000)throw Error('Formato ou tamanho');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file)});options.progress?.('Gemini — interpretando documento');const result=await api('vision/labels',{nonConfidential:true,images:[{mimeType:file.type,data}]});if(result.photos?.[0]?.text?.trim())return result.photos[0];}catch(err){throw Error('Falha Gemini: '+String(err.message||err));}
+ try{if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>4000000)throw Error('Formato ou tamanho');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file)});options.progress?.('Gemini — interpretando documento');const result=await api('vision/labels',{nonConfidential:true,images:[{mimeType:'image/jpeg',data}]});if(result.photos?.[0]?.text?.trim())return result.photos[0];}catch(err){throw Error('Falha Gemini: '+String(err.message||err));}
  throw Error('Gemini não retornou texto legível.');
  }
  throw Error('Leitura Gemini cancelada. Escolha OCR no menu se desejar leitura local.');
 }
+
+async function geminiPrepareImage(file){const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();const canvas=document.createElement('canvas');for(const max of [3000,2400,1800]){const scale=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);for(const q of [.9,.8,.65]){const data=canvas.toDataURL('image/jpeg',q).split(',')[1];if(data.length<=2400000)return data;}}throw Error('Não foi possível preparar imagem para Gemini.');}finally{URL.revokeObjectURL(url)}}
