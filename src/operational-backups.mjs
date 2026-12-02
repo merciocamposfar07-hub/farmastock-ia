@@ -1,15 +1,25 @@
 const tables=['received_label_volumes','operation_cancellations','pending_sales','promotion_campaign_audit','promotion_campaigns','finance_price_audit','finance_prices','finance_opening','finance_receipts','invoice_fiscal','invoice_sources','order_receipts','order_lines','orders','invoices','movements','batches','products','alert_reads','push_deliveries'];
-export async function operationalBackup(db,actor,restoreId=null){
+export async function operationalBackup(db,actor,restoreId=null,options={}){
  const id=crypto.randomUUID(),p=(sql,...args)=>db.prepare(sql).bind(...args);
  if(restoreId&&!await p('SELECT id FROM operational_backups WHERE id=?',restoreId).first())throw Error('Backup inexistente');
  const cols={};for(const t of tables){const r=await db.prepare('PRAGMA table_info('+t+')').all();cols[t]=r.results.map(x=>'"'+x.name.replaceAll('"','""')+'"').join(',');if(!cols[t])throw Error('Tabela indisponível');}
  const triggers=['movement_no_delete','movement_revision','movement_apply','order_receipt_no_delete','order_receive_apply','promotion_audit_create'];
  const definitions=[];for(const name of triggers){const r=await p("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?",name).first();if(!r?.sql)throw Error('Proteção ausente: '+name);definitions.push(r.sql);}
- const q=[p('INSERT INTO operational_backups VALUES(?,?,?,?)',id,new Date().toISOString(),actor,restoreId?'before_restore':'before_reset')];
+ const q=[p('INSERT INTO operational_backups VALUES(?,?,?,?)',id,new Date().toISOString(),actor,restoreId?'before_restore':options.snapshotOnly?'manual':'before_reset')];
  for(const t of tables)q.push(p('INSERT INTO backup_'+t+' (backup_id,'+cols[t]+') SELECT ?,'+cols[t]+' FROM '+t,id));
+ if(options.snapshotOnly){await db.batch(q);return id;}
+ if(options.existingId){
+ const existing=options.existingId;
+ // A CHECK constraint aborts the entire transaction if any live row differs.
+ q.length=0;
+ q.push(db.prepare('CREATE TABLE IF NOT EXISTS operational_reset_guard (ok INTEGER CHECK(ok=1))'));
+ q.push(p("INSERT INTO operational_reset_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM operational_backups WHERE id=?) THEN 1 ELSE 0 END",existing));
+ for(const t of tables){const c=cols[t];q.push(p('INSERT INTO operational_reset_guard SELECT CASE WHEN EXISTS(SELECT '+c+' FROM '+t+' EXCEPT SELECT '+c+' FROM backup_'+t+' WHERE backup_id=?) OR EXISTS(SELECT '+c+' FROM backup_'+t+' WHERE backup_id=? EXCEPT SELECT '+c+' FROM '+t+') THEN 0 ELSE 1 END',existing,existing));}
+ q.push(db.prepare('DELETE FROM operational_reset_guard'));
+ }
  for(const name of triggers)q.push(db.prepare('DROP TRIGGER '+name));
  for(const t of tables)q.push(db.prepare('DELETE FROM '+t));
  if(restoreId)for(const t of [...tables].reverse())q.push(p('INSERT INTO '+t+' ('+cols[t]+') SELECT '+cols[t]+' FROM backup_'+t+' WHERE backup_id=?',restoreId));
  for(const sql of definitions)q.push(db.prepare(sql));
- await db.batch(q);return id;
+ await db.batch(q);return options.existingId||id;
 }
