@@ -313,3 +313,5 @@ jobs:
 # Validate read-only backup inspection before manual deletion.
 
 # Validate explicit backup selection and preview before restoration.
+
+# Revalidate explicit read queries and selected backup recovery.
