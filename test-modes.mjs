@@ -51,3 +51,32 @@ const alternatives=(await call('mode/backups')).body;assert.ok(alternatives.leng
  assert.equal(test.db.prepare('SELECT count(*) n FROM products').get().n,0);
  const practicalForecast=await call('forecast');assert.equal(practicalForecast.status,200);assert.ok(practicalForecast.body.some(x=>x.key===practicalLot.code));
  console.log('PRACTICAL_REAL_MODE_FIXTURE=true; single-label quantity, persistent classification and modality, manufacturing, replay protection, isolated stock and forecast passed.');
+
+
+ // Physical shelf counts in the isolated REAL-mode fixture; no live data.
+ const startCount=async()=>{await new Promise(r=>setTimeout(r,5));const r=await call('inventory/photo-count');assert.equal(r.status,200,JSON.stringify(r.body));return r.body.capturedAt;};
+ let capturedAt=await startCount();
+ let current=(await call('products')).body.find(x=>x.id===practicalLot.id);
+ const shelfCount={batchId:'photo-count-shelf-0001',confirmed:true,capturedAt,location:'shelf',rows:[{productId:current.id,expectedRevision:current.revision,quantity:5,capacity:5}]};
+ let counted=await call('inventory/photo-count','POST',shelfCount);assert.equal(counted.status,201,JSON.stringify(counted.body));
+ assert.equal((await call('inventory/photo-count','POST',shelfCount)).status,200);
+ current=(await call('products')).body.find(x=>x.id===practicalLot.id);assert.equal(current.shelf,5);assert.equal(current.closed,11);assert.equal(current.shelfProfile.capacity,5);
+ capturedAt=await startCount();const stale={...shelfCount,batchId:'photo-count-stale-0001',capturedAt,rows:[{productId:current.id,expectedRevision:current.revision,quantity:5,capacity:5}]};
+ let saleAfter=await call('movements','POST',{batchId:'photo-count-sale-0001',items:[{type:'sell',productId:current.id,qty:3,unit:'pack',channel:'commercial'}]});assert.equal(saleAfter.status,200,JSON.stringify(saleAfter.body));
+ assert.equal((await call('inventory/photo-count','POST',stale)).status,409);
+ current=(await call('products')).body.find(x=>x.id===practicalLot.id);assert.equal(current.shelf,2);assert.equal(current.shelfProfile.capacity,5);
+ const {stockWarnings}=await import('./src/stock-warnings.mjs');
+ const warnings=stockWarnings([current],new Date().toISOString().slice(0,10));assert.ok(warnings.some(x=>x.type==='replenish'&&x.detail.includes('Repor 3')));
+ let replenish=await call('movements','POST',{batchId:'photo-count-replenish-0001',items:[{type:'replenish',productId:current.id,qty:3,unit:'pack',channel:'commercial'}]});assert.equal(replenish.status,200,JSON.stringify(replenish.body));
+ current=(await call('products')).body.find(x=>x.id===practicalLot.id);assert.equal(current.shelf,5);assert.equal(current.closed*current.perBox+current.open+current.loose,547);
+ capturedAt=await startCount();
+ const depot={batchId:'photo-count-depot-0001',confirmed:true,capturedAt,location:'depot',rows:[{productId:current.id,expectedRevision:current.revision,closed:10,open:47,loose:0}]};
+ counted=await call('inventory/photo-count','POST',depot);assert.equal(counted.status,201,JSON.stringify(counted.body));
+ current=(await call('products')).body.find(x=>x.id===practicalLot.id);assert.equal(current.shelf,5);assert.equal(current.open,47);
+ capturedAt=await startCount();
+ const fresh={batchId:'photo-count-new-0001',confirmed:true,capturedAt,location:'shelf',rows:[{newProduct:{name:'Produto foto teste',lab:'Lab teste',lot:'FOTO-01',expiry:'2030-12-31',classification:'Genérico',salesUse:'commercial',code:'',strength:'10 mg',form:'Comprimido',perBox:10,stripsPerPack:1,pillsPerStrip:1},quantity:7,capacity:null}]};
+ counted=await call('inventory/photo-count','POST',fresh);assert.equal(counted.status,201,JSON.stringify(counted.body));
+ const newCounted=(await call('products')).body.find(x=>x.name==='Produto foto teste');assert.equal(newCounted.shelf,7);assert.equal(newCounted.shelfProfile.capacity,7);assert.equal(newCounted.shelfProfile.source,'observed-count');
+ assert.equal((await call('inventory/photo-count','POST',{...fresh,batchId:'photo-count-new-duplicate'})).status,409);
+ assert.equal(test.db.prepare('SELECT count(*) n FROM products').get().n,0);
+ console.log('PHOTO_INVENTORY_INTEGRATION=true; physical counts, stale revision rejection, idempotency, replenishment transfer, new lot and isolation.');
