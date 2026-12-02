@@ -267,3 +267,5 @@ jobs:
 # Validate flexible label field extraction
 
 # Revalidate operational multimodal receipt integration.
+
+# Validate independent Gemini and OCR receipt selection.
