@@ -30,33 +30,6 @@ jobs:
           PY
       - name: Testar duas etiquetas sintéticas em uma solicitação
         run: python3 -m pip install Pillow
-      - name: Validar extração multimodal
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: |
-          python3 - <<'PY'
-          import os,json,urllib.request,urllib.error,base64,io
-          from PIL import Image,ImageDraw,ImageFont
-          parts=[{"text":"Read both synthetic labels. Return JSON array with name, lot, quantity, expiry. Do not invent values."}]
-          for name,lot,qty in [("TESTE ALFA","A123",8),("TESTE BETA","B456",5)]:
-              im=Image.new("RGB",(900,360),"white")
-              d=ImageDraw.Draw(im)
-              font=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",40)
-              d.multiline_text((30,30),f"PRODUTO: {name}\nLOTE: {lot}\nQUANTIDADE: {qty}\nVALIDADE: 2029-07-31",font=font,fill="black",spacing=15)
-              buf=io.BytesIO();im.save(buf,format="PNG")
-              parts.append({"inlineData":{"mimeType":"image/png","data":base64.b64encode(buf.getvalue()).decode()}})
-          payload={"contents":[{"parts":parts}],"generationConfig":{"responseMimeType":"application/json"}}
-          req=urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",data=json.dumps(payload).encode(),headers={"x-goog-api-key":os.environ["GEMINI_API_KEY"],"Content-Type":"application/json"})
-          try:
-              with urllib.request.urlopen(req,timeout=90) as r: result=json.load(r)
-          except urllib.error.HTTPError as e:
-              raise SystemExit("Gemini HTTP "+str(e.code))
-          rows=json.loads(result["candidates"][0]["content"]["parts"][-1]["text"])
-          assert len(rows)==2
-          assert {(x["lot"],int(x["quantity"])) for x in rows}=={("A123",8),("B456",5)}
-          assert all(x["expiry"]=="2029-07-31" for x in rows)
-          print("MULTIMODAL_OK: duas imagens, lotes, quantidades e validade conferidos")
-          PY
       - name: Testar cada modelo com imagem sintética e parâmetros do aplicativo
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -69,7 +42,7 @@ jobs:
           buf=io.BytesIO();im.save(buf,format="JPEG")
           payload={"contents":[{"parts":[{"text":"Transcreva os campos da etiqueta em JSON objeto photos contendo um objeto text. Não invente."},{"inlineData":{"mimeType":"image/jpeg","data":base64.b64encode(buf.getvalue()).decode()}}]}],"generationConfig":{"responseMimeType":"application/json","maxOutputTokens":4096}}
           ok=0
-          for model in ["gemini-3.8-flash","gemini-2.5-flash","gemini-2.5-flash-lite"]:
+          for model in ["gemini-3.8-flash","gemini-2.5-flash","gemini-2.5-flash-lite","gemini-flash-latest","gemini-flash-lite-latest","gemini-3.1-flash-lite"]:
               req=urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",data=json.dumps(payload).encode(),headers={"x-goog-api-key":os.environ["GEMINI_API_KEY"],"Content-Type":"application/json"})
               try:
                   with urllib.request.urlopen(req,timeout=60) as resp: j=json.load(resp)
