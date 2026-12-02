@@ -34,9 +34,25 @@ export async function operationalBackup(db,actor,restoreId=null,options={}){
  }
  for(const name of triggers)q.push(db.prepare('DROP TRIGGER '+name));
  for(const t of tables)q.push(db.prepare('DELETE FROM '+t));
+ // Verify every live operational table inside the same atomic transaction.
+ // A non-empty table aborts the complete reset; archived copies are excluded.
+ if(!restoreId){
+   const nonempty=tables.map(t=>'EXISTS(SELECT 1 FROM '+t+')').join(' OR ');
+   q.push(db.prepare('INSERT INTO operational_reset_guard SELECT CASE WHEN '+nonempty+' THEN 0 ELSE 1 END'));
+   q.push(db.prepare('DELETE FROM operational_reset_guard'));
+ }
  if(restoreId)for(const t of [...tables].reverse())q.push(p('INSERT INTO '+t+' ('+cols[t]+') SELECT '+cols[t]+' FROM backup_'+t+' WHERE backup_id=?',restoreId));
  for(const sql of definitions)q.push(db.prepare(sql));
  try{await db.batch(q);}catch(err){if(options.existingId&&/CHECK constraint failed.*ok\s*=\s*1/i.test(String(err?.message||err)))throw Object.assign(Error('Dados alterados durante a confirmação.'),{code:'BACKUP_STALE'});throw err;}return options.existingId||id;
 }
 
 export async function inspectBackup(db,id,table='products',offset=0){if(!tables.includes(table)||!Number.isSafeInteger(offset)||offset<0)throw Object.assign(Error('Consulta inválida'),{status:400});const backup=await db.prepare('SELECT * FROM operational_backups WHERE id=?').bind(id).first();if(!backup)throw Object.assign(Error('Backup inexistente'),{status:404});const counts=await Promise.all(tables.map(t=>db.prepare('SELECT count(*) n FROM backup_'+t+' WHERE backup_id=?').bind(id).all()));const rows=(await db.prepare('SELECT * FROM backup_'+table+' WHERE backup_id=? ORDER BY rowid LIMIT 25 OFFSET ?').bind(id,offset).all()).results.map(({backup_id,...row})=>row);return {backup,counts:tables.map((t,i)=>({table:t,count:counts[i].results[0].n})),table,offset,rows};}
+
+// Read-only live totals, independent of archived snapshots. One SELECT avoids
+// D1's compound SELECT limit and reports counts from a single read snapshot.
+export async function operationalCounts(db){
+ const row=await db.prepare('SELECT '+tables.map(t=>'(SELECT count(*) FROM '+t+') AS "'+t+'"').join(',')+', (SELECT count(*) FROM operational_backups) AS archived_backups').first();
+ const counts=tables.map(table=>({table,count:Number(row[table])}));
+ if(counts.some(x=>!Number.isSafeInteger(x.count)||x.count<0))throw Error('Contagem operacional inválida.');
+ return {counts,total:counts.reduce((n,x)=>n+x.count,0),archivedBackups:Number(row.archived_backups)};
+}
