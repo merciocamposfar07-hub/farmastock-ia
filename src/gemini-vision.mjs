@@ -10,11 +10,11 @@ export async function geminiVision(env,b,fetcher=fetch){
  parts.push({inlineData:{mimeType:im.mimeType,data:im.data}});
  }
  let res,model;
- for(const candidate of ['gemini-3.8-flash','gemini-2.5-flash','gemini-2.5-flash-lite']){
+ for(const candidate of ['gemini-3.1-flash-lite','gemini-flash-lite-latest']){
  model=candidate;
  try{res=await fetcher('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body:JSON.stringify({contents:[{parts}],generationConfig:{responseMimeType:'application/json',maxOutputTokens:4096}}),signal:AbortSignal.timeout(20000)});}catch{res=null;}
  if(res?.ok|| (res&&! [404,429,500,502,503,504].includes(res.status)))break;
- if(candidate!=='gemini-2.5-flash-lite')await new Promise(resolve=>setTimeout(resolve,700));
+ if(candidate!=='gemini-flash-lite-latest')await new Promise(resolve=>setTimeout(resolve,700));
  }
  if(!res)fail(503,'Gemini sem resposta após tentativas em modelos alternativos.');
  if(!res.ok){const messages={400:'Requisição Gemini inválida',401:'Credencial Gemini recusada',403:'Acesso Gemini não autorizado',404:'Modelo Gemini indisponível',429:'Limite ou cota Gemini atingida',503:'Serviço Gemini temporariamente indisponível'};fail(503,(messages[res.status]||'Falha no serviço Gemini')+' (HTTP '+res.status+').');}
