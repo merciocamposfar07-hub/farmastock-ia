@@ -307,3 +307,5 @@ jobs:
 # Revalidate backup regression suite.
 
 # Homologate manual PIN-protected operational recovery endpoints and UI.
+
+# Validate preview-first manual reset using one verified snapshot.
