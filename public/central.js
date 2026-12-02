@@ -112,10 +112,10 @@ async function stockActionReport(kind){
  const titles={expiry:'Produtos a vencer em 90 dias',purchase:'Relação de produtos a comprar',replenish:'Reposição de prateleira'};
  const title=titles[kind];if(!title)throw Error('Relatório inválido.');
  render('<h2>'+e(title)+'</h2><div id="stockActionReport">Carregando…</div>');
- const v=viewVersion,[ps,f]=await Promise.all([pages('reports/stock',1000),kind==='purchase'?api('forecast'):Promise.resolve([])]);if(v!==viewVersion)return;
+ const v=viewVersion,[ps,f]=await Promise.all([pages('reports/stock',1000),kind!=='expiry'?api('forecast'):Promise.resolve([])]);if(v!==viewVersion)return;
  const rows=stockPlan(ps,f,today())[kind],fmt=n=>Math.round(n*100)/100;
- const header=kind==='expiry'?['Produto','Dosagem','Laboratório','Lote','Validade','Dias restantes','Embalagens equivalentes','Classificação','Modalidade']:kind==='purchase'?['Produto','Dosagem','Laboratório','EAN','Saldo válido (emb. equiv.)','Prazo estimado (dias)','Sugestão (embalagens)','Motivo']:['Produto','Dosagem','Laboratório','Lote','Validade','Prateleira (produto)','Reserva (lote)','Repor (embalagens)'];
- const values=rows.map(p=>kind==='expiry'?[p.name,p.strength,p.lab,p.lot,p.expiry,p.days,fmt(p.packs),p.classification,category(p)]:kind==='purchase'?[p.name,p.strength,p.lab,p.code,fmt(p.valid),p.remaining??'Histórico insuficiente',p.suggested,p.reason]:[p.name,p.strength,p.lab,p.lot,p.expiry,p.shelf,p.reserve,p.suggested]);
+ const header=kind==='expiry'?['Produto','Dosagem','Laboratório','Lote','Validade','Dias restantes','Embalagens equivalentes','Classificação','Modalidade']:kind==='purchase'?['Produto','Dosagem','Laboratório','EAN','Saldo válido (emb. equiv.)','Prazo estimado (dias)','Sugestão (embalagens)','Motivo']:['Produto','Dosagem','Laboratório','Lote','Validade','Prateleira (produto)','Reserva (lote)','Repor (embalagens)','Meta sugerida'];
+ const values=rows.map(p=>kind==='expiry'?[p.name,p.strength,p.lab,p.lot,p.expiry,p.days,fmt(p.packs),p.classification,category(p)]:kind==='purchase'?[p.name,p.strength,p.lab,p.code,fmt(p.valid),p.remaining??'Histórico insuficiente',p.suggested,p.reason]:[p.name,p.strength,p.lab,p.lot,p.expiry,p.shelf,p.reserve,p.suggested,p.target]);
  const note=kind==='purchase'?'Sugestões para conferência, não pedidos automáticos. Considera saldo válido agregado, mínimo configurado (1 embalagem quando ausente) e horizonte provisório de 7 dias; confirme prazo do fornecedor.':kind==='expiry'?'Lotes com saldo e validade entre hoje e 90 dias. Vencidos ficam fora desta lista.':'Prioridade para o lote de validade mais próxima, considerando o saldo disponível no depósito.';
  $('stockActionReport').innerHTML='<p>'+e(note)+'</p><p><b>'+rows.length+' registro(s)</b></p><div class="actions"><button id="stockActionPDF">Baixar PDF</button><button id="stockActionExcel">Baixar Excel</button></div>'+values.map(row=>'<section><b>'+e([row[0],row[1],row[2]].filter(Boolean).join(' · '))+'</b>'+row.slice(3).map((x,i)=>'<p>'+e(header[i+3])+': '+e(x??'')+'</p>').join('')+'</section>').join('')+(!rows.length?'<p>Nenhum registro neste momento.</p>':'');
  const filename={expiry:'vencimentos-90-dias',purchase:'lista-de-compras',replenish:'reposicao'}[kind];
@@ -208,16 +208,16 @@ async function restorePicker(purpose='restore'){const backups=await api('mode/ba
 async function photoInventoryView(){
  if(!has('stock.adjust')||!has('stock.read'))throw Error('Sem permissão.');
  render('<h2>Inventário por fotografia</h2><p>Conte o saldo físico de cada produto por localização. Não é uma compra nem uma transferência. Faça por grupos pequenos enquanto a farmácia funciona.</p>'+sel('countLocation','Localização',[['shelf','Prateleiras'],['depot','Depósito']],'shelf')+'<p class="notice">Uma linha por lote, contando todas as embalagens daquele lote na localização escolhida. Não some fotos sobrepostas. Produtos não fotografados permanecem intactos. Evite fotografar pessoas, receitas ou dados pessoais.</p><button id="countCamera" class="wide">Fotografar</button><input hidden id="countPhoto" type="file" accept="image/*" capture="environment"><button id="countAttach" class="secondary wide">Anexar fotografia</button><input hidden id="countFile" type="file" accept="image/*"><button id="countManual" class="secondary wide">Conferir sem foto</button><p id="countStatus" role="status"></p>');
- const v=viewVersion;let busy=false;
+ const v=viewVersion;let busy=false,session=null;
+ const prepare=async()=>{const {capturedAt}=await api('inventory/photo-count');await refresh();if(v!==viewVersion)return null;return {capturedAt,snapshot:structuredClone(db.products)};};
  const start=async(file)=>{if(busy||v!==viewVersion)return;busy=true;const location=val('countLocation');try{
-  const {capturedAt}=await api('inventory/photo-count');await refresh();if(v!==viewVersion)return;
-  const snapshot=structuredClone(db.products);
+  const current=session||await prepare();session=null;if(!current||v!==viewVersion)return;const {capturedAt,snapshot}=current;
   let rows=[];
   if(file){$('countStatus').textContent='Gemini: identificando produtos e espaço visível…';const data=await geminiPrepareImage(file);const r=await api('vision/inventory',{nonConfidential:true,images:[{mimeType:'image/jpeg',data}]});rows=r.photos?.[0]?.items||[];if(v!==viewVersion)return;}
   if(rows.length>20)throw Error('Fotografe uma seção menor, com até 20 grupos, para conferir com segurança.');
   await navOpen(()=>photoInventoryReview(location,capturedAt,snapshot,rows));
  }finally{busy=false;if(v===viewVersion)$('countStatus').textContent='';}};
- bind('countCamera',()=>$('countPhoto').click());bind('countAttach',()=>$('countFile').click());bind('countManual',()=>start(null));
+ $('countCamera').disabled=true;$('countAttach').disabled=true;$('countManual').disabled=true;session=await prepare();if(v!==viewVersion||!session)return;$('countCamera').disabled=false;$('countAttach').disabled=false;$('countManual').disabled=false;bind('countCamera',()=>$('countPhoto').click());bind('countAttach',()=>$('countFile').click());bind('countManual',()=>start(null));
  for(const id of ['countPhoto','countFile'])$(id).onchange=run(async ev=>{const file=ev.target.files[0];ev.target.value='';if(file)await start(file)});
 }
 function photoInventoryReview(location,capturedAt,snapshot,recognized){
