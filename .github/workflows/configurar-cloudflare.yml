@@ -309,3 +309,5 @@ jobs:
 # Homologate manual PIN-protected operational recovery endpoints and UI.
 
 # Validate preview-first manual reset using one verified snapshot.
+
+# Validate read-only backup inspection before manual deletion.
