@@ -11,7 +11,7 @@ export async function geminiVision(env,b,fetcher=fetch){
  }
  let res;
  try{res=await fetcher('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body:JSON.stringify({contents:[{parts}],generationConfig:{responseMimeType:'application/json',maxOutputTokens:4096}}),signal:AbortSignal.timeout(45000)})}catch{fail(503,'Gemini indisponível; utilize o leitor local.')}
- if(!res.ok)fail(503,'Gemini indisponível ou limite atingido; utilize o leitor local.');
+ if(!res.ok){const messages={400:'Requisição Gemini inválida',401:'Credencial Gemini recusada',403:'Acesso Gemini não autorizado',404:'Modelo Gemini indisponível',429:'Limite ou cota Gemini atingida',503:'Serviço Gemini temporariamente indisponível'};fail(503,(messages[res.status]||'Falha no serviço Gemini')+' (HTTP '+res.status+').');}
  let rows;try{const j=await res.json();rows=JSON.parse(j.candidates[0].content.parts.filter(p=>!p.thought&&typeof p.text==='string').map(p=>p.text).join('')).photos}catch{fail(502,'Resposta de leitura inválida.')}
  if(!Array.isArray(rows)||rows.length!==b.images.length||rows.some(x=>typeof x?.text!=='string'||x.text.length>12000))fail(502,'Resposta de leitura incompleta.');
  return {photos:rows.map(x=>({text:x.text,codes:[],engine:'gemini-3.8-flash'})),engine:'gemini-3.8-flash'};
