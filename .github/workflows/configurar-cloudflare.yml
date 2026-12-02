@@ -269,3 +269,5 @@ jobs:
 # Revalidate operational multimodal receipt integration.
 
 # Validate independent Gemini and OCR receipt selection.
+
+# Validate normalized Gemini image requests and error diagnostics.
