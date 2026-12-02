@@ -28,3 +28,7 @@ assert.deepEqual(real.db.prepare('SELECT * FROM staff ORDER BY id').all(),staffB
 assert.equal(real.db.prepare('SELECT count(*) n FROM operational_backups').get().n,2);
 assert.equal(test.db.prepare('SELECT count(*) n FROM products').get().n,0);
 console.log('Backup transacional: falha bloqueia exclusão, restauração exata e isolamento OK.');
+
+assert.equal((await call('mode/reset-real','POST',{pin:'9999',confirmation:'ZERAR ESTOQUE REAL',generation:gen})).status,403);
+assert.deepEqual(real.db.prepare('SELECT * FROM products ORDER BY id').all(),before);
+r=await call('mode/reset-real','POST',{pin:'0471',confirmation:'ZERAR ESTOQUE REAL',generation:gen});assert.equal(r.status,200,JSON.stringify(r.body));gen=r.body.generation;const recoveryId=r.body.backupId;assert.equal((await call('products')).body.length,0);assert.ok((await call('mode/backups')).body.some(b=>b.id===recoveryId));r=await call('mode/restore-real','POST',{pin:'0471',confirmation:'RESTAURAR ESTOQUE REAL',generation:gen,backupId:recoveryId});assert.equal(r.status,200,JSON.stringify(r.body));gen=r.body.generation;assert.deepEqual(real.db.prepare('SELECT * FROM products ORDER BY id').all(),before);assert.deepEqual(real.db.prepare('SELECT * FROM movements ORDER BY id').all(),movesBefore);assert.equal((await call('me')).status,200);console.log('API de recuperação: PIN incorreto bloqueado, limpeza manual e restauração exata aprovadas.');
