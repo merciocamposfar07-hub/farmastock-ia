@@ -2,7 +2,7 @@ const tables=['received_label_volumes','operation_cancellations','pending_sales'
 export async function operationalBackup(db,actor,restoreId=null,options={}){
  const id=crypto.randomUUID(),p=(sql,...args)=>db.prepare(sql).bind(...args);
  if(restoreId&&!await p('SELECT id FROM operational_backups WHERE id=?',restoreId).first())throw Error('Backup inexistente');
- const cols={};for(const t of tables){const r=await db.prepare('PRAGMA table_info('+t+')').all();cols[t]=r.results.map(x=>'"'+x.name.replaceAll('"','""')+'"').join(',');if(!cols[t])throw Error('Tabela indisponível');}
+ const cols={};for(const t of tables){const r=await db.prepare('PRAGMA table_info('+t+')').all();cols[t]=r.results.map(x=>'"'+x.name.replaceAll('"','""')+'"').join(',');if(!cols[t])throw Error('Tabela indisponível: '+t);}
  const triggers=['movement_no_delete','movement_revision','movement_apply','order_receipt_no_delete','order_receive_apply','promotion_audit_create'];
  const definitions=[];for(const name of triggers){const r=await p("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?",name).first();if(!r?.sql)throw Error('Proteção ausente: '+name);definitions.push(r.sql);}
  const q=[p('INSERT INTO operational_backups VALUES(?,?,?,?)',id,new Date().toISOString(),actor,restoreId?'before_restore':options.snapshotOnly?'manual':'before_reset')];
@@ -10,18 +10,25 @@ export async function operationalBackup(db,actor,restoreId=null,options={}){
  if(options.snapshotOnly){await db.batch(q);return id;}
  if(options.existingId){
  const existing=options.existingId;
- // A CHECK constraint aborts the entire transaction if any live row differs.
+ if(!await p('SELECT id FROM operational_backups WHERE id=?',existing).first())throw Object.assign(Error('Backup inexistente.'),{code:'BACKUP_MISSING'});
+ // Compare actual content, not timestamps or record counts alone. The same
+ // predicates are checked again inside the atomic destructive batch.
+ const mismatch=t=>{const c=cols[t];return '(EXISTS(SELECT '+c+' FROM '+t+' EXCEPT SELECT '+c+' FROM backup_'+t+' WHERE backup_id=?) OR EXISTS(SELECT '+c+' FROM backup_'+t+' WHERE backup_id=? EXCEPT SELECT '+c+' FROM '+t+') OR (SELECT count(*) FROM '+t+')<>(SELECT count(*) FROM backup_'+t+' WHERE backup_id=?))';};
+ const probe=await p(tables.map(t=>"SELECT '"+t+"' AS table_name WHERE "+mismatch(t)).join(' UNION ALL '),...tables.flatMap(()=>[existing,existing,existing])).all();
+ if(probe.results.length)throw Object.assign(Error('O estoque ou histórico mudou após o backup.'),{code:'BACKUP_STALE',changedTables:probe.results.map(r=>r.table_name)});
+ // Use a migration-provisioned guard, never create a schema object in the
+ // destructive transaction. A failing CHECK rolls back every statement.
  q.length=0;
- q.push(db.prepare('CREATE TABLE IF NOT EXISTS operational_reset_guard (ok INTEGER CHECK(ok=1))'));
+ q.push(db.prepare('DELETE FROM operational_reset_guard'));
  q.push(p("INSERT INTO operational_reset_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM operational_backups WHERE id=?) THEN 1 ELSE 0 END",existing));
- for(const t of tables){const c=cols[t];q.push(p('INSERT INTO operational_reset_guard SELECT CASE WHEN EXISTS(SELECT '+c+' FROM '+t+' EXCEPT SELECT '+c+' FROM backup_'+t+' WHERE backup_id=?) OR EXISTS(SELECT '+c+' FROM backup_'+t+' WHERE backup_id=? EXCEPT SELECT '+c+' FROM '+t+') THEN 0 ELSE 1 END',existing,existing));}
+ for(const t of tables)q.push(p('INSERT INTO operational_reset_guard SELECT CASE WHEN '+mismatch(t)+' THEN 0 ELSE 1 END',existing,existing,existing));
  q.push(db.prepare('DELETE FROM operational_reset_guard'));
  }
  for(const name of triggers)q.push(db.prepare('DROP TRIGGER '+name));
  for(const t of tables)q.push(db.prepare('DELETE FROM '+t));
  if(restoreId)for(const t of [...tables].reverse())q.push(p('INSERT INTO '+t+' ('+cols[t]+') SELECT '+cols[t]+' FROM backup_'+t+' WHERE backup_id=?',restoreId));
  for(const sql of definitions)q.push(db.prepare(sql));
- await db.batch(q);return options.existingId||id;
+ try{await db.batch(q);}catch(err){if(options.existingId&&/CHECK constraint failed.*ok\s*=\s*1/i.test(String(err?.message||err)))throw Object.assign(Error('Dados alterados durante a confirmação.'),{code:'BACKUP_STALE'});throw err;}return options.existingId||id;
 }
 
 export async function inspectBackup(db,id,table='products',offset=0){if(!tables.includes(table)||!Number.isSafeInteger(offset)||offset<0)throw Object.assign(Error('Consulta inválida'),{status:400});const backup=await db.prepare('SELECT * FROM operational_backups WHERE id=?').bind(id).first();if(!backup)throw Object.assign(Error('Backup inexistente'),{status:404});const counts=await Promise.all(tables.map(t=>db.prepare('SELECT count(*) n FROM backup_'+t+' WHERE backup_id=?').bind(id).all()));const rows=(await db.prepare('SELECT * FROM backup_'+table+' WHERE backup_id=? ORDER BY rowid LIMIT 25 OFFSET ?').bind(id,offset).all()).results.map(({backup_id,...row})=>row);return {backup,counts:tables.map((t,i)=>({table:t,count:counts[i].results[0].n})),table,offset,rows};}
