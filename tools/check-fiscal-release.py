@@ -5,7 +5,12 @@ base=sys.argv[1].rstrip('/')
 def get(path):
     sep='&' if '?' in path else '?'
     req=urllib.request.Request(base+path+sep+'release_check=r33-'+str(time.time_ns()),headers={'Cache-Control':'no-cache','User-Agent':'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 Mobile Safari/604.1'})
-    with urllib.request.urlopen(req,timeout=20) as r: return r.read()
+    for attempt in range(5):
+        try:
+            with urllib.request.urlopen(req,timeout=20) as r: return r.read()
+        except (urllib.error.URLError,TimeoutError):
+            if attempt==4: raise
+            time.sleep(3)
 def verify_asset(path):
     expected=hashlib.sha256((root/path).read_bytes()).digest()
     last='not checked'
