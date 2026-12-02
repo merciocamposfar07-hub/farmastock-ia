@@ -305,3 +305,5 @@ jobs:
 # Validate atomic operational backup and recovery before release; reset remains blocked.
 
 # Revalidate backup regression suite.
+
+# Homologate manual PIN-protected operational recovery endpoints and UI.
