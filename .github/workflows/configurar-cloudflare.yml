@@ -281,3 +281,5 @@ jobs:
 # Re-run deployment with corrected primary model assertion.
 
 # Homologate consolidated structured Gemini stock receipt ab97b94
+
+# Preserve approved consolidated Gemini review; validate multi-label stock persistence before deploy.
