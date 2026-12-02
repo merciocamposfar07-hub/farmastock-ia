@@ -9,3 +9,22 @@ const labels=[{...p,id:'label-test-product-001',name:'Dipirona 1 g TESTE',code:'
 assert.equal((await call('staff/pin/create','POST',{name:'T',role:'Atendente',pin:'0902',permissions:[]})).status,403);r=await call('mode/switch','POST',{mode:'real',generation:gen});assert.equal(r.status,200,JSON.stringify(r.body));mode=r.body.mode;gen=r.body.generation;assert.equal((await call('products')).body.length,0);assert.equal(test.db.prepare('SELECT count(*) n FROM movements').get().n,0);assert.equal(test.db.prepare('SELECT count(*) n FROM products').get().n,0);assert.equal((await call('inventory/opening','POST',payload)).status,201);assert.equal(real.db.prepare('SELECT count(*) n FROM products').get().n,1);assert.equal(identity.db.prepare('SELECT count(*) n FROM products').get().n,0);assert.equal((await call('me')).status,200);console.log('Modo: isolamento físico, rejeição de tela antiga, descarte de teste, preservação da identidade e gravação real OK.');
 
 assert.throws(()=>test.db.prepare("INSERT INTO products VALUES('late-write','{}',0,'','A','2030-01-01')").run(),/test_environment_closed/);
+
+const {operationalBackup}=await import('./src/operational-backups.mjs');
+const before=real.db.prepare('SELECT * FROM products ORDER BY id').all(),movesBefore=real.db.prepare('SELECT * FROM movements ORDER BY id').all(),staffBefore=real.db.prepare('SELECT * FROM staff ORDER BY id').all();
+const actorId=staffBefore[0].id;
+real.db.exec("CREATE TRIGGER simulate_backup_failure BEFORE INSERT ON backup_products BEGIN SELECT RAISE(ABORT,'backup_failed'); END");
+await assert.rejects(()=>operationalBackup(real.DB,actorId),/backup_failed/);
+assert.deepEqual(real.db.prepare('SELECT * FROM products ORDER BY id').all(),before);
+assert.equal(real.db.prepare('SELECT count(*) n FROM operational_backups').get().n,0);
+real.db.exec('DROP TRIGGER simulate_backup_failure');
+const backup=await operationalBackup(real.DB,actorId);
+assert.equal(real.db.prepare('SELECT count(*) n FROM products').get().n,0);
+assert.deepEqual(real.db.prepare('SELECT * FROM staff ORDER BY id').all(),staffBefore);
+await operationalBackup(real.DB,actorId,backup);
+assert.deepEqual(real.db.prepare('SELECT * FROM products ORDER BY id').all(),before);
+assert.deepEqual(real.db.prepare('SELECT * FROM movements ORDER BY id').all(),movesBefore);
+assert.deepEqual(real.db.prepare('SELECT * FROM staff ORDER BY id').all(),staffBefore);
+assert.equal(real.db.prepare('SELECT count(*) n FROM operational_backups').get().n,2);
+assert.equal(test.db.prepare('SELECT count(*) n FROM products').get().n,0);
+console.log('Backup transacional: falha bloqueia exclusão, restauração exata e isolamento OK.');
