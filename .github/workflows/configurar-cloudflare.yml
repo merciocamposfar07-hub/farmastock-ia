@@ -275,3 +275,5 @@ jobs:
 # Publish corrected reader identification.
 
 # Deploy Gemini transient failure recovery.
+
+# Deploy the two live-validated Gemini Flash-Lite models.
