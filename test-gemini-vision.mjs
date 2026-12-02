@@ -10,3 +10,5 @@ assert.equal(calls,1);
 await assert.rejects(()=>geminiVision(env,b,async()=>new Response('',{status:429})),{status:503});
 await assert.rejects(()=>geminiVision(env,b,async()=>Response.json({})),{status:502});
 console.log('Gemini: lote, validação e falhas OK');
+
+let attempts=0;const recovered=await geminiVision(env,b,async(url,req)=>{if(++attempts===1)return new Response('',{status:503});assert.match(url,/gemini-2\.5-flash:/);return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({photos:[{text:'LOTE A123'},{text:'LOTE B456'}]})}]}}]})});assert.equal(recovered.engine,'gemini-2.5-flash');assert.equal(attempts,2);
