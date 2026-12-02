@@ -301,3 +301,5 @@ jobs:
 # Homologar classificacao manual e estorno de etiquetas incompletas.
 
 # Reexecutar homologacao apos atualizar teste de menu administrativo.
+
+# Validate atomic operational backup and recovery before release; reset remains blocked.
