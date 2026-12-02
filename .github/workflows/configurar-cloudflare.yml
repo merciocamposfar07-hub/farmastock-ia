@@ -311,3 +311,5 @@ jobs:
 # Validate preview-first manual reset using one verified snapshot.
 
 # Validate read-only backup inspection before manual deletion.
+
+# Validate explicit backup selection and preview before restoration.
