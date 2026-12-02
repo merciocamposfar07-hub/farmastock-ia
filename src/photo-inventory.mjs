@@ -1,0 +1,62 @@
+// Absolute physical counts, not supplier receipts. Existing movement triggers
+// enforce revision checks and preserve audit history; one batch is atomic.
+export async function photoInventory(req,env,s,h){
+ const {allow,body,result,fail,stmt,one,text,now,product,classification,validGTIN,uid}=h;
+ allow(s,'stock.read');allow(s,'stock.adjust');
+ if(req.method==='GET')return result({capturedAt:now()});
+ if(req.method!=='POST')fail(405,'Método inválido.');
+ const b=await body(req);
+ if(!uid(b.batchId)||b.confirmed!==true||!['shelf','depot'].includes(b.location)||!Array.isArray(b.rows)||!b.rows.length||b.rows.length>20||typeof b.capturedAt!=='string')fail(400,'Conferência inválida; até 20 lotes por vez.');
+ const payload=JSON.stringify({kind:'photo-count',location:b.location,capturedAt:b.capturedAt,rows:b.rows});
+ const prior=await one(env,'SELECT * FROM batches WHERE id=?',b.batchId);
+ if(prior){if(prior.actor_id!==s.id||prior.payload!==payload)fail(409,'Identificador já utilizado.');return result({ok:true,replayed:true});}
+ const t=Date.parse(b.capturedAt),date=now();
+ if(!Number.isFinite(t)||t>Date.now()||Date.now()-t>30*60000)fail(409,'Contagem antiga; confira novamente antes de registrar.');
+ const q=[stmt(env,'INSERT INTO batches VALUES(?,?,?,?)',b.batchId,s.id,payload,date)],ids=new Set(),keys=new Set();
+ const count=(x,max=100000)=>{if(!Number.isSafeInteger(x)||x<0||x>max)fail(400,'Quantidade física inválida.');return x;};
+ for(let i=0;i<b.rows.length;i++){
+  const x=b.rows[i];if(!x||typeof x!=='object')fail(400,'Linha inválida.');
+  let p,row;
+  if(x.productId){
+   if(!uid(x.productId)||ids.has(x.productId))fail(400,'Consolide o mesmo lote em uma única linha.');
+   row=await one(env,'SELECT * FROM products WHERE id=?',x.productId);
+   if(!row||row.revision!==x.expectedRevision||Date.parse(row.updated_at)>t)fail(409,'Saldo movimentado durante a contagem; reconte este grupo.');
+   p=JSON.parse(row.data);
+  }else{
+   allow(s,'stock.receive');
+   const n=x.newProduct;if(!n||!text(n.name)||!text(n.lab)||!text(n.lot)||!text(n.classification)||!['commercial','popular','both'].includes(n.salesUse)||n.code&&!validGTIN(n.code))fail(400,'Confirme nome, laboratório, lote, validade, classificação e modalidade do novo produto.');
+   const id=crypto.randomUUID();
+   p=product({...n,popular:'unknown',closed:0,open:0,openBoxes:[],loose:0,shelf:0,strips:0,min:0,target:0},id);
+   p.popular=await classification(env,p.code,p.popular);
+   const z=JSON.stringify(p);
+   // The conditional insertion plus movement_revision trigger prevents a concurrent duplicate.
+   q.push(stmt(env,"INSERT INTO products(id,data,revision,code,lot,updated_at) SELECT ?,?,0,?,?,? WHERE NOT EXISTS(SELECT 1 FROM products WHERE upper(lot)=upper(?) AND ((?<>'' AND code=?) OR (upper(json_extract(data,'$.name'))=upper(?) AND upper(json_extract(data,'$.lab'))=upper(?) AND upper(coalesce(json_extract(data,'$.strength'),''))=upper(?) AND upper(coalesce(json_extract(data,'$.form'),''))=upper(?))))",p.id,z,p.code,p.lot,date,p.lot,p.code,p.code,p.name,p.lab,p.strength,p.form));
+   row={id:p.id,data:z,revision:0};
+  }
+  ids.add(p.id);
+  const key=(p.code||[p.name,p.lab,p.strength,p.form].join('|')).toUpperCase()+'|'+p.lot.toUpperCase();
+  if(keys.has(key))fail(409,'Lote repetido; some as quantidades antes de confirmar.');keys.add(key);
+  // A deferred sale may not change the product revision. Reject a relevant
+  // sale recorded after the start of the count, inside the same transaction.
+  q.push(stmt(env,"INSERT INTO operational_reset_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM pending_sales ps WHERE ps.created_at>=? AND ((?<>'' AND ps.code=?) OR upper(ps.name)=upper(?)) AND NOT EXISTS(SELECT 1 FROM operation_cancellations c WHERE c.batch_id=ps.batch_id)) THEN 0 ELSE 1 END",b.capturedAt,p.code,p.code,p.name));
+  let after={...p};
+  if(b.location==='shelf'){
+   after.shelf=count(x.quantity);
+   if(after.shelf>0||x.capacity!=null){
+    const cap=x.capacity==null?after.shelf:count(x.capacity,10000);
+    if(cap<after.shelf||cap<1)fail(400,'Capacidade não pode ser menor que o saldo confirmado.');
+    // Keep a prior confirmed layout when only recounting a lower balance.
+    if(x.capacity!=null||!p.shelfProfile||after.shelf>p.shelfProfile.capacity)after.shelfProfile={capacity:cap,source:x.capacity!=null?'visible-space':'observed-count',observedAt:date};
+   }
+  }else{
+   after.closed=count(x.closed);after.open=count(x.open);after.loose=count(x.loose);
+   after.openBoxes=after.open?null:[];
+  }
+  after=product(after,p.id);
+  const a=JSON.stringify(after);
+  q.push(stmt(env,'INSERT INTO movements VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',b.batchId+'-'+i,b.batchId,p.id,s.id,s.name,x.productId?'adjust':'create','base',Math.abs((after.closed-p.closed)*p.perBox*p.stripsPerPack*p.pillsPerStrip+(after.open-p.open+after.loose-p.loose+after.shelf-p.shelf)*p.stripsPerPack*p.pillsPerStrip),'','Inventário físico por '+(b.location==='shelf'?'prateleira':'depósito')+' — contagem confirmada',row.revision,row.data,a,date));
+ }
+ q.push(stmt(env,'DELETE FROM operational_reset_guard'));
+ try{await env.DB.batch(q)}catch(err){const previous=await one(env,'SELECT * FROM batches WHERE id=?',b.batchId);if(previous?.actor_id===s.id&&previous.payload===payload)return result({ok:true,replayed:true});fail(409,'O estoque ou uma venda mudou durante a contagem, ou o lote já existe. Nenhum item deste grupo foi alterado; atualize e reconte.');}
+ return result({ok:true,count:b.rows.length},201);
+}
