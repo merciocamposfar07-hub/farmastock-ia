@@ -273,3 +273,5 @@ jobs:
 # Validate normalized Gemini image requests and error diagnostics.
 
 # Publish corrected reader identification.
+
+# Deploy Gemini transient failure recovery.
