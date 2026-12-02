@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {geminiVision} from './src/gemini-vision.mjs';
+const env={GEMINI_API_KEY:'test'}, im={mimeType:'image/png',data:'YWJj'}, b={syntheticOnly:true,images:[im,im]};
+let calls=0;
+const mock=async(url,req)=>{calls++;assert.match(url,/gemini-3\.8-flash/);assert.equal(JSON.parse(req.body).contents[0].parts.length,3);return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({photos:[{text:'LOTE A123'},{text:'LOTE B456'}]})}]}}]})};
+assert.equal((await geminiVision(env,b,mock)).photos[1].text,'LOTE B456');
+await assert.rejects(()=>geminiVision(env,{...b,syntheticOnly:false},mock),{status:400});
+await assert.rejects(()=>geminiVision(env,{...b,images:[{...im,data:'!'}]},mock),{status:400});
+assert.equal(calls,1);
+await assert.rejects(()=>geminiVision(env,b,async()=>new Response('',{status:429})),{status:503});
+await assert.rejects(()=>geminiVision(env,b,async()=>Response.json({})),{status:502});
+console.log('Gemini: lote, validação e falhas OK');
