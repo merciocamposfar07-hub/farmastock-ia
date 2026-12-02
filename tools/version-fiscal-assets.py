@@ -2,7 +2,7 @@
 from pathlib import Path
 import re,hashlib
 root=Path(__file__).resolve().parents[1]/'public'
-scripts=['photo-text.js','ocr-fields.js','operations.js','fiscal-reader.js','fiscal-pdf.js','fiscal-receiving.js','central.js','xlsx-read.js','sale.js','device-enroll.js']
+scripts=['photo-text.js','ocr-fields.js','operations.js','fiscal-reader.js','fiscal-pdf.js','fiscal-receiving.js','central.js','xlsx-read.js','sale.js','device-enroll.js','completion.js']
 for name in scripts:
     original=root/name
     copy=root/(original.stem+'-r33-'+hashlib.sha256(original.read_bytes()).hexdigest()[:16]+'.js')
