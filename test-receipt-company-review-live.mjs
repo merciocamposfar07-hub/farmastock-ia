@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {geminiVision} from './src/gemini-vision.mjs';
+import {reviewMissingCompanies} from './src/receipt-company-review.mjs';
+const image={mimeType:'image/jpeg',data:readFileSync(process.argv[2]).toString('base64')};
+const result=await geminiVision(process.env,{purpose:'receipt-label',syntheticOnly:true,images:[image]});
+const matching=result.photos[0].items.filter(x=>/glifage/i.test(x.name));
+assert.equal(matching.length,1,'Etiquetas da mesma caixa devem produzir uma linha.');
+const x=matching[0];assert.match(x.lab,/merck/i);assert.match(x.supplier,/merck/i);assert.match(x.distributor,/panpharma/i);assert.equal(x.perBox,110);
+const second=await reviewMissingCompanies(process.env,image,{text:'Primeira leitura incompleta',items:[{...x,distributor:''}]});
+assert.equal(second.companyReview.attempted,true);assert.match(second.items[0].distributor,/panpharma/i);assert.equal(second.items[0].perBox,110);assert.equal(second.items[0].lot,x.lot);
+console.log('RECEIPT_COMPANY_REVIEW_REAL_API=true; reconstructed two-label photo, three roles, one box line, live second pass recovered distributor.');
