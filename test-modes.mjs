@@ -111,3 +111,18 @@ const alternatives=(await call('mode/backups')).body;assert.ok(alternatives.leng
  assert.equal((await call('movements','POST',payload)).status,200);assert.equal((await call('movements','POST',{...payload,batchId:'pending-receipt-recovery-02'})).status,409);
  records=(await call('label-readings')).body;assert.equal(JSON.parse(records.find(x=>x.id===archive).resolved)[0].batchId,payload.batchId);console.log('PENDING_RECEIPT_RECOVERY=true; legacy archive, physical quantity, atomic conversion and no duplicate.');
 }
+
+{
+ const baseline=(await call('receipts/count')).body;
+ const id='receipt-no-ean-001',archive={name:'Produto a conferir',qty:'2',perBox:'',pendingReason:'validade'};
+ const product={...practicalLot,id,code:'',name:'Losartana teste sem EAN',lab:'Brainfarma',lot:'B26J0423-TEST',expiry:'2028-09-30',perBox:60,popular:'unknown',salesUse:'commercial',manufacture:''};
+ const payload={batchId:'receipt-count-mixed-test-01',labelReceipt:true,newProducts:[product],items:[{type:'receive',productId:id,qty:1,unit:'box',receiptChannel:'commercial'}],labelReadings:[archive]};
+ let res=await call('movements','POST',payload);assert.equal(res.status,200,JSON.stringify(res.body));let now=(await call('receipts/count')).body;
+ assert.equal(now.entries,baseline.entries+2);assert.equal(now.boxes,baseline.boxes+3);assert.equal(now.physical,baseline.physical+1);
+ const registered=(await call('products')).body.find(p=>p.id===id);assert.equal(registered.closed,1);assert.equal(registered.code,'');assert.equal(registered.popular,'unknown');
+ assert.equal((await call('movements','POST',payload)).status,200);assert.equal((await call('receipts/count')).body.entries,now.entries);
+ const archived=(await call('label-readings')).body.find(x=>x.id===payload.batchId);assert.equal(JSON.parse(archived.payload).labelReadings[0].qty,'2');
+ const convert={batchId:'receipt-count-convert-01',labelReceipt:true,pendingRecovery:{batchId:payload.batchId,index:0},volumeKeys:['pending-label:'+payload.batchId+':0'],items:[{type:'receive',productId:id,qty:2,unit:'box',receiptChannel:'commercial'}]};
+ assert.equal((await call('movements','POST',convert)).status,200);const after=(await call('receipts/count')).body;assert.equal(after.entries,now.entries);assert.equal(after.boxes,now.boxes);assert.equal(after.physical,now.physical-1);
+ console.log('RECEIPT_COUNT_NO_EAN=true; no barcode required, atomic physical receipt, replay and conversion do not duplicate count.');
+}
