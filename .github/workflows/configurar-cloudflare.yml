@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: marca-d'água oficial, paginação sem separar recebimentos e autoria do aplicativo.
+# Homologação: fundo A4 integral e distinção cromática de classificação e modalidade.
 on:
   workflow_dispatch:
   push:
