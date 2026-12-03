@@ -81,3 +81,9 @@ const alternatives=(await call('mode/backups')).body;assert.ok(alternatives.leng
  assert.equal((await call('inventory/photo-count','POST',{...fresh,batchId:'photo-count-new-duplicate'})).status,409);
  assert.equal(test.db.prepare('SELECT count(*) n FROM products').get().n,0);
  console.log('PHOTO_INVENTORY_INTEGRATION=true; physical counts, stale revision rejection, idempotency, replenishment transfer, new lot and isolation.');
+
+{
+ const before=real.db.prepare('SELECT count(*) n FROM movements').get().n;
+ const smart=await call('stock-intelligence/consult','POST',{requests:[{name:'Metformina',strength:'500 mg'},{name:'Metformina',strength:'850 mg'},{name:'Produto inexistente XYZ'}]});assert.equal(smart.status,200,JSON.stringify(smart.body));assert.equal(smart.body.rows[0].status,'registered');assert.equal(smart.body.rows[0].variants[0].shelf,5);assert.equal(smart.body.rows[0].variants[0].supplier,'Fornecedor B');assert.equal(smart.body.rows[0].variants[0].distributor,'Distribuidora B');assert.equal(smart.body.rows[1].status,'not-inventoried');assert.equal(smart.body.rows[2].status,'not-inventoried');
+ const buying=await call('stock-intelligence/purchases');assert.equal(buying.status,200,JSON.stringify(buying.body));assert.ok(buying.body.rows.some(g=>g.code===practicalLot.code));assert.equal(real.db.prepare('SELECT count(*) n FROM movements').get().n,before);assert.equal(test.db.prepare('SELECT count(*) n FROM products').get().n,0);console.log('STOCK_INTELLIGENCE_INTEGRATION=true; fresh reads, dose discrimination, vendor history and no stock mutation.');
+}

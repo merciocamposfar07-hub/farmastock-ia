@@ -49,6 +49,8 @@ jobs:
           node test-photo-inventory.mjs
           node test-gemini-vision.mjs
           node test-receipt-companies.cjs
+          node test-stock-intelligence.mjs
+          node test-stock-intelligence-ui.cjs
           node test-object-count.cjs
           node tools/smoke-local.mjs
           for f in public/*.js src/*.mjs; do node --check "$f"; done
@@ -77,6 +79,14 @@ jobs:
           path: ${{ runner.temp }}/farma-recovery-d1.log
           if-no-files-found: ignore
           retention-days: 7
+      - name: Validar interpretação de áudio real com Gemini (amostra sintética sem dados pessoais)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          if ! command -v espeak-ng >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng; fi
+          espeak-ng -v pt-br -s 135 -w "$RUNNER_TEMP/farma-stock-query.wav" "Boa tarde. Verifique dipirona quinhentos miligramas e losartana cinquenta miligramas na prateleira."
+          node test-stock-intelligence-audio.mjs "$RUNNER_TEMP/farma-stock-query.wav"
       - name: Provisionar exclusivamente D1 de homologação
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
