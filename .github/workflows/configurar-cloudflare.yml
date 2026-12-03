@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: validar identidade oficial, emitente autenticado, endereço e logo nos relatórios.
+# Homologação: validar também a imagem incorporada ao pacote Excel e o retorno assíncrono das exportações.
 on:
   workflow_dispatch:
   push:
