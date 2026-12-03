@@ -81,6 +81,14 @@ jobs:
           path: ${{ runner.temp }}/farma-recovery-d1.log
           if-no-files-found: ignore
           retention-days: 7
+      - name: Validar duas etiquetas da mesma caixa com API real Gemini (amostra anonimizada reconstruída)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
+          ffmpeg -loglevel error -f lavfi -i "color=c=0xc9ad84:s=1400x1000:d=1" -vf "drawbox=x=40:y=40:w=710:h=890:color=white:t=fill,drawbox=x=790:y=250:w=570:h=680:color=white:t=fill,drawtext=text='MERCK':fontsize=52:fontcolor=blue:x=80:y=100,drawtext=text='GLIFAGE XR 500MG C/30 COMP':fontsize=38:fontcolor=black:x=80:y=195,drawtext=text='Fornecedor - MERCK S/A':fontsize=38:fontcolor=black:x=80:y=285,drawtext=text='Lote BR192267':fontsize=40:fontcolor=black:x=80:y=385,drawtext=text='Validade 30.06.2029':fontsize=40:fontcolor=black:x=80:y=475,drawtext=text='Unid/Cx 110':fontsize=38:fontcolor=black:x=80:y=565,drawtext=text='EAN 7891721201806':fontsize=37:fontcolor=black:x=80:y=655,drawtext=text='panpharma':fontsize=75:fontcolor=black:x=820:y=300,drawtext=text='Cliente - FARMACIA TESTE':fontsize=30:fontcolor=black:x=820:y=420,drawtext=text='Grupo 2049 / Volume 1/2':fontsize=30:fontcolor=black:x=820:y=510,drawtext=text='GLIFAGE XR 500MG':fontsize=40:fontcolor=black:x=820:y=620,drawtext=text='C/30 COMP - 110':fontsize=36:fontcolor=black:x=820:y=685" -frames:v 1 -y "$RUNNER_TEMP/farma-companies.jpg"
+          node test-receipt-company-review-live.mjs "$RUNNER_TEMP/farma-companies.jpg"
       - name: Validar interpretação de áudio real com Gemini (amostra sintética sem dados pessoais)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -97,13 +105,6 @@ jobs:
           if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
           ffmpeg -loglevel error -f lavfi -i "color=c=white:s=1280x720:d=6:r=10" -vf "drawbox=x=80:y=100:w=500:h=440:color=blue:t=5,drawbox=x=680:y=100:w=500:h=440:color=blue:t=5,drawtext=text='DIPIRONA 500 mg':fontsize=38:fontcolor=black:x=120:y=170,drawtext=text='LOTE A123':fontsize=34:fontcolor=black:x=120:y=260,drawtext=text='VAL 12/2030':fontsize=34:fontcolor=black:x=120:y=350,drawtext=text='DIPIRONA 500 mg':fontsize=38:fontcolor=black:x=720:y=170,drawtext=text='LOTE A123':fontsize=34:fontcolor=black:x=720:y=260,drawtext=text='VAL 12/2030':fontsize=34:fontcolor=black:x=720:y=350" -c:v libx264 -pix_fmt yuv420p -y "$RUNNER_TEMP/farma-inventory.mp4"
           node test-video-inventory-live.mjs "$RUNNER_TEMP/farma-inventory.mp4"
-      - name: Validar duas etiquetas da mesma caixa com API real Gemini (amostra anonimizada reconstruída)
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: |
-          set -euo pipefail
-          ffmpeg -loglevel error -f lavfi -i "color=c=0xc9ad84:s=1400x1000:d=1" -vf "drawbox=x=40:y=40:w=710:h=890:color=white:t=fill,drawbox=x=790:y=250:w=570:h=680:color=white:t=fill,drawtext=text='MERCK':fontsize=52:fontcolor=blue:x=80:y=100,drawtext=text='GLIFAGE XR 500MG C/30 COMP':fontsize=38:fontcolor=black:x=80:y=195,drawtext=text='Fornecedor - MERCK S/A':fontsize=38:fontcolor=black:x=80:y=285,drawtext=text='Lote BR192267':fontsize=40:fontcolor=black:x=80:y=385,drawtext=text='Validade 30.06.2029':fontsize=40:fontcolor=black:x=80:y=475,drawtext=text='Unid/Cx 110':fontsize=38:fontcolor=black:x=80:y=565,drawtext=text='EAN 7891721201806':fontsize=37:fontcolor=black:x=80:y=655,drawtext=text='panpharma':fontsize=75:fontcolor=black:x=820:y=300,drawtext=text='Cliente - FARMACIA TESTE':fontsize=30:fontcolor=black:x=820:y=420,drawtext=text='Grupo 2049 / Volume 1/2':fontsize=30:fontcolor=black:x=820:y=510,drawtext=text='GLIFAGE XR 500MG':fontsize=40:fontcolor=black:x=820:y=620,drawtext=text='C/30 COMP - 110':fontsize=36:fontcolor=black:x=820:y=685" -frames:v 1 -y "$RUNNER_TEMP/farma-companies.jpg"
-          node test-receipt-company-review-live.mjs "$RUNNER_TEMP/farma-companies.jpg"
       - name: Provisionar exclusivamente D1 de homologação
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
