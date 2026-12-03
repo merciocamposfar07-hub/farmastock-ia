@@ -68,10 +68,10 @@ function differentIndividualVolume(a,b){
 }
 async function receiptInconsistencies(env){
  const q=String.raw`WITH active AS (
- SELECT m.id ref,m.batch_id,m.created_at,m.actor_name actor,m.quantity qty,m.unit,json_extract(m.after_data,'$.name') name,json_extract(m.after_data,'$.lab') lab,json_extract(m.after_data,'$.code') code,json_extract(m.after_data,'$.lot') lot,json_extract(m.after_data,'$.expiry') expiry,json_extract(m.after_data,'$.perBox') perBox,'posted' kind,NULL row_index,b.payload batch_payload
+ SELECT m.id ref,m.batch_id,m.created_at,m.actor_name actor,m.quantity qty,m.unit,json_extract(m.after_data,'$.name') name,json_extract(m.after_data,'$.lab') lab,json_extract(m.after_data,'$.code') code,json_extract(m.after_data,'$.lot') lot,json_extract(m.after_data,'$.expiry') expiry,CAST(json_extract(m.after_data,'$.perBox') AS INTEGER) perBox,'posted' kind,NULL row_index,b.payload batch_payload
  FROM movements m JOIN batches b ON b.id=m.batch_id WHERE m.type='receive' AND m.unit='box' AND NOT EXISTS(SELECT 1 FROM operation_cancellations c WHERE c.batch_id=m.batch_id)
  UNION ALL
- SELECT 'archive:'||b.id||':'||j.key ref,b.id,b.created_at,COALESCE(s.name,'') actor,CAST(json_extract(j.value,'$.qty') AS INTEGER) qty,'box' unit,json_extract(j.value,'$.name') name,json_extract(j.value,'$.lab') lab,json_extract(j.value,'$.code') code,json_extract(j.value,'$.lot') lot,json_extract(j.value,'$.expiry') expiry,json_extract(j.value,'$.perBox') perBox,'physical' kind,CAST(j.key AS INTEGER) row_index,NULL batch_payload
+ SELECT 'archive:'||b.id||':'||j.key ref,b.id,b.created_at,COALESCE(s.name,'') actor,CAST(json_extract(j.value,'$.qty') AS INTEGER) qty,'box' unit,json_extract(j.value,'$.name') name,json_extract(j.value,'$.lab') lab,json_extract(j.value,'$.code') code,json_extract(j.value,'$.lot') lot,json_extract(j.value,'$.expiry') expiry,CAST(json_extract(j.value,'$.perBox') AS INTEGER) perBox,'physical' kind,CAST(j.key AS INTEGER) row_index,NULL batch_payload
  FROM batches b JOIN json_each(b.payload,'$.labelReadings') j LEFT JOIN staff s ON s.id=b.actor_id WHERE NOT EXISTS(SELECT 1 FROM operation_cancellations c WHERE c.batch_id=b.id) AND NOT EXISTS(SELECT 1 FROM received_label_volumes v WHERE v.volume_key='pending-label:'||b.id||':'||j.key)
  ), repeated AS (SELECT upper(trim(lot)) lot FROM active WHERE lot IS NOT NULL AND trim(lot)<>'' GROUP BY upper(trim(lot)),qty,perBox HAVING COUNT(*)>1)
  SELECT * FROM active WHERE upper(trim(lot)) IN (SELECT lot FROM repeated) ORDER BY created_at,ref`;
