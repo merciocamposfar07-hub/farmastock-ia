@@ -13,7 +13,7 @@ out=applyCompanyReview([item],[{...review,distributor:{...review.distributor,rol
 out=applyCompanyReview([item],[{...review,distributor:{...review.distributor,company:'Outra Distribuidora'}}]);assert.equal(out.items[0].distributor,'');
 const generic={...review,distributor:{company:'Distribuidora Exemplo',evidence:'Distribuidora Exemplo; mesma descrição e volume',roleEvidence:'distribution-label',sameProductOnLabel:true}};assert.equal(applyCompanyReview([item],[generic]).items[0].distributor,'Distribuidora Exemplo');
 const env={GEMINI_API_KEY:'mock'},image={mimeType:'image/jpeg',data:'YWJj'},b={purpose:'receipt-label',nonConfidential:true,images:[image]};let calls=0;
-const result=await geminiVision(env,b,async(url,req)=>{const parts=JSON.parse(req.body).contents[0].parts;calls++;if(calls===1)return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({photos:[{text:'Fornecedor Merck',items:[item]}]})}]}}]});assert.match(parts[0].text,/Segunda leitura VISUAL/);return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({review:[review]})}]}}]});});assert.equal(calls,2);assert.equal(result.photos[0].items[0].distributor,'Panpharma');assert.equal(result.photos[0].companyReview.attempted,true);
+const result=await geminiVision(env,b,async(url,req)=>{const parts=JSON.parse(req.body).contents[0].parts;calls++;if(calls===1)return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({photos:[{text:'Fornecedor Merck\nUnid/Cx 110',items:[item]}]})}]}}]});assert.match(parts[0].text,/Segunda leitura VISUAL/);return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({review:[review]})}]}}]});});assert.equal(calls,2);assert.equal(result.photos[0].items[0].distributor,'Panpharma');assert.equal(result.photos[0].companyReview.attempted,true);
 const p={id:'a',code:item.ean,name:item.name,lab:item.lab,strength:item.strength,form:item.presentation,lot:item.lot,expiry:'2029-06-30',closed:0,open:0,loose:0,shelf:0,strips:0,perBox:110,stripsPerPack:1,pillsPerStrip:1,min:0,target:0};
 const receipt={product_id:'a',created_at:'2026-12-03',supplier:item.supplier,distributor:'Panpharma'};
 assert.equal(buildPurchasePlan([p],[],[receipt],[],[],'2026-12-03')[0].vendor,'Panpharma');
@@ -25,14 +25,14 @@ const delays=[];let failures=0;
 const recoveredPhoto=await geminiVision(env,b,async(url,req)=>{
  const parts=JSON.parse(req.body).contents[0].parts;
  if(++failures<=2)return new Response('',{status:503});
- const payload=parts[0].text.includes('Segunda leitura VISUAL')?{review:[review]}:{photos:[{text:'Fornecedor Merck',items:[item]}]};
+ const payload=parts[0].text.includes('Segunda leitura VISUAL')?{review:[review]}:{photos:[{text:'Fornecedor Merck\nUnid/Cx 110',items:[item]}]};
  return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(payload)}]}}]});
 },async ms=>{delays.push(ms);});
 assert.equal(failures,4);assert.deepEqual(delays,[1200,5000]);assert.equal(recoveredPhoto.photos[0].items[0].distributor,'Panpharma');
 let secondAttempts=0;
 const recoveredReview=await geminiVision(env,b,async(url,req)=>{
  const parts=JSON.parse(req.body).contents[0].parts;
- if(!parts[0].text.includes('Segunda leitura VISUAL'))return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({photos:[{text:'Fornecedor Merck',items:[item]}]})}]}}]});
+ if(!parts[0].text.includes('Segunda leitura VISUAL'))return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({photos:[{text:'Fornecedor Merck\nUnid/Cx 110',items:[item]}]})}]}}]});
  if(++secondAttempts<3)return new Response('',{status:503});
  return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({review:[review]})}]}}]});
 },async()=>{});

@@ -51,6 +51,7 @@ jobs:
           node test-gemini-vision.mjs
           node test-receipt-companies.cjs
           node test-receipt-company-review.mjs
+          node test-receipt-label-safety.mjs
           node test-stock-intelligence.mjs
           node test-stock-intelligence-ui.cjs
           node test-object-count.cjs
@@ -89,6 +90,13 @@ jobs:
           if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
           ffmpeg -loglevel error -f lavfi -i "color=c=0xc9ad84:s=1400x1000:d=1" -vf "drawbox=x=40:y=40:w=710:h=890:color=white:t=fill,drawbox=x=790:y=250:w=570:h=680:color=white:t=fill,drawtext=text='MERCK':fontsize=52:fontcolor=blue:x=80:y=100,drawtext=text='GLIFAGE XR 500MG C/30 COMP':fontsize=38:fontcolor=black:x=80:y=195,drawtext=text='Fornecedor - MERCK S/A':fontsize=38:fontcolor=black:x=80:y=285,drawtext=text='Lote BR192267':fontsize=40:fontcolor=black:x=80:y=385,drawtext=text='Validade 30.06.2029':fontsize=40:fontcolor=black:x=80:y=475,drawtext=text='Unid/Cx 110':fontsize=38:fontcolor=black:x=80:y=565,drawtext=text='EAN 7891721201806':fontsize=37:fontcolor=black:x=80:y=655,drawtext=text='panpharma':fontsize=75:fontcolor=black:x=820:y=300,drawtext=text='Cliente - FARMACIA TESTE':fontsize=30:fontcolor=black:x=820:y=420,drawtext=text='Grupo 2049 / Volume 1/2':fontsize=30:fontcolor=black:x=820:y=510,drawtext=text='GLIFAGE XR 500MG':fontsize=40:fontcolor=black:x=820:y=620,drawtext=text='C/30 COMP - 110':fontsize=36:fontcolor=black:x=820:y=685" -frames:v 1 -y "$RUNNER_TEMP/farma-companies.jpg"
           node test-receipt-company-review-live.mjs "$RUNNER_TEMP/farma-companies.jpg"
+      - name: Validar etiqueta logística Teuto com API real Gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          ffmpeg -loglevel error -f lavfi -i "color=c=white:s=1400x850:d=1" -vf "drawtext=text='METFORMINA HCL 500MG COMP C/30GEN':fontsize=48:fontcolor=black:x=60:y=50,drawtext=text='COMPRIMIDO SIMPLES':fontsize=38:fontcolor=black:x=60:y=120,drawtext=text='TEUTO':fontsize=100:fontcolor=black:x=60:y=220,drawtext=text='GENERICOS DE QUALIDADE':fontsize=35:fontcolor=black:x=60:y=340,drawbox=x=750:y=190:w=600:h=570:color=black:t=3,drawtext=text='CODIGO 2647':fontsize=46:fontcolor=black:x=780:y=220,drawtext=text='QUANTIDADE (UN) 050':fontsize=44:fontcolor=black:x=780:y=310,drawtext=text='VOLUME 0154':fontsize=40:fontcolor=black:x=780:y=390,drawtext=text='LOTE 26472185':fontsize=44:fontcolor=black:x=780:y=470,drawtext=text='FABRICACAO AGO/2026':fontsize=36:fontcolor=black:x=780:y=550,drawtext=text='VALIDADE AGO/2028':fontsize=36:fontcolor=black:x=780:y=630,drawtext=text='(01)17896112126475(10)26472185(15)280800(92)0154':fontsize=32:fontcolor=black:x=60:y=790" -frames:v 1 -y "$RUNNER_TEMP/farma-teuto.jpg"
+          node test-receipt-label-safety-live.mjs "$RUNNER_TEMP/farma-teuto.jpg"
       - name: Validar interpretação de áudio real com Gemini (amostra sintética sem dados pessoais)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
