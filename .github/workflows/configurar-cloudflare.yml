@@ -52,6 +52,7 @@ jobs:
           node test-receipt-companies.cjs
           node test-receipt-company-review.mjs
           node test-receipt-label-safety.mjs
+          node test-management-report.cjs
           node test-stock-intelligence.mjs
           node test-stock-intelligence-ui.cjs
           node test-object-count.cjs

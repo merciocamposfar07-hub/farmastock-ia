@@ -101,3 +101,13 @@ const alternatives=(await call('mode/backups')).body;assert.ok(alternatives.leng
  assert.equal(current.loose,9);assert.equal(current.closed,2);assert.equal(current.open,3);assert.equal(current.shelf,before.shelf);
  console.log('VIDEO_INVENTORY_SCOPE=true; loose shelf and bulk stock isolated; retail shelf preserved.');
 }
+
+{
+ const archive='pending-receipt-recover-test-01',saved=await call('label-readings','POST',{batchId:archive,rows:[{name:'Metformina',lab:'Lab teste',lot:'PENDING-REC',expiry:'2030-12-31',qty:'1',perBox:'60',pendingReason:'EAN comercial'}]});
+ assert.equal(saved.status,201,JSON.stringify(saved.body));let records=(await call('label-readings')).body;assert.equal(JSON.parse(records.find(x=>x.id===archive).payload).labelReadings[0].qty,'1');
+ const newId='pending-receipt-product-001',data={...practicalLot,id:newId,lot:'PENDING-REC',expiry:'2030-12-31',perBox:60,manufacture:'',classification:'Genérico',salesUse:'commercial',popular:'unknown'};
+ const payload={batchId:'pending-receipt-recovery-01',labelReceipt:true,pendingRecovery:{batchId:archive,index:0},volumeKeys:['pending-label:'+archive+':0'],newProducts:[data],items:[{type:'receive',productId:newId,qty:1,unit:'box',receiptChannel:'commercial'}]};
+ let done=await call('movements','POST',payload);assert.equal(done.status,200,JSON.stringify(done.body));assert.equal((await call('products')).body.find(x=>x.id===newId).closed,1);
+ assert.equal((await call('movements','POST',payload)).status,200);assert.equal((await call('movements','POST',{...payload,batchId:'pending-receipt-recovery-02'})).status,409);
+ records=(await call('label-readings')).body;assert.equal(JSON.parse(records.find(x=>x.id===archive).resolved)[0].batchId,payload.batchId);console.log('PENDING_RECEIPT_RECOVERY=true; legacy archive, physical quantity, atomic conversion and no duplicate.');
+}

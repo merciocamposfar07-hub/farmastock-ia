@@ -90,7 +90,7 @@ async function readPlan(env,h){
  return {date,products,plan:buildPurchasePlan(products,forecast,receipts,orders,leadTimes,date)};
 }
 export async function stockIntelligence(req,env,s,h){
- const {allow,body,result,fail}=h,path=new URL(req.url).pathname;allow(s,'stock.read');
+ const {allow,body,result,fail}=h,path=new URL(req.url).pathname;if(path==='/api/stock-intelligence/purchases'&&req.method==='GET'){try{allow(s,'stock.read')}catch{allow(s,'reports.read')}}else allow(s,'stock.read');
  if(path==='/api/stock-intelligence/interpret'&&req.method==='POST'){const raw=await req.text();if(raw.length>5600000)fail(413,'Áudio muito grande.');let b;try{b=JSON.parse(raw)}catch{fail(400,'JSON inválido.')}return result(await interpretStock(env,b));}
  if(path==='/api/stock-intelligence/consult'&&req.method==='POST'){const requests=validateRequests((await body(req)).requests),x=await readPlan(env,h);return result({asOf:new Date().toISOString(),date:x.date,rows:consultStock(requests,x.products,x.plan,x.date),partialInventory:true});}
  if(path==='/api/stock-intelligence/purchases'&&req.method==='GET'){const x=await readPlan(env,h);return result({asOf:new Date().toISOString(),date:x.date,rows:x.plan,partialInventory:true});}
