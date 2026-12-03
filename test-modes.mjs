@@ -143,3 +143,21 @@ const alternatives=(await call('mode/backups')).body;assert.ok(alternatives.leng
  assert.equal((await call('label-duplicate-discard','POST',{batchId:archive,index:0,originalBatchId:payload.batchId,confirmed:true})).status,409);
  console.log('LABEL_DEDUPE_PERSISTENT=true; exact identifier blocks repeat, distinct boxes accepted, legacy duplicate removed without changing stock.');
 }
+
+{
+ const id='receipt-no-ean-001',product=(await call('products')).body.find(p=>p.id===id),archive='bell-inconsistent-archive-01';
+ const before=(await call('products')).body.find(p=>p.id===id).closed;
+ assert.equal((await call('label-readings','POST',{batchId:archive,rows:[{name:product.name,lab:product.lab,lot:product.lot,expiry:product.expiry,qty:1,perBox:product.perBox}]})).status,201);
+ let pairs=(await call('receipts/inconsistencies')).body;
+ const pair=pairs.find(x=>x.archive?.batch_id===archive&&x.posted?.batch_id==='label-dedupe-receipt-001');
+ assert.ok(pair,JSON.stringify(pairs));assert.equal(pair.kind,'archive-posted');assert.equal(pair.archive.qty,1);assert.equal(pair.posted.perBox,60);
+ assert.ok((await call('receipts/count')).body.inconsistencies>=1);
+ assert.equal((await call('label-duplicate-discard','POST',{batchId:archive,index:0,originalBatchId:pair.posted.batch_id,confirmed:true})).status,200);
+ assert.equal((await call('products')).body.find(p=>p.id===id).closed,before);
+ pairs=(await call('receipts/inconsistencies')).body;assert.ok(!pairs.some(x=>x.archive?.batch_id===archive));
+ const distinct=pairs.find(x=>x.kind==='posted-posted'&&[x.first.batch_id,x.second.batch_id].includes('label-dedupe-receipt-001')&&[x.first.batch_id,x.second.batch_id].includes('label-dedupe-receipt-003'));
+ assert.ok(distinct);const reviewed=await call('receipts/inconsistencies/review','POST',{pair:distinct.pair,decision:'distinct',confirmed:true});assert.equal(reviewed.status,200,JSON.stringify(reviewed.body));
+ assert.ok(!(await call('receipts/inconsistencies')).body.some(x=>x.pair===distinct.pair));
+ assert.equal((await call('products')).body.find(p=>p.id===id).closed,before);
+ console.log('RECEIPT_INCONSISTENCY_INTEGRATION=true; flag archive and original, discard only archive, distinct boxes reviewed without stock changes.');
+}
