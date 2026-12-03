@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: validar central de inconsistências e compatibilidade com recebimentos arquivados.
+# Homologação: separar histórico ativo de registros encerrados e preservar auditoria.
 on:
   workflow_dispatch:
   push:
