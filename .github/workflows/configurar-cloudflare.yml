@@ -47,6 +47,7 @@ jobs:
           node test-recovery-history-ui.cjs
           node test-practical-stock.mjs
           node test-photo-inventory.mjs
+          node test-video-inventory.mjs
           node test-gemini-vision.mjs
           node test-receipt-companies.cjs
           node test-stock-intelligence.mjs
@@ -87,6 +88,14 @@ jobs:
           if ! command -v espeak-ng >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng; fi
           espeak-ng -v pt-br -s 135 -w "$RUNNER_TEMP/farma-stock-query.wav" "Boa tarde. Verifique dipirona quinhentos miligramas e losartana cinquenta miligramas na prateleira."
           node test-stock-intelligence-audio.mjs "$RUNNER_TEMP/farma-stock-query.wav"
+      - name: Validar vídeo de inventário pela API real Gemini (amostra visual sintética)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
+          ffmpeg -loglevel error -f lavfi -i "color=c=white:s=1280x720:d=6:r=10" -vf "drawbox=x=80:y=100:w=500:h=440:color=blue:t=5,drawbox=x=680:y=100:w=500:h=440:color=blue:t=5,drawtext=text='DIPIRONA 500 mg':fontsize=38:fontcolor=black:x=120:y=170,drawtext=text='LOTE A123':fontsize=34:fontcolor=black:x=120:y=260,drawtext=text='VAL 12/2030':fontsize=34:fontcolor=black:x=120:y=350,drawtext=text='DIPIRONA 500 mg':fontsize=38:fontcolor=black:x=720:y=170,drawtext=text='LOTE A123':fontsize=34:fontcolor=black:x=720:y=260,drawtext=text='VAL 12/2030':fontsize=34:fontcolor=black:x=720:y=350" -c:v libx264 -pix_fmt yuv420p -y "$RUNNER_TEMP/farma-inventory.mp4"
+          node test-video-inventory-live.mjs "$RUNNER_TEMP/farma-inventory.mp4"
       - name: Provisionar exclusivamente D1 de homologação
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

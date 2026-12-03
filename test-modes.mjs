@@ -87,3 +87,17 @@ const alternatives=(await call('mode/backups')).body;assert.ok(alternatives.leng
  const smart=await call('stock-intelligence/consult','POST',{requests:[{name:'Metformina',strength:'500 mg'},{name:'Metformina',strength:'850 mg'},{name:'Produto inexistente XYZ'}]});assert.equal(smart.status,200,JSON.stringify(smart.body));assert.equal(smart.body.rows[0].status,'registered');assert.equal(smart.body.rows[0].variants[0].shelf,5);assert.equal(smart.body.rows[0].variants[0].supplier,'Fornecedor B');assert.equal(smart.body.rows[0].variants[0].distributor,'Distribuidora B');assert.equal(smart.body.rows[1].status,'not-inventoried');assert.equal(smart.body.rows[2].status,'not-inventoried');
  const buying=await call('stock-intelligence/purchases');assert.equal(buying.status,200,JSON.stringify(buying.body));assert.ok(buying.body.rows.some(g=>g.code===practicalLot.code));assert.equal(real.db.prepare('SELECT count(*) n FROM movements').get().n,before);assert.equal(test.db.prepare('SELECT count(*) n FROM products').get().n,0);console.log('STOCK_INTELLIGENCE_INTEGRATION=true; fresh reads, dose discrimination, vendor history and no stock mutation.');
 }
+
+{
+ let current=(await call('products')).body.find(x=>x.id===practicalLot.id);
+ const before={closed:current.closed,open:current.open,shelf:current.shelf};
+ await new Promise(r=>setTimeout(r,5));let capturedAt=(await call('inventory/photo-count')).body.capturedAt;
+ let counted=await call('inventory/photo-count','POST',{batchId:'video-count-avulsos-0001',confirmed:true,source:'video',scope:'loose',location:'depot',capturedAt,rows:[{productId:current.id,expectedRevision:current.revision,loose:9}]});
+ assert.equal(counted.status,201,JSON.stringify(counted.body));current=(await call('products')).body.find(x=>x.id===practicalLot.id);
+ assert.equal(current.loose,9);assert.equal(current.closed,before.closed);assert.equal(current.open,before.open);assert.equal(current.shelf,before.shelf);
+ await new Promise(r=>setTimeout(r,5));capturedAt=(await call('inventory/photo-count')).body.capturedAt;
+ counted=await call('inventory/photo-count','POST',{batchId:'video-count-fardos-0001',confirmed:true,source:'video',scope:'bulk',location:'depot',capturedAt,rows:[{productId:current.id,expectedRevision:current.revision,closed:2,open:3}]});
+ assert.equal(counted.status,201,JSON.stringify(counted.body));current=(await call('products')).body.find(x=>x.id===practicalLot.id);
+ assert.equal(current.loose,9);assert.equal(current.closed,2);assert.equal(current.open,3);assert.equal(current.shelf,before.shelf);
+ console.log('VIDEO_INVENTORY_SCOPE=true; loose shelf and bulk stock isolated; retail shelf preserved.');
+}
