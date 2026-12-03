@@ -54,6 +54,7 @@ jobs:
           node test-receipt-label-safety.mjs
           node test-management-report.cjs
           node test-receipt-count-ui.cjs
+          node test-label-dedupe.cjs
           node test-stock-intelligence.mjs
           node test-stock-intelligence-ui.cjs
           node test-object-count.cjs

@@ -126,3 +126,20 @@ const alternatives=(await call('mode/backups')).body;assert.ok(alternatives.leng
  assert.equal((await call('movements','POST',convert)).status,200);const after=(await call('receipts/count')).body;assert.equal(after.entries,now.entries);assert.equal(after.boxes,now.boxes);assert.equal(after.physical,now.physical-1);
  console.log('RECEIPT_COUNT_NO_EAN=true; no barcode required, atomic physical receipt, replay and conversion do not duplicate count.');
 }
+
+{
+ const baseline=(await call('receipts/count')).body,product=(await call('products')).body.find(p=>p.id==='receipt-no-ean-001');
+ const key='label-photo:'+'a'.repeat(64),key2='label-photo:'+'b'.repeat(64);
+ const payload={batchId:'label-dedupe-receipt-001',labelReceipt:true,volumeKeys:[key],items:[{type:'receive',productId:product.id,qty:1,unit:'box',receiptChannel:'commercial'}]};
+ let res=await call('movements','POST',payload);assert.equal(res.status,200,JSON.stringify(res.body));
+ assert.equal((await call('movements','POST',payload)).status,200);
+ assert.equal((await call('movements','POST',{...payload,batchId:'label-dedupe-receipt-002'})).status,409);
+ let check=await call('label-duplicate-check','POST',{keys:[key],lot:product.lot});assert.equal(check.status,200);assert.equal(check.body.exact.length,1);assert.ok(check.body.possible.some(x=>x.batch_id===payload.batchId));
+ assert.equal((await call('movements','POST',{...payload,batchId:'label-dedupe-receipt-003',volumeKeys:[key2]})).status,200);
+ const archive='label-dedupe-archive-001';assert.equal((await call('label-readings','POST',{batchId:archive,rows:[{name:product.name,lab:product.lab,lot:product.lot,expiry:product.expiry,perBox:60,qty:1}]})).status,201);
+ let discard=await call('label-duplicate-discard','POST',{batchId:archive,index:0,originalBatchId:payload.batchId,confirmed:true});assert.equal(discard.status,200,JSON.stringify(discard.body));
+ assert.equal((await call('receipts/count')).body.entries,baseline.entries+2);
+ let records=(await call('label-readings')).body;assert.equal(JSON.parse(records.find(x=>x.id===archive).resolved)[0].discarded,1);
+ assert.equal((await call('label-duplicate-discard','POST',{batchId:archive,index:0,originalBatchId:payload.batchId,confirmed:true})).status,409);
+ console.log('LABEL_DEDUPE_PERSISTENT=true; exact identifier blocks repeat, distinct boxes accepted, legacy duplicate removed without changing stock.');
+}
