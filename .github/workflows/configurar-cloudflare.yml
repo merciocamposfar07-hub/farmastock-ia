@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: repetir após alinhar testes de navegação à interface aprovada.
+# Homologação: validar central de inconsistências e compatibilidade com recebimentos arquivados.
 on:
   workflow_dispatch:
   push:

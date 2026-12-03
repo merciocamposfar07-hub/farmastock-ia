@@ -161,3 +161,11 @@ const alternatives=(await call('mode/backups')).body;assert.ok(alternatives.leng
  assert.equal((await call('products')).body.find(p=>p.id===id).closed,before);
  console.log('RECEIPT_INCONSISTENCY_INTEGRATION=true; flag archive and original, discard only archive, distinct boxes reviewed without stock changes.');
 }
+
+{
+ const product=(await call('products')).body.find(p=>p.id==='receipt-no-ean-001'),id='unique-legacy-test-lot-01',batch='unique-legacy-posted-01',archive='unique-legacy-archive-01';
+ const next={...product,id,lot:'LEGACY-UNIQUE-ONLY-PAIR',name:'Metformina HCL 500MG COMP C/30GEN',lab:'TEUTO',expiry:'2028-08-31',perBox:50};
+ assert.equal((await call('movements','POST',{batchId:batch,labelReceipt:true,newProducts:[next],items:[{type:'receive',productId:id,qty:1,unit:'box',receiptChannel:'commercial'}]})).status,200);
+ assert.equal((await call('label-readings','POST',{batchId:archive,rows:[{name:'METFORMINA HCL COMPRIMIDO SIMPLES 500MG C/30',lab:'TEUTO',lot:next.lot,expiry:next.expiry,qty:'1',perBox:'50'}]})).status,201);
+ const pairs=(await call('receipts/inconsistencies')).body;assert.ok(pairs.some(x=>x.archive?.batch_id===archive&&x.posted?.batch_id===batch),JSON.stringify(pairs));console.log('RECEIPT_LEGACY_MIXED_TYPES=true; archived string quantities match numeric posted receipt.');
+}
