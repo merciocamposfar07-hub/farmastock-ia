@@ -1,5 +1,6 @@
 import {reviewMissingCompanies} from './receipt-company-review.mjs';
-export async function geminiVision(env,b,fetcher=fetch){
+import {requestGeminiPhoto,photoModels} from './gemini-photo-request.mjs';
+export async function geminiVision(env,b,fetcher=fetch,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
  const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
  if(!env.GEMINI_API_KEY)fail(503,'Gemini indisponível; utilize o leitor local.');
  if((b?.syntheticOnly!==true&&b?.nonConfidential!==true)||!Array.isArray(b.images)||b.images.length<1||b.images.length>6)fail(400,'Somente imagens sem dados confidenciais, até seis por leitura.');
@@ -11,18 +12,10 @@ export async function geminiVision(env,b,fetcher=fetch){
  size+=im.data.length;if(size>6000000)fail(413,'Imagens muito grandes.');
  parts.push({inlineData:{mimeType:im.mimeType,data:im.data}});
  }
- let res,model;
- for(const candidate of ['gemini-3.1-flash-lite','gemini-flash-lite-latest']){
- model=candidate;
- try{res=await fetcher('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body:JSON.stringify({contents:[{parts}],generationConfig:{responseMimeType:'application/json',maxOutputTokens:8192}}),signal:AbortSignal.timeout(20000)});}catch{res=null;}
- if(res?.ok|| (res&&! [404,429,500,502,503,504].includes(res.status)))break;
- if(candidate!=='gemini-flash-lite-latest')await new Promise(resolve=>setTimeout(resolve,700));
- }
- if(!res)fail(503,'Gemini sem resposta após tentativas em modelos alternativos.');
- if(!res.ok){const messages={400:'Requisição Gemini inválida',401:'Credencial Gemini recusada',403:'Acesso Gemini não autorizado',404:'Modelo Gemini indisponível',429:'Limite ou cota Gemini atingida',503:'Serviço Gemini temporariamente indisponível'};fail(503,(messages[res.status]||'Falha no serviço Gemini')+' (HTTP '+res.status+').');}
+ const {response:res,model}=await requestGeminiPhoto(env,parts,fetcher,{wait,attempts:receiptMode?4:2});
  let rows;try{const j=await res.json();rows=JSON.parse(j.candidates[0].content.parts.filter(p=>!p.thought&&typeof p.text==='string').map(p=>p.text).join('')).photos}catch{fail(502,'Resposta de leitura inválida.')}
  if(!Array.isArray(rows)||rows.length!==b.images.length||rows.some(x=>typeof x?.text!=='string'||x.text.length>12000))fail(502,'Resposta de leitura incompleta.');
  const photos=rows.map(x=>({text:x.text,items:Array.isArray(x.items)?x.items.filter(y=>y&&typeof y==='object').map(y=>({...Object.fromEntries(['name','strength','presentation','lab','supplier','distributor','lot','manufacture','expiry','volume','ean'].map(k=>[k,typeof y[k]==='string'?y[k].slice(0,500):''])),perBox:Number.isSafeInteger(y.perBox)&&y.perBox>0?y.perBox:null,boxes:Number.isSafeInteger(y.boxes)&&y.boxes>0?y.boxes:null,...(shelfMode?{visiblePacks:Number.isSafeInteger(y.visiblePacks)&&y.visiblePacks>0&&y.visiblePacks<=10000?y.visiblePacks:null,shelfCapacity:Number.isSafeInteger(y.shelfCapacity)&&y.shelfCapacity>0&&y.shelfCapacity<=10000&&Number.isSafeInteger(y.visiblePacks)&&y.visiblePacks>0&&y.shelfCapacity>=y.visiblePacks?y.shelfCapacity:null}:{})})):[],codes:[],engine:model}));
- if(receiptMode){for(let i=0;i<photos.length;i++)photos[i]=await reviewMissingCompanies(env,b.images[i],photos[i],fetcher,[model,...['gemini-3.1-flash-lite','gemini-flash-lite-latest'].filter(m=>m!==model)]);}
+ if(receiptMode){for(let i=0;i<photos.length;i++)photos[i]=await reviewMissingCompanies(env,b.images[i],photos[i],fetcher,[model,...photoModels.filter(m=>m!==model)],wait);}
  return {photos,engine:model};
 }

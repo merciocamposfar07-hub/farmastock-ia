@@ -7,7 +7,7 @@ assert.equal((await geminiVision(env,b,mock)).photos[1].text,'LOTE B456');
 await assert.rejects(()=>geminiVision(env,{...b,syntheticOnly:false},mock),{status:400});
 await assert.rejects(()=>geminiVision(env,{...b,images:[{...im,data:'!'}]},mock),{status:400});
 assert.equal(calls,1);
-await assert.rejects(()=>geminiVision(env,b,async()=>new Response('',{status:429})),{status:503});
+await assert.rejects(()=>geminiVision(env,b,async()=>new Response('',{status:429}),async()=>{}),{status:503});
 await assert.rejects(()=>geminiVision(env,b,async()=>Response.json({})),{status:502});
 console.log('Gemini: lote, validação e falhas OK');
 

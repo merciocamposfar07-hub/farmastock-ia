@@ -20,3 +20,22 @@ assert.equal(buildPurchasePlan([p],[],[receipt],[],[],'2026-12-03')[0].vendor,'P
 assert.equal(buildPurchasePlan([p],[],[{...receipt,distributor:''}],[],[],'2026-12-03')[0].vendor,'');
 assert.equal(buildPurchasePlan([p],[],[{...receipt,invoice_supplier:'Emitente NF'}],[],[],'2026-12-03')[0].vendor,'Emitente NF');
 console.log('RECEIPT_COMPANY_REVIEW=true; second read, generic distributor, association guard, quantity preservation, purchasing source and invoice precedence.');
+
+const delays=[];let failures=0;
+const recoveredPhoto=await geminiVision(env,b,async(url,req)=>{
+ const parts=JSON.parse(req.body).contents[0].parts;
+ if(++failures<=2)return new Response('',{status:503});
+ const payload=parts[0].text.includes('Segunda leitura VISUAL')?{review:[review]}:{photos:[{text:'Fornecedor Merck',items:[item]}]};
+ return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(payload)}]}}]});
+},async ms=>{delays.push(ms);});
+assert.equal(failures,4);assert.deepEqual(delays,[1200,5000]);assert.equal(recoveredPhoto.photos[0].items[0].distributor,'Panpharma');
+let secondAttempts=0;
+const recoveredReview=await geminiVision(env,b,async(url,req)=>{
+ const parts=JSON.parse(req.body).contents[0].parts;
+ if(!parts[0].text.includes('Segunda leitura VISUAL'))return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({photos:[{text:'Fornecedor Merck',items:[item]}]})}]}}]});
+ if(++secondAttempts<3)return new Response('',{status:503});
+ return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({review:[review]})}]}}]});
+},async()=>{});
+assert.equal(secondAttempts,3);assert.equal(recoveredReview.photos[0].items[0].distributor,'Panpharma');
+let terminal=0;await assert.rejects(()=>geminiVision(env,b,async()=>{terminal++;return new Response('',{status:503});},async()=>{}),e=>e.upstreamStatus===503&&e.retryable);assert.equal(terminal,4);
+console.log('RECEIPT_PHOTO_RETRY=true; primary and focused photographic reading recovered independently, terminal outage remains failure.');

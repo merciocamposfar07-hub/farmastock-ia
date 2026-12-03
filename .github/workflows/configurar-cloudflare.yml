@@ -81,7 +81,7 @@ jobs:
           path: ${{ runner.temp }}/farma-recovery-d1.log
           if-no-files-found: ignore
           retention-days: 7
-      - name: Validar duas etiquetas da mesma caixa com API real Gemini (amostra anonimizada reconstruída)
+      - name: Validar fotografia de duas etiquetas com API real Gemini e recuperação temporária
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |

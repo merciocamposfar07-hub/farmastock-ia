@@ -1,3 +1,4 @@
+import {requestGeminiPhoto,photoModels} from './gemini-photo-request.mjs';
 const clean=(s,n=200)=>typeof s==='string'?s.trim().slice(0,n):'';
 const norm=s=>clean(s,500).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 const roles=['lab','supplier','distributor'];
@@ -28,20 +29,17 @@ export function applyCompanyReview(items,review){
  }
  return {items:results,warnings:[...new Set(warnings)]};
 }
-export async function reviewMissingCompanies(env,image,photo,fetcher=fetch,models=['gemini-3.1-flash-lite','gemini-flash-lite-latest']){
+export async function reviewMissingCompanies(env,image,photo,fetcher=fetch,models=photoModels,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
  const items=Array.isArray(photo.items)?photo.items:[];
  if(!items.some(x=>useful(x)&&roles.some(k=>!clean(x[k]))))return photo;
  const anchors=items.map((x,index)=>({index,...Object.fromEntries(['name','strength','presentation','ean','lot','lab','supplier','distributor'].map(k=>[k,clean(x[k])]))}));
  const prompt='Segunda leitura VISUAL exclusivamente dos papéis das empresas numa foto de caixa de mercadoria. Examine TODAS as etiquetas, inclusive laterais, giradas, parcialmente sobrepostas, cabeçalhos com nomes e logotipos grandes. Não dependa apenas da palavra Distribuidora. Etiquetas logísticas de distribuição podem ter marca no cabeçalho, cliente, grupo/rota, volume, descrição e código do produto. Uma etiqueta com marca de distribuidora e a mesma descrição do medicamento (ou código correspondente) pode estar associada à etiqueta principal do mesmo volume. Não confunda código logístico com EAN comercial; não transforme destinatário ou transportadora em distribuidora. Uma marca sem evidência do papel não basta. Fornecedor é o nome literalmente após Fornecedor; laboratório é fabricante/responsável comprovado. Não invente empresa pelo nome do medicamento. Não use conhecimento externo para completar campos. Não altere nome, lote, EAN, data, quantidade ou número de caixas. Para cada item abaixo, devolva o mesmo index e copie exatamente o anchor de referência apenas se a identidade visual corresponder; associationConfirmed true apenas se visualmente inequívoca; false se não confirmada. Retorne JSON {review:[{index:number,anchor:{name:string,strength:string,presentation:string,ean:string,lot:string},associationConfirmed:boolean,lab:{company:string,evidence:string,roleEvidence:"manufacturer"|"manufacturer-mark"},supplier:{company:string,evidence:string,roleEvidence:"supplier-field"},distributor:{company:string,evidence:string,roleEvidence:"distributor-field"|"distribution-label",sameProductOnLabel:boolean}}]}. Em evidence cite apenas palavras legíveis da empresa e informação não pessoal que demonstra o papel e associação; omita nome/endereço de cliente. Para desconhecido use company e evidence vazios. Itens de referência: '+JSON.stringify(anchors);
- let data=null;
- for(const model of models){
-  try{
-   const res=await fetcher('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body:JSON.stringify({contents:[{parts:[{text:prompt},{inlineData:{mimeType:image.mimeType,data:image.data}}]}],generationConfig:{responseMimeType:'application/json',maxOutputTokens:4096}}),signal:AbortSignal.timeout(25000)});
-   if(!res.ok){if(![404,429,500,502,503,504].includes(res.status))break;continue;}
-   const j=await res.json();data=JSON.parse(j.candidates[0].content.parts.filter(p=>!p.thought&&typeof p.text==='string').map(p=>p.text).join('')).review;break;
-  }catch{}
- }
+ let data=null,providerFailure=null;
+ try{
+  const {response}=await requestGeminiPhoto(env,[{text:prompt},{inlineData:{mimeType:image.mimeType,data:image.data}}],fetcher,{models,maxOutputTokens:4096,wait,attempts:4});
+  const j=await response.json();data=JSON.parse(j.candidates[0].content.parts.filter(p=>!p.thought&&typeof p.text==='string').map(p=>p.text).join('')).review;
+ }catch(err){providerFailure={status:err.upstreamStatus??null,retryable:err.retryable===true};}
  const result=applyCompanyReview(items,data);
  if(result.items.some(x=>useful(x)&&roles.some(k=>!clean(x[k]))))result.warnings.push('Uma ou mais empresas não puderam ser identificadas; confira na etiqueta ou nota fiscal.');
- return {...photo,items:result.items,companyReview:{attempted:true,warnings:[...new Set(result.warnings)]}};
+ return {...photo,items:result.items,companyReview:{attempted:true,providerFailure,warnings:[...new Set(result.warnings)]}};
 }
