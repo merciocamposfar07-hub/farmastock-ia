@@ -477,3 +477,5 @@ jobs:
 # Executar teste de transporte no runtime local compatível; manter data do Worker publicado inalterada.
 
 # Publicar correção do transporte Push após aprovação do diagnóstico isolado f524d8b; manter todos os testes obrigatórios.
+
+# Conferir dados das empresas também quando o recebimento inclui identificação individual.

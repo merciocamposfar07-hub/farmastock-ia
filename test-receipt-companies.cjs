@@ -4,5 +4,5 @@ const a=label('Produto: Glifage XR\nFornecedor: MERCK S/A\nDistribuidora: Panpha
 assert.equal(a.lab,'');assert.equal(a.supplier,'MERCK S/A');assert.equal(a.distributor,'Panpharma');
 const b=label('Laboratório: Merck\nFornecedor: Merck\nDistribuidor: Panpharma');
 assert.equal(b.lab,'Merck');assert.equal(b.supplier,'Merck');assert.equal(b.distributor,'Panpharma');
-const c=fs.readFileSync('public/fiscal-receiving.js','utf8');for(const k of ['labelSupplier','labelDistributor','gsupplier','gdistributor'])assert.ok(c.includes(k));assert.ok(c.includes('receiptDetails:{classification,manufacture,lab,supplier,distributor}'));
+const c=fs.readFileSync('public/fiscal-receiving.js','utf8');for(const k of ['labelSupplier','labelDistributor','gsupplier','gdistributor'])assert.ok(c.includes(k));assert.match(c,/receiptDetails:\{classification,manufacture,lab,supplier,distributor(?:,|\})/);assert.ok(c.includes('boxSerialKey:x.confirmedSerialKey'));
 console.log('RECEIPT_COMPANIES_OCR=true');
