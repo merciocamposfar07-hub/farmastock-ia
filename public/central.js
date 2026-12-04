@@ -106,7 +106,7 @@ function reportProductBlock(product,lines,channel){
 }
 function reportRgb(hex){return [1,3,5].map(i=>(parseInt(hex.slice(i,i+2),16)/255).toFixed(3)).join(' ');}
 
-function buildReportPdf(meta,inputLines,logo){
+function buildReportPdf(meta,inputLines,logo,consolidated=null){
  if(!(logo instanceof Uint8Array)||!logo.length)throw Error('Logo oficial obrigatória.');
  const clean=v=>String(v??'').replace(/[\r\n\t]+/g,' ').replace(/[–—]/g,'-').replace(/×/g,'x').replace(/→/g,'->').replace(/[^\x20-\x7e\xa0-\xff]/g,'?');
  const esc=v=>clean(v).replace(/[\\()]/g,c=>'\\'+c).replace(/[\xa0-\xff]/g,c=>'\\'+c.charCodeAt(0).toString(8).padStart(3,'0'));
@@ -129,24 +129,36 @@ function buildReportPdf(meta,inputLines,logo){
  if(used+height>551)finish();
  page.push({rows,step,size,gap,record:lines.length>1,accent:styled?block.classColor:null});used+=height;
  }finish();if(!chunks.length)chunks.push([]);
+ if(consolidated){let items=[],height=0;const endSummary=()=>{if(items.length){chunks.push({summary:items});items=[];height=0;}};for(const row of consolidated){const labels=wrap(row.label,250),h=Math.max(24,labels.length*15+8);if(h>470)throw Error('Descrição extensa demais no consolidado.');if(height+h>470)endSummary();items.push({...row,labels,h});height+=h;}endSummary();}
  const hex=Array.from(logo,x=>x.toString(16).padStart(2,'0')).join('')+'>';
  const objs=['','<< /Type /Catalog /Pages 2 0 R >>','','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>','<< /Type /XObject /Subtype /Image /Width 160 /Height 160 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length '+hex.length+' >>\nstream\n'+hex+'\nendstream','<< /Type /ExtGState /ca 0.055 /CA 0.055 /BM /Normal >>'];
  const kids=[],txt=(x,y,v,size=11,bold=false)=>'BT /'+(bold?'F2':'F1')+' '+size+' Tf 1 0 0 1 '+x+' '+y+' Tm ('+esc(v)+') Tj ET\n';
  chunks.forEach((lines,i)=>{const n=objs.length;kids.push(n+' 0 R');let stream='q /WM gs 0 0 595 842 re W n 842 0 0 842 -123.5 0 cm /Logo Do Q\nq 0.067 0.122 0.188 rg 0 720 595 122 re f Q\nq 64 0 0 64 36 760 cm /Logo Do Q\n1 1 1 rg\n'+txt(113,809,meta.name,22,true)+txt(113,790,meta.description,11)+txt(113,771,meta.pharmacy,13,true)+txt(113,753,meta.address,10)+ '0 0 0 rg\n'+txt(36,694,meta.title,16,true);
  stream+=txt(36,674,'Emitido por: '+meta.issuer,12,true)+txt(36,657,'Função: '+meta.role+' | Ambiente: '+meta.mode,11)+txt(36,640,'Emissão: '+meta.issuedAt+' (horário de Recife)',11);
- stream+='0.25 0.40 0.50 RG 36 628 m 559 628 l S\n';let y=610;for(const block of lines){if(block.accent)stream+='q '+reportRgb(block.accent)+' rg 36 '+(y-block.rows.length*block.step+8)+' 3 '+(block.rows.length*block.step)+' re f Q\n';for(const row of block.rows){stream+=(row.color?reportRgb(row.color):'0 0 0')+' rg\n'+txt(block.accent?44:36,y,row.text,block.size,row.bold);y-=block.step;}if(block.gap){stream+='0.78 0.83 0.87 RG 36 '+(y+6)+' m 559 '+(y+6)+' l S\n';y-=block.gap;}}
+ stream+='0.25 0.40 0.50 RG 36 628 m 559 628 l S\n';let y=610;if(lines.summary){
+ stream+='0.09 0.24 0.38 rg\n'+txt(36,610,'CONSOLIDADO GERAL DE RECEBIMENTOS',15,true)+txt(36,592,'Quantidades recebidas, não saldo atual. Pendências separadas.',10);
+ stream+='q 0.09 0.24 0.38 rg 36 558 523 25 re f Q\n1 1 1 rg\n'+txt(44,567,'Medicamento / apresentação',10,true)+txt(324,567,'Caixas',10,true)+txt(386,567,'Emb./caixa',10,true)+txt(474,567,'Total emb.',10,true);
+ y=550;for(const r of lines.summary){const top=y,bottom=y-r.h;
+ if(r.total||r.section)stream+='q '+(r.section?'0.91 0.94 0.96':'0.94 0.96 0.97')+' rg 36 '+bottom+' 523 '+r.h+' re f Q\n';
+ if(r.color)stream+='q '+reportRgb(r.color)+' rg 36 '+(bottom+2)+' 3 '+(r.h-4)+' re f Q\n';
+ stream+=(r.color?reportRgb(r.color):'0.09 0.17 0.23')+' rg\n';
+ r.labels.forEach((label,j)=>{stream+=txt(44,top-14-j*15,label,10.5,!!(r.total||r.section));});
+ stream+='0.09 0.17 0.23 rg\n';for(const [x,value] of [[371,r.boxes],[456,r.per],[551,r.packs]]){if(value!==undefined&&value!==null&&value!==''){const v=String(value);stream+=txt(Math.max(x-65,x-width(v)),top-14,v,10.5,!!r.total);}}
+ stream+='0.78 0.83 0.87 RG 36 '+bottom+' m 559 '+bottom+' l S\n';y=bottom;}
+ }else for(const block of lines){if(block.accent)stream+='q '+reportRgb(block.accent)+' rg 36 '+(y-block.rows.length*block.step+8)+' 3 '+(block.rows.length*block.step)+' re f Q\n';for(const row of block.rows){stream+=(row.color?reportRgb(row.color):'0 0 0')+' rg\n'+txt(block.accent?44:36,y,row.text,block.size,row.bold);y-=block.step;}if(block.gap){stream+='0.78 0.83 0.87 RG 36 '+(y+6)+' m 559 '+(y+6)+' l S\n';y-=block.gap;}}
  stream+='0.25 0.40 0.50 RG 36 48 m 559 48 l S\n0 0 0 rg\n'+txt(36,32,meta.name+' - '+meta.creator,9)+txt(467,32,'Página '+(i+1)+' de '+chunks.length,9,true);
  objs.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /Logo 5 0 R >> /ExtGState << /WM 6 0 R >> >> /Contents '+(n+1)+' 0 R >>','<< /Length '+stream.length+' >>\nstream\n'+stream+'endstream');});
  objs[2]='<< /Type /Pages /Kids ['+kids.join(' ')+'] /Count '+kids.length+' >>';let pdf='%PDF-1.4\n',offsets=[0];for(let i=1;i<objs.length;i++){offsets.push(pdf.length);pdf+=i+' 0 obj\n'+objs[i]+'\nendobj\n';}const x=pdf.length;return pdf+'xref\n0 '+objs.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+objs.length+' /Root 1 0 R >>\nstartxref\n'+x+'\n%%EOF\n';
 }
-async function downloadTextPdf(title,filename,inputLines){const meta=reportMetadata(title,actor,modeState.mode),logo=await officialReportLogo(),pdf=buildReportPdf(meta,inputLines,logo),url=URL.createObjectURL(new Blob([pdf],{type:'application/pdf'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+async function downloadTextPdf(title,filename,inputLines,consolidated=null){const meta=reportMetadata(title,actor,modeState.mode),logo=await officialReportLogo(),pdf=buildReportPdf(meta,inputLines,logo,consolidated),url=URL.createObjectURL(new Blob([pdf],{type:'application/pdf'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}
 function reportCover(meta){return {name:'Identificação do relatório',rows:[['','FarmaStock IA'],['',meta.description],['',meta.pharmacy],['',meta.address],['','Relatório: '+meta.title],['Emitido por',meta.issuer],['Função',meta.role],['Emissão (Recife)',meta.issuedAt],['Ambiente',meta.mode],['Autoria',meta.creator]]};}
 async function saveReportWorkbook(filename,title,sheets){const meta=reportMetadata(title,actor,modeState.mode),logo=await officialReportLogo();return saveWorkbook(filename,[reportCover(meta),...sheets],{logo});}
 function receiptReportValue(row,key){if(key==='totalReceivedPacks'){const qty=Number(row.qty),per=Number(row.perBox);return Number.isSafeInteger(qty)&&qty>0?(row.unit==='pack'?qty:row.unit==='box'&&Number.isSafeInteger(per)&&per>0?qty*per:'A conferir'):'A conferir';}const v=row[key];if(key==='classification')return reportClassStyle(v)[0];if(key==='date')return reportDate(v);if(key==='expiry')return reportDay(v);if(key==='unit')return ({box:'Caixa grande',pack:'Embalagem comercial',strip:'Cartela'})[v]||v||'Não informado';if(key==='channel'||key==='currentChannel')return ({both:'Farmácia Popular e comercial',commercial:'Comercial',popular:'Farmácia Popular'})[v]||v||'Não informado';if(key==='pendingReason'&&!row.pending)return 'Sem pendências';return v===undefined||v===null||v===''?'Não informado':v;}
 // Group for presentation only: never merge inventory identities, movements or original names.
 function reportNameNorm(v){return String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ').trim();}
 function reportMedicineGroup(p){
- const active=reportNameNorm(p.activeIngredient||(typeof p.active==='string'?p.active:'')),name=reportNameNorm(p.name);
+ const validActive=v=>typeof v==='string'&&!/^(?:true|false)$/i.test(v.trim())?v:'';
+ const active=reportNameNorm(validActive(p.activeIngredient)||validActive(p.active)),name=reportNameNorm(p.name);
  // Known aliases are restricted to unambiguous single-substance names.
  const n=active||name;
  if(!/[+]|(?:\bASSOCIAD[OA]\b)|(?:\bCOMBINAD[OA]\b)/.test(n)){
@@ -207,6 +219,35 @@ function reportGroupedReceiptLines(rows,columns){
   lines.push(reportReceiptSummaryLines(g.name,g.entries.map(e=>e.p)));
  }
  return lines;
+}
+// Read-only final appendix, independent of inventory and original detail pages.
+function reportReceiptConsolidated(rows){
+ const output=[],format=n=>Number(n).toLocaleString('pt-BR'),valid=n=>Number.isSafeInteger(Number(n))&&Number(n)>0;
+ function addSection(source,pending){
+  const totals=reportReceiptTotals(source),boxes=pending?'pendingBoxes':'boxes',packs=pending?'pendingPacks':'packs',unknown=pending?'pendingUnknown':'unknown';
+  if(pending)output.push({label:'RECEBIMENTOS PENDENTES - fora do total confirmado',section:true});
+  for(const g of reportMedicineGroups(source)){
+   const variants=new Map();
+   for(const {p} of g.entries){
+    const per=p.unit==='box'?(valid(p.perBox)?Number(p.perBox):'A conferir'):'-';
+    const cls=reportClassStyle(p.classification);
+    const k=JSON.stringify([p.name,p.strength,p.form||p.presentation,p.unit,per,cls[0]].map(reportNameNorm));
+    if(!variants.has(k))variants.set(k,{p,per,cls,rows:[]});variants.get(k).rows.push(p);
+   }
+   for(const {p,per,cls,rows:rr} of variants.values()){
+    const t=reportReceiptTotals(rr),name=p.name||'Produto a identificar',norm=reportNameNorm(name);
+    const label=[name,...[p.strength,p.form||p.presentation].filter(x=>x&&!norm.includes(reportNameNorm(x)))].join(' | ');
+    output.push({label:label+(p.unit==='pack'?' (emb. avulsas)':p.unit==='strip'?' (cartelas; fora do total de embalagens)':'')+(t[unknown]?' *':''),boxes:format(t[boxes]),per:typeof per==='number'?format(per):per,packs:format(t[packs]),color:cls[1]});
+   }
+   const t=reportReceiptTotals(g.entries.map(e=>e.p));
+   output.push({label:'Subtotal - '+g.name+(t[unknown]?' *':''),boxes:format(t[boxes]),per:'-',packs:format(t[packs]),total:true});
+  }
+  output.push({label:(pending?'TOTAL PENDENTE':'TOTAL GERAL CONFIRMADO')+(totals[unknown]?' *':''),boxes:format(totals[boxes]),per:'-',packs:format(totals[packs]),total:true});
+  if(totals[unknown])output.push({label:'* '+totals[unknown]+' registro(s) sem quantidade/conversão suficiente ou em unidade não convertível. Total de embalagens parcial.',section:true});
+ }
+ addSection(rows.filter(r=>!r.pending),false);
+ const pending=rows.filter(r=>r.pending);if(pending.length)addSection(pending,true);
+ return output;
 }
 function reportStockTotals(rows){
  const t={boxes:0,boxPacks:0,open:0,loose:0,shelf:0,strips:0,bySize:new Map()};
@@ -377,7 +418,7 @@ async function labelReadingsView(audit=false){
  let receiptReloadSeq=0;
  const reloadReceipts=async()=>{const seq=++receiptReloadSeq;const fresh=await Promise.all([pages('label-receipts',250),pages('label-readings',250)]);if(v!==viewVersion||seq!==receiptReloadSeq)return;[receipts,records]=fresh;rows=receiptHistoryRows(receipts,records,audit);$('receiptHistoryCount').textContent=rows.length+' '+(audit?'registros de auditoria':'entradas ativas');draw();};
  syncDraw=reloadReceipts;if($('receiptAudit'))bind('receiptAudit',()=>navOpen(()=>labelReadingsView(true)));void pollStock();
- if(!audit&&has('reports.read')){bind('labelHistoryExcel',()=>{const groups=reportMedicineGroups(rows);return saveReportWorkbook('FarmaStock-recebimentos-etiquetas.xlsx','Recebimentos por etiquetas',[{name:'Recebimentos',rows:[['Grupo',...columns.map(x=>x[0])],...groups.flatMap(g=>g.entries.map(({p:row})=>[g.name,...columns.map(([,key])=>receiptReportValue(row,key))]))]},reportReceiptSummarySheet(groups)]);});bind('labelHistoryPDF',()=>downloadTextPdf('Recebimentos por etiquetas','FarmaStock-recebimentos-etiquetas.pdf',reportGroupedReceiptLines(rows,columns)));}
+ if(!audit&&has('reports.read')){bind('labelHistoryExcel',()=>{const groups=reportMedicineGroups(rows);return saveReportWorkbook('FarmaStock-recebimentos-etiquetas.xlsx','Recebimentos por etiquetas',[{name:'Recebimentos',rows:[['Grupo',...columns.map(x=>x[0])],...groups.flatMap(g=>g.entries.map(({p:row})=>[g.name,...columns.map(([,key])=>receiptReportValue(row,key))]))]},reportReceiptSummarySheet(groups)]);});bind('labelHistoryPDF',()=>downloadTextPdf('Recebimentos por etiquetas','FarmaStock-recebimentos-etiquetas.pdf',reportGroupedReceiptLines(rows,columns),reportReceiptConsolidated(rows)));}
 
 }
 async function discardLegacyDuplicate(row){const result=await api('label-duplicate-check',{keys:[],lot:row.lot,excludeBatch:row.batchId,excludeIndex:row.index});const candidates=result.possible.filter(r=>r.kind==='posted');render('<h2>Descartar leitura duplicada</h2><p>Leitura arquivada: '+e(row.name)+' · lote '+e(row.lot)+' · '+e(row.physicalPacks??'')+' embalagens. Selecione a entrada definitiva da MESMA caixa física. Nenhum saldo definitivo será removido.</p>'+candidates.map((r,i)=>'<section><p>'+e(labelPriorText(r))+'</p><button data-original-duplicate="'+i+'">É a mesma caixa — descartar leitura arquivada</button></section>').join('')+(!candidates.length?'<p>Nenhuma entrada definitiva do mesmo lote encontrada.</p>':''));document.querySelectorAll('[data-original-duplicate]').forEach(b=>b.onclick=run(async()=>{const original=candidates[Number(b.dataset.originalDuplicate)];if(!confirm('Confirma que a leitura arquivada e esta entrada são da mesma caixa física?'))return;await api('label-duplicate-discard',{batchId:row.batchId,index:row.index,originalBatchId:original.batch_id,confirmed:true});await navOpen(labelReadingsView);void pollStock();notify('Leitura duplicada descartada. Saldo definitivo preservado.');}));}

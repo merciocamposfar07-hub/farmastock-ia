@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const s=fs.readFileSync('public/central.js','utf8'),a=s.indexOf('const reportBrand='),b=s.indexOf('function downloadStockPdf(',a);
-const fn=new Function(s.slice(a,b)+';return {reportMedicineGroups,reportReceiptTotals,reportReceiptSummarySheet,reportGroupedReceiptLines,reportStockTotals,reportStockSummarySheet,buildReportPdf,reportMetadata,receiptReportValue};')();
+const fn=new Function(s.slice(a,b)+';return {reportMedicineGroups,reportReceiptTotals,reportReceiptSummarySheet,reportGroupedReceiptLines,reportStockTotals,reportStockSummarySheet,buildReportPdf,reportMetadata,receiptReportValue,reportReceiptConsolidated};')();
 const met=(name,qty,perBox,extra={})=>({name,qty,perBox,unit:'box',lab:'Prati-Donaduzzi',lot:'L1',expiry:'2028-09-30',classification:'Genérico',channel:'commercial',...extra});
 const rows=[met('METFORMINA CLD 500MG 30 CPS',1,100),met('LOSARTANA 50 MG',1,60),met('METFORMINA HG 500MG',2,50),met('MALEATO DE ENALAPRIL 10MG',1,20),met('GLIFAGE 500 MG',1,30),met('METFORMINA CLD 500MG 30 CPS',1,100),met('SINVASTATINA 20 MG',1,40),met('METFORMINA 850MG',1,100,{pending:true}),met('METFORMINA 500MG',1,null)];
 const copy=JSON.stringify(rows),groups=fn.reportMedicineGroups(rows);assert.equal(JSON.stringify(rows),copy);assert.deepEqual(groups.map(g=>g.name),['ENALAPRIL','LOSARTANA','METFORMINA','SINVASTATINA']);
@@ -18,3 +18,25 @@ assert.deepEqual(fn.reportMedicineGroups(posted).map(g=>g.name),['LOSARTANA','ME
 assert.deepEqual(fn.reportMedicineGroups([{name:'ATENOLOL 25 MG'},{name:'ATENOLOL 50 MG'}]).map(g=>g.name),['ATENOLOL']);
 assert.notEqual(fn.reportMedicineGroups([{name:'METFORMINA 500 MG + GLIBENCLAMIDA 5 MG'}])[0].name,'METFORMINA');
 console.log('REPORT_RECEIPT_PROJECTION=true; active ingredient separated from active receipt flag, pending product groups, individual pack totals.');
+
+const summary=fn.reportReceiptConsolidated(rows);
+assert.equal(JSON.stringify(rows),copy);
+assert.deepEqual(summary.filter(r=>r.label.startsWith('Subtotal - ')).map(r=>r.label),['Subtotal - ENALAPRIL','Subtotal - LOSARTANA','Subtotal - METFORMINA *','Subtotal - SINVASTATINA','Subtotal - METFORMINA']);
+assert.deepEqual(summary.find(r=>r.label.startsWith('TOTAL GERAL CONFIRMADO')),{label:'TOTAL GERAL CONFIRMADO *',boxes:'9',per:'-',packs:'450',total:true});
+assert.deepEqual(summary.find(r=>r.label==='TOTAL PENDENTE'),{label:'TOTAL PENDENTE',boxes:'1',per:'-',packs:'100',total:true});
+assert.equal(fn.reportMedicineGroups([{name:'LOSARTANA 50 MG',activeIngredient:true,active:true}])[0].name,'LOSARTANA');
+assert.equal(fn.reportMedicineGroups([{name:'LOSARTANA 50 MG',activeIngredient:'TRUE'}])[0].name,'LOSARTANA');
+const detail=fn.buildReportPdf(meta,lines,Uint8Array.from([255,216,255,217]));
+const appendix=fn.buildReportPdf(meta,lines,Uint8Array.from([255,216,255,217]),summary);
+const streams=p=>[...p.matchAll(/stream\n(q \/WM gs[\s\S]*?)endstream/g)].map(x=>x[1]);
+const oldPages=streams(detail),newPages=streams(appendix);
+const noFooter=p=>p.slice(0,p.lastIndexOf('0.25 0.40 0.50 RG 36 48'));
+assert.deepEqual(newPages.slice(0,oldPages.length).map(noFooter),oldPages.map(noFooter));
+assert.ok(newPages.slice(oldPages.length).every(p=>p.includes('CONSOLIDADO GERAL DE RECEBIMENTOS')&&p.includes('Total emb.')&&!p.includes('ENTRADA 1 -')));
+assert.ok(newPages.at(-1).includes('TOTAL PENDENTE'));
+const many=Array.from({length:90},(_,i)=>met('PRODUTO '+String(i).padStart(3,'0')+' 10 MG',1,100));
+const long=streams(fn.buildReportPdf(meta,[],Uint8Array.from([255,216,255,217]),fn.reportReceiptConsolidated(many)));
+assert.ok(long.length>3);assert.ok(long.at(-1).includes('TOTAL GERAL CONFIRMADO'));
+assert.ok(long.slice(1).every(p=>p.includes('CONSOLIDADO GERAL DE RECEBIMENTOS')));
+assert.equal(fn.reportReceiptConsolidated([]).at(-1).packs,'0');
+console.log('REPORT_FINAL_CONSOLIDATED=true; independent appendix, unchanged detail pages, quantities, pending separation, multipage and empty report.');

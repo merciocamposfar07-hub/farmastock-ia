@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: fundo A4 integral e distinção cromática de classificação e modalidade.
+# Homologação: consolidado de recebimentos ao final do PDF, preservando páginas detalhadas.
 on:
   workflow_dispatch:
   push:
