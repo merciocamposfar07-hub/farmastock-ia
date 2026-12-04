@@ -30,7 +30,12 @@ try {
   const rejected=await call('push/test','POST',{endpoint});assert.equal(rejected.status,502);assert.match(rejected.data.error,/VapidPkHashMismatch/);
   const saved=env.VAPID_PUBLIC_KEY;env.VAPID_PUBLIC_KEY='invalid';assert.equal((await call('push/key')).status,503);env.VAPID_PUBLIC_KEY=saved;
   console.log('PUSH_DIAGNOSTICS=true; key validation, ownership, provider errors and registered status.');
-} finally {globalThis.fetch=transport;}
+} finally {
+  globalThis.fetch=transport;
+  const endpoint='https://web.push.apple.com/synthetic-test';
+  assert.equal((await call('push/unsubscribe','POST',{endpoint})).status,200);
+  assert.equal((await call('push/status','POST',{endpoint})).data.registered,false);
+}
 // v0.4: stale adjustments cannot overwrite a sale; successful adjustments preserve audit.
 let rev=(await call('products')).data[0].revision;
 const correction={type:'adjust',productId:pid,reason:'Conferência fictícia',expectedRevision:rev-1,adjust:{shelf:2}};

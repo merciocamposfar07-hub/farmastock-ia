@@ -458,3 +458,5 @@ jobs:
 # Homologar classificação e histórico inteligente com regressão no D1 isolado e nos testes de consulta.
 
 # Homologar diagnósticos de inscrição e envio Web Push, preservando chaves existentes.
+
+# Isolar a inscrição sintética de diagnóstico antes do teste de envio automático; manter todos os testes obrigatórios.
