@@ -497,3 +497,5 @@ jobs:
 # Usar parâmetros posicionais SQLite/D1 compatíveis no teste de equivalência de códigos.
 
 # Validar identificação individual de caixas pela etiqueta da distribuidora Acripel PE.
+
+# Confirmar persistência da conciliação no recebimento e atualização do sino.

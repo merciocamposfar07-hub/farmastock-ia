@@ -47,6 +47,13 @@ assert.equal((await call('movements','POST',brainReceipt('brain-box-003','137842
 assert.equal((await ok('products')).find(x=>x.id===brain.id).closed,2);
 assert.equal((await ok('label-duplicate-check','POST',{keys:[ak('1378424600030')],lot:'B26J0423'})).exact.length,1);
 console.log('ACRIPEL_RECEIPT=true; separate Brainfarma boxes, legacy identification, 120 packs retained, duplicate blocked, bell clear.');
+const priorBrain=await ok('label-duplicate-check','POST',{keys:[],lot:'B26J0423'});assert.equal(priorBrain.possible.length,2);
+const thirdBrain=brainReceipt('brain-confirm-004','');thirdBrain.distinctConfirmations=[{kind:'posted',index:0,refs:priorBrain.possible.map(x=>x.ref)}];
+await ok('movements','POST',thirdBrain);assert.equal((await ok('products')).find(x=>x.id===brain.id).closed,3);assert.equal((await ok('receipts/count')).inconsistencies,0);
+await ok('movements','POST',brainReceipt('brain-confirm-005',''));let possiblePairs=await ok('receipts/inconsistencies');assert.equal(possiblePairs.length,3);
+const keepPair=possiblePairs[0];await ok('receipts/inconsistencies/review','POST',{pair:keepPair.pair,decision:'distinct',confirmed:true});assert.equal((await ok('receipts/count')).inconsistencies,2);assert.equal((await ok('products')).find(x=>x.id===brain.id).closed,4);
+await ok('receipts/inconsistencies/review','POST',{pair:keepPair.pair,decision:'distinct',confirmed:true});assert.equal((await ok('receipts/count')).inconsistencies,2);
+console.log('RECEIPT_DISTINCT_CONFIRMATION=true; confirmation persists with receipt, bell count updated, no change to stock on keep-both review.');
 const staff=await ok('staff','POST',{login:'balcao',name:'Balconista teste',role:'Balconista',password:'senha-teste-456',permissions:['stock.read','stock.receive']});const u=await call('login','POST',{login:'balcao',password:'senha-teste-456'});assert.equal(u.status,200);cookie=u.cookie.split(';')[0];assert.equal((await call('receipts/serial/edit','POST',{...edit,previous:a})).status,403);
 console.log('RECEIPT_RECONCILIATION=true; legacy barcode edit, immutable original, exact and distinct checks, stale edit and permission guards, selected cancellation and balance.');
 sqlite.close();
