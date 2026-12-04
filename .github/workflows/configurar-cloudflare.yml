@@ -120,6 +120,16 @@ jobs:
             ffmpeg -loglevel error -f lavfi -i "color=c=white:s=1400x850:d=1" -vf "drawtext=text='METFORMINA CLD 500MG 30 CPS':fontsize=48:fontcolor=black:x=60:y=45,drawtext=text='LOTE 26I4G3':fontsize=55:fontcolor=black:x=60:y=170,drawtext=text='FAB 09/26   VAL 09/28':fontsize=45:fontcolor=black:x=60:y=260,drawtext=text='CAIXA COM 100 CT':fontsize=55:fontcolor=black:x=60:y=350,drawtext=text='Codigo individual da caixa':fontsize=40:fontcolor=black:x=60:y=460,drawtext=text='$serial':fontsize=70:fontcolor=black:x=60:y=520,drawtext=text='prati. donaduzzi':fontsize=45:fontcolor=black:x=60:y=640,drawtext=text='EAN comercial 7898148291267':fontsize=45:fontcolor=black:x=60:y=730" -frames:v 1 -y "$RUNNER_TEMP/farma-$serial.jpg"
           done
           node test-box-serial-live.mjs "$RUNNER_TEMP/farma-516926I4G300132.jpg" "$RUNNER_TEMP/farma-516926I4G300364.jpg"
+      - name: Validar identificação Acripel em duas etiquetas sintéticas com Gemini real
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          for vol in 0003 0002; do
+            serial="13784246${vol}0"
+            ffmpeg -loglevel error -f lavfi -i "color=c=white:s=1400x1000:d=1" -vf "drawbox=x=25:y=25:w=1350:h=465:color=black:t=3,drawtext=text='LOSARTANA POTAS 50MG COMP REV CT BL 2X15':fontsize=38:fontcolor=black:x=60:y=65,drawtext=text='Brainfarma Ind. Quim. e Farm.':fontsize=37:fontcolor=black:x=60:y=130,drawtext=text='LOTE B26J0423   FAB SET/2026   VAL SET/2028':fontsize=37:fontcolor=black:x=60:y=200,drawtext=text='QUANTIDADE 0060 UN   VOLUME 00760':fontsize=45:fontcolor=black:x=60:y=300,drawtext=text='GTIN-14 17896714208562':fontsize=40:fontcolor=black:x=60:y=400,drawbox=x=25:y=510:w=1350:h=465:color=black:t=3,drawtext=text='ACRIPEL PE':fontsize=65:fontcolor=black:x=60:y=535,drawtext=text='REMESSA 13784246   VOL $vol   TOTAL 0004':fontsize=42:fontcolor=black:x=60:y=630,drawtext=text='LOSARTANA POTASSICA 50MG C/30 COMP':fontsize=37:fontcolor=black:x=60:y=705,drawtext=text='CODIGO DE BARRAS DO VOLUME':fontsize=35:fontcolor=black:x=60:y=790,drawtext=text='$serial':fontsize=65:fontcolor=black:x=60:y=855" -frames:v 1 -y "$RUNNER_TEMP/acripel-$vol.jpg"
+          done
+          node test-acripel-live.mjs "$RUNNER_TEMP/acripel-0003.jpg" "$RUNNER_TEMP/acripel-0002.jpg"
       - name: Validar interpretação de áudio real com Gemini (amostra sintética sem dados pessoais)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
