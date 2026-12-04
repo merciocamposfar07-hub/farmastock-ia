@@ -22,6 +22,9 @@ export function normalizeReceiptLabel(item,text='',single=true){
  const commercial=unique(codes.filter(c=>c.length===13||c.length===12||c.length===8||c.length===14&&c.startsWith('0')).map(c=>c.length===14?c.slice(1):c));
  x.logisticGTIN=logistics.length===1?logistics[0]:'';
  x.ean=commercial.length===1?commercial[0]:'';
+ // Retain the literal manufacturer barcode separately; no GTIN or shipment conversion.
+ const serial=String(x.boxSerial||'').trim().toUpperCase();
+ x.boxSerial=/^[A-Z0-9][A-Z0-9.-]{5,79}$/.test(serial)&&serial!==x.ean&&serial!==x.logisticGTIN&&!valid(serial)?serial:'';
  const body=x.logisticGTIN.slice(1,-1);
  x.commercialCandidate=x.logisticGTIN&&/^[1-8]/.test(x.logisticGTIN)?body+check(body):'';
  if(!x.ean&&x.logisticGTIN)warnings.push('GTIN logístico separado; EAN comercial exige confirmação no catálogo ou na embalagem.');

@@ -57,6 +57,7 @@ jobs:
           node test-metadata-propagation.cjs
           node test-receipt-count-ui.cjs
           node test-label-dedupe.cjs
+          node test-box-serial.cjs
           node test-receipt-photo-recovery.cjs
           node test-stock-intelligence.mjs
           node test-stock-intelligence-ui.cjs
