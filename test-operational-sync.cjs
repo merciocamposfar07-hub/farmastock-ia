@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const src=fs.readFileSync('public/central.js','utf8');
+const a=src.indexOf('const operationalWrite='),b=src.indexOf('async function api(',a);
+const timers=[],events=[];const ctx={setTimeout(fn){timers.push(fn);return timers.length;},pollStock(){events.push('refresh');}};vm.createContext(ctx);vm.runInContext(src.slice(a,b)+';globalThis.isWrite=operationalWrite;globalThis.trigger=requestOperationalSync;',ctx);
+for(const path of ['movements','products','products/edit','inventory/opening','label-readings','receipts/serial/edit','purchases/cancel','sales/cancel','receipts/inconsistencies/review'])assert.equal(ctx.isWrite(path),true,path);
+for(const path of ['vision/labels','label-duplicate-check','stock-intelligence/consult','sync/status','pin/login','push/test'])assert.equal(ctx.isWrite(path),false,path);
+ctx.trigger();ctx.trigger();assert.equal(timers.length,1);timers.shift()();assert.deepEqual(events,['refresh']);ctx.trigger();assert.equal(timers.length,1);
+assert.ok(src.includes("if(data!==undefined&&operationalWrite(path)&&actor&&has('stock.read'))requestOperationalSync()"));
+assert.ok(src.includes("if(v===viewVersion&&syncDraw)await syncDraw()"));
+assert.ok(src.includes("const reloadReceipts=async()=>"));
+assert.ok(src.includes("const fresh=await Promise.all([pages('label-receipts',250),pages('label-readings',250)])"));
+assert.ok(src.includes("syncDraw=reloadReceipts"));
+console.log('OPERATIONAL_SYNC=true; immediate successful-write invalidation, coalescing, exclusions, fresh receipt history.');

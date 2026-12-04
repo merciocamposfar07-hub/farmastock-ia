@@ -59,6 +59,7 @@ jobs:
           node test-label-dedupe.cjs
           node test-box-serial.cjs
           node test-receipt-reconcile.mjs
+          node test-operational-sync.cjs
           node test-receipt-photo-recovery.cjs
           node test-stock-intelligence.mjs
           node test-stock-intelligence-ui.cjs
