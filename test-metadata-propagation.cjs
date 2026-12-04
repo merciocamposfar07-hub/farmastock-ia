@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const s=fs.readFileSync('public/central.js','utf8'),w=fs.readFileSync('src/worker.mjs','utf8');
+const a=s.indexOf('function pendingReceiptRows('),b=s.indexOf('async function labelReadingsView(',a);
+const {receiptHistoryRows,movementDisplayProduct}=new Function(s.slice(a,b)+';return {receiptHistoryRows,movementDisplayProduct}')();
+const original={id:'p1',name:'Losartana 50 mg',lab:'Brainfarma',lot:'B26J0423',classification:'Medicamento (categoria a confirmar)',perBox:60,closed:1,salesUse:'both'};
+const current={...original,classification:'Genérico',closed:0,lab:'Brainfarma atualizado',salesUse:'commercial'};
+const m={product_id:'p1',id:'m1',batch_id:'b1',created_at:'2026-12-03',after_data:JSON.stringify(original),current_data:JSON.stringify(current),receipt_details:JSON.stringify({classification:original.classification,lab:original.lab,distributor:'ACRIPEL PE'}),quantity:1,unit:'box',channel:'both'};
+const row=receiptHistoryRows([m],[])[0];assert.equal(row.classification,'Genérico');assert.equal(row.lab,current.lab);assert.equal(row.distributor,'ACRIPEL PE');assert.equal(row.qty,1);assert.equal(row.perBox,60);assert.equal(row.channel,'both');assert.equal(row.currentChannel,'commercial');
+assert.equal(movementDisplayProduct(m).closed,1);assert.equal(movementDisplayProduct(m).classification,'Genérico');assert.equal(JSON.parse(m.after_data).classification,original.classification);
+assert.equal(receiptHistoryRows([{...m,canceled:1}],[],true)[0].classification,original.classification);
+assert.equal(receiptHistoryRows([{...m,current_data:null}],[])[0].classification,original.classification);
+assert.equal(movementDisplayProduct({...m,current_data:JSON.stringify({...current,id:'p2'})}).classification,original.classification);
+assert.equal(receiptHistoryRows([m],[],false,new Map([['p1',{...current,classification:'Similar'}]]))[0].classification,'Similar');
+assert.match(w,/LEFT JOIN products p ON p.id=m.product_id/);assert.match(s,/return accept\(movementDisplayProduct\(m,current\)\)/);assert.match(s,/Classificação atual/);
+console.log('METADATA_PROPAGATION=true; existing historical receipts, current class, reports, audit, id isolation and original physical quantities.');
