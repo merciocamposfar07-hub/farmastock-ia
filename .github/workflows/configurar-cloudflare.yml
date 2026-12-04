@@ -418,3 +418,5 @@ jobs:
 # Homologate photo inventory, revision-safe physical counts and adaptive shelf replenishment.
 
 # Homologar propagacao de cadastro por product_id, sem reescrever movimentos historicos.
+
+# Homologar classificação e histórico inteligente com regressão no D1 isolado e nos testes de consulta.

@@ -6,6 +6,7 @@ const clean=(s,n=180)=>typeof s==='string'?s.trim().slice(0,n):'';
 const key=p=>p.code||JSON.stringify([p.name,p.lab,p.strength,p.form,p.perBox,p.stripsPerPack,p.pillsPerStrip]);
 const base=p=>p.stripsPerPack*p.pillsPerStrip;
 const round=x=>Math.round(x*100)/100;
+const classOf=p=>clean(p.classification)||'Medicamento (categoria a confirmar)';
 const addDate=(date,n)=>new Date(Date.parse(date)+n*day).toISOString().slice(0,10);
 const dosePattern=/(\d+(?:\.\d+)?)\s*(mcg|ug|mg|g|ui|ml|%)(?![a-z])/g;
 const doses=s=>[...norm(s).matchAll(dosePattern)].map(m=>String(Math.round(Number(m[1])*(m[2]==='g'?1000: ['mcg','ug'].includes(m[2])?0.001:1)*1e6)/1e6)+(['g','mg','mcg','ug'].includes(m[2])?'mg':m[2]));
@@ -58,7 +59,7 @@ export function consultStock(requests,products,plan,date){
  const plans=new Map(plan.map(p=>[p.key,p]));
  return requests.map(q=>{
  const matching=products.filter(p=>matchesRequest(p,q)),groups=new Map();
- for(const p of matching){const k=key(p);if(groups.has(k))continue;const g=plans.get(k);if(!g)continue;const lots=matching.filter(x=>key(x)===k).map(x=>({lot:x.lot,expiry:x.expiry,shelf:x.shelf,depot:x.closed*x.perBox+x.open+x.loose,strips:x.strips,valid:x.expiry>=date}));groups.set(k,{...g,lots});}
+ for(const p of matching){const k=key(p);if(groups.has(k))continue;const g=plans.get(k);if(!g)continue;const lots=matching.filter(x=>key(x)===k).map(x=>({id:x.id,lot:x.lot,expiry:x.expiry,classification:classOf(x),shelf:x.shelf,depot:x.closed*x.perBox+x.open+x.loose,strips:x.strips,valid:x.expiry>=date}));const classes=[...new Set(lots.map(l=>l.classification))];groups.set(k,{...g,classification:classes.length===1?classes[0]:'Classificações diferentes — conferir por lote',lots});}
  return {request:q,status:groups.size?'registered':'not-inventoried',variants:[...groups.values()]};
  });
 }
@@ -89,10 +90,29 @@ async function readPlan(env,h){
  ]);
  return {date,products,plan:buildPurchasePlan(products,forecast,receipts,orders,leadTimes,date)};
 }
+// Store only matched internal product IDs and minimal catalog snapshots, never raw text or audio.
+// Operational batches are already included in reset, backup and restore, and are not stock movements.
+export function consultationReferences(rows){
+ const refs=new Map();for(const row of rows)for(const g of row.variants)for(const l of g.lots){
+ if(l.id&&!refs.has(l.id))refs.set(l.id,{id:l.id,name:g.name,lab:g.lab,lot:l.lot,classification:l.classification});
+ }return [...refs.values()];
+}
+export async function readConsultationHistory(env,actor,h){
+ const {stmt}=h;
+ const entries=(await stmt(env,"SELECT id,created_at,payload FROM batches WHERE actor_id=? AND json_extract(payload,'$.kind')='smart-stock-consult-v1' ORDER BY created_at DESC,id DESC LIMIT 30",actor.id).all()).results;
+ const snapshots=entries.map(r=>({...r,refs:JSON.parse(r.payload).refs}));
+ const ids=[...new Set(snapshots.flatMap(r=>r.refs.map(p=>p.id)))];
+ const products=ids.length?(await stmt(env,"SELECT id,data FROM products WHERE id IN (SELECT value FROM json_each(?))",JSON.stringify(ids)).all()).results:[];
+ const current=new Map(products.map(r=>[r.id,JSON.parse(r.data)]));
+ return snapshots.map(r=>({id:r.id,createdAt:r.created_at,products:r.refs.map(ref=>{
+ const p=current.get(ref.id);return {id:ref.id,name:p?p.name:ref.name,lab:p?p.lab:ref.lab,lot:p?p.lot:ref.lot,originalClassification:ref.classification,classification:p?classOf(p):null,available:!!p};
+ })}));
+}
 export async function stockIntelligence(req,env,s,h){
  const {allow,body,result,fail}=h,path=new URL(req.url).pathname;if(path==='/api/stock-intelligence/purchases'&&req.method==='GET'){try{allow(s,'stock.read')}catch{allow(s,'reports.read')}}else allow(s,'stock.read');
  if(path==='/api/stock-intelligence/interpret'&&req.method==='POST'){const raw=await req.text();if(raw.length>5600000)fail(413,'Áudio muito grande.');let b;try{b=JSON.parse(raw)}catch{fail(400,'JSON inválido.')}return result(await interpretStock(env,b));}
- if(path==='/api/stock-intelligence/consult'&&req.method==='POST'){const requests=validateRequests((await body(req)).requests),x=await readPlan(env,h);return result({asOf:new Date().toISOString(),date:x.date,rows:consultStock(requests,x.products,x.plan,x.date),partialInventory:true});}
+ if(path==='/api/stock-intelligence/consult'&&req.method==='POST'){const requests=validateRequests((await body(req)).requests),x=await readPlan(env,h),rows=consultStock(requests,x.products,x.plan,x.date),asOf=new Date().toISOString(),refs=consultationReferences(rows);let historySaved=false;const historyTruncated=refs.length>200;if(refs.length){try{await h.stmt(env,'INSERT INTO batches(id,actor_id,payload,created_at) VALUES(?,?,?,?)',crypto.randomUUID(),s.id,JSON.stringify({kind:'smart-stock-consult-v1',refs:refs.slice(0,200)}),asOf).run();historySaved=true;}catch{/* Consultation remains available if history storage fails. */}}return result({asOf,date:x.date,rows,partialInventory:true,historySaved,historyTruncated});}
+ if(path==='/api/stock-intelligence/history'&&req.method==='GET')return result({rows:await readConsultationHistory(env,s,h)});
  if(path==='/api/stock-intelligence/purchases'&&req.method==='GET'){const x=await readPlan(env,h);return result({asOf:new Date().toISOString(),date:x.date,rows:x.plan,partialInventory:true});}
  fail(405,'Operação inválida.');
 }
