@@ -6,7 +6,7 @@ export function normalizeReceiptLabel(item,text='',single=true){
  const x={...item},warnings=[];
  const literal=norm([x.quantityLabel||'',single?text:''].join('\n'));
  const pattern=/(?:\bUNID(?:ADES)?\s*[/.-]\s*CX\b|\b(?:EMBALAGENS|UNIDADES|UNID)\s+(?:COMERCIAIS\s+)?POR\s+CAIXA\b|\b(?:QTD\.?|QUANTIDADE)\s*\(\s*UN\s*\)|\bCONTEUDO\s+POR\s+CAIXA\b)\s*[:=.-]?\s*(\d{1,5})(?!\d)/g;
- const quantities=unique([...literal.matchAll(pattern),...literal.matchAll(/\b(?:QUANTIDADE|QTD\.?)\s*[:=]?\s*(\d{1,5})\s*UN\b/g)].map(m=>Number(m[1])).filter(n=>n>0));
+ const quantities=unique([...literal.matchAll(pattern),...literal.matchAll(/\b(?:QUANTIDADE|QTD\.?)\s*[:=]?\s*(\d{1,5})\s*UN\b/g),...literal.matchAll(/\bCAIXA\s+COM\s*[:=.-]?\s*(\d{1,5})\s*(?:CT|CARTUCHOS?|EMBALAGENS(?:\s+COMERCIAIS)?)\b/g)].map(m=>Number(m[1])).filter(n=>n>0));
  x.perBox=quantities.length===1?quantities[0]:null;
  if(x.perBox===null)warnings.push('Quantidade por caixa sem evidência inequívoca; confira o campo na etiqueta.');
  else if(item.perBox&&item.perBox!==x.perBox)warnings.push('Quantidade por caixa corrigida pela legenda impressa; confira '+x.perBox+'.');

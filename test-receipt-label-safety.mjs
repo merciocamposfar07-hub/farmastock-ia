@@ -17,3 +17,5 @@ assert.ok(catalogue.length);const found=await confirm(x,async()=>({rows:catalogu
 assert.equal((await confirm({...x,lab:'Outra empresa'},async()=>({rows:catalogue,total:catalogue.length}))).ean,'');
 assert.ok(ui.includes('group.qty=1;'));assert.ok(!ui.includes('group.qty+=x.boxes||1'));
 console.log('RECEIPT_LABEL_SAFETY=true; 30 internal units, 50 packs, no model box count, separate logistics GTIN, validated official EAN and generic classification.');
+
+const prati=normalizeReceiptLabel({name:'METFORMINA CLD',strength:'500MG',perBox:30,boxes:1,quantityLabel:'Caixa com: 100 CT'},'METFORMINA CLD 500MG CPS\nCAIXA COM: 100 CT\nFAB 09/26 VAL 09/28');assert.equal(prati.perBox,100);assert.equal(prati.boxes,null);assert.equal(normalizeReceiptLabel({perBox:100},'CAIXA COM: 100 CT\nUNID/CX 50').perBox,null);console.log('RECEIPT_CARTON_CT=true; literal cartons, conflicting quantities rejected.');

@@ -103,19 +103,52 @@ async function labelReceipt(photo,next=null){
 
 async function labelPhotoQueue(files){const photos=[];render('<h2>Leitura de etiquetas em lote</h2><p id="labelQueueStatus" role="status"></p>');const v=viewVersion;for(let i=0;i<files.length;i++){if(v!==viewVersion)return;try{const photo=await readPhoto(files[i],{document:true,enhance:true,localContrast:true,requireText:false,psm:11,progress:stage=>{if(v===viewVersion)$('labelQueueStatus').textContent=(i+1)+' / '+files.length+' — '+stage}});photos.push({...photo,photoHash:await labelPhotoFingerprint(files[i])})}catch(err){photos.push({text:'Falha de leitura: '+String(err.message||err),codes:[],photoHash:await labelPhotoFingerprint(files[i]).catch(()=> '')})}}if(v!==viewVersion)return;let i=0;const next=async()=>{if(i>=photos.length)return dashboard();const n=i++;await labelReceipt(photos[n],next);const h=$('view').querySelector('h2');if(h)h.textContent='Conferir etiqueta '+(n+1)+' de '+photos.length;const skip=document.createElement('button');skip.type='button';skip.className='secondary';skip.textContent='Pular esta etiqueta';skip.onclick=next;$('view').appendChild(skip)};await next()}
 
-async function geminiLabelQueue(files){
+// Recognition is independent of duplicate fingerprinting. Preserve the actual provider result.
+async function geminiReadReceiptFile(file,{progress=()=>{},prepare=geminiPrepareImage,request=api,fingerprint=labelPhotoFingerprint,previous=null}={}){
+ let photoHash=previous?.photoHash||'',image=previous?.image||'',stage='Preparação da fotografia';
+ try{
+  if(!photoHash){try{photoHash=await fingerprint(file)}catch{/* The file can still be decoded and identified by lot or logistics. */}}
+  if(!image){progress(stage);image=await prepare(file);}
+  stage='Comunicação com Gemini';progress(stage);
+  const result=await request('vision/labels',{nonConfidential:true,purpose:'receipt-label',images:[{mimeType:'image/jpeg',data:image}]});
+  stage='Conferência da resposta';
+  const photo=result?.photos?.[0];if(result?.photos?.length!==1||!photo?.items?.some(x=>x.name||x.lot||x.ean))throw Error('Nenhum produto estruturado foi reconhecido.');
+  return {photo:{...photo,photoHash,companyReview:{...photo.companyReview,warnings:[...(photo.companyReview?.warnings||[]),...(!photoHash?['Identificação digital da foto indisponível; confira a caixa física e eventual duplicidade.']:[])]}},image,photoHash};
+ }catch(err){return {photo:{text:'',codes:[],photoHash,error:stage+' — '+String(err.message||err)},image,photoHash,status:err.status};}
+}
+async function geminiLabelQueue(files,previous=[]){
  if(!files.length)return;
- render('<h2>Leitura inteligente Gemini</h2><div role="status" aria-live="polite"><p><span aria-hidden="true" style="display:inline-block;animation:farmaGeminiSpin 1.5s linear infinite">⏳</span> Processando etiquetas…</p><p id="geminiStatus">Preparando imagens…</p><progress id="geminiProgress" max="'+files.length+'" value="0" style="width:100%"></progress><p>Aguarde. O Gemini está identificando as informações dos produtos.</p></div><style>@keyframes farmaGeminiSpin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){span[aria-hidden=true]{animation:none!important}}</style>');const v=viewVersion;
- const photos=[];
- for(let offset=0;offset<files.length;offset+=1){const group=files.slice(offset,offset+1);try{
- const images=[];for(const file of group){const data=await geminiPrepareImage(file);images.push({mimeType:'image/jpeg',data});}
- if(v!==viewVersion)return;
- $('geminiStatus').textContent='Analisando todas as etiquetas e conferindo laboratório, fornecedor e distribuidora '+(offset+1)+' de '+files.length;
- const result=await api('vision/labels',{nonConfidential:true,purpose:'receipt-label',images});if(!Array.isArray(result.photos)||result.photos.length!==group.length)throw Error('Leitura incompleta');photos.push(...await Promise.all(result.photos.map(async (photo,i)=>({...photo,photoHash:await labelPhotoFingerprint(group[i])}))));
- }catch(err){if(v!==viewVersion)return;for(const file of group)photos.push({text:'',codes:[],error:String(err.message||err),photoHash:await labelPhotoFingerprint(file).catch(()=> '')});}if(v!==viewVersion)return;$('geminiProgress').value=photos.length;}
- if(v!==viewVersion)return;
- await geminiConsolidatedReceipt(photos);
-
+ const mode=modeState.mode,generation=modeState.generation;
+ render('<h2>Leitura inteligente Gemini</h2><div role="status" aria-live="polite"><p>Processando etiquetas…</p><p id="geminiStatus">Preparando imagens…</p><progress id="geminiProgress" max="'+files.length+'" value="0" style="width:100%"></progress><p>As fotografias serão preservadas nesta tela se a leitura falhar.</p></div>');
+ const v=viewVersion,states=previous.slice();const live=()=>v===viewVersion&&modeState.mode===mode&&modeState.generation===generation;
+ for(let i=0;i<files.length;i++){
+  if(!live())return;
+  if(!states[i]?.photo||states[i].photo.error)states[i]=await geminiReadReceiptFile(files[i],{previous:states[i],progress:stage=>{if(live())$('geminiStatus').textContent=(i+1)+' de '+files.length+' — '+stage;}});
+  if(!live())return;$('geminiProgress').value=i+1;
+ }
+ if(!live())return;
+ const failed=states.filter(x=>x.photo.error);
+ if(!failed.length)return geminiConsolidatedReceipt(states.map(x=>x.photo));
+ // Do not silently show an empty form as successful recognition. Successful photos are retained.
+ render('<h2>Leitura Gemini não concluída</h2><p>'+ (states.length-failed.length)+' de '+states.length+' etiquetas reconhecidas. Nenhuma entrada registrada.</p>'+states.map((x,i)=>x.photo.error?'<p class="notice">Foto '+(i+1)+': '+e(x.photo.error)+'</p>':'<p class="ok">Foto '+(i+1)+': reconhecida.</p>').join('')+'<p>As fotos continuam disponíveis. Não é necessário fotografar novamente.</p><button id="geminiRetry" class="wide">Tentar novamente as fotos não lidas</button><button id="geminiLocal" class="secondary wide">Usar OCR local nas fotos não lidas</button><button id="geminiManual" class="secondary wide">Conferir dados manualmente</button>');
+ const screen=viewVersion;const current=()=>screen===viewVersion&&modeState.mode===mode&&modeState.generation===generation;
+ bind('geminiRetry',()=>{if(current())return geminiLabelQueue(files,states)});
+ bind('geminiManual',()=>{if(current())return geminiConsolidatedReceipt(states.map(x=>x.photo))});
+ bind('geminiLocal',async()=>{
+  if(!current())return;
+  render('<h2>Recuperação por OCR local</h2><p id="geminiLocalStatus">Lendo somente as etiquetas não reconhecidas…</p>');const localVersion=viewVersion;
+  for(let i=0;i<states.length;i++){
+   if(localVersion!==viewVersion||modeState.mode!==mode||modeState.generation!==generation)return;
+   if(!states[i].photo.error)continue;
+   try{
+    const raw=await readPhoto(files[i],{document:true,enhance:true,localContrast:true,requireText:false,psm:11,progress:stage=>{if(localVersion===viewVersion)$('geminiLocalStatus').textContent=(i+1)+' / '+files.length+' — '+stage;}});
+    const label=FarmaFiscal.label(raw.text),codes=[...new Set(raw.codes.map(c=>FarmaGS1.parse(c)?.code).filter(c=>c&&c.length===13&&FarmaGS1.gtin(c)))];
+    const item={...label,ean:codes.length===1?codes[0]:'',quantityWarnings:['Recuperação por OCR local: confira todos os campos na etiqueta.']};
+    states[i].photo={...raw,photoHash:states[i].photoHash,items:[item],companyReview:{warnings:['Leitura local; Gemini não concluiu esta foto.']}};
+   }catch(err){states[i].photo={...states[i].photo,error:'OCR local — '+String(err.message||err)};}
+  }
+  if(localVersion===viewVersion&&modeState.mode===mode&&modeState.generation===generation)await geminiConsolidatedReceipt(states.map(x=>x.photo));
+ });
 }
 
 async function fiscalGeminiPhoto(file,options){
@@ -126,7 +159,7 @@ async function fiscalGeminiPhoto(file,options){
  throw Error('Leitura Gemini cancelada. Escolha OCR no menu se desejar leitura local.');
 }
 
-async function geminiPrepareImage(file){const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();const canvas=document.createElement('canvas');for(const max of [3000,2400,1800]){const scale=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);for(const q of [.9,.8,.65]){const data=canvas.toDataURL('image/jpeg',q).split(',')[1];if(data.length<=2400000)return data;}}throw Error('Não foi possível preparar imagem para Gemini.');}finally{URL.revokeObjectURL(url)}}
+async function geminiPrepareImage(file){const url=URL.createObjectURL(file);try{let img=new Image();img.src=url;try{await img.decode()}catch{const dataURL=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(Error('Não foi possível ler o arquivo da câmera.'));reader.readAsDataURL(file)});img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error('Não foi possível decodificar a fotografia.'));img.src=dataURL;});}if(!img.naturalWidth||!img.naturalHeight)throw Error('Fotografia sem dimensões válidas.');const canvas=document.createElement('canvas');for(const max of [3000,2400,1800]){const scale=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);for(const q of [.9,.8,.65]){const data=canvas.toDataURL('image/jpeg',q).split(',')[1];if(data.length<=2400000)return data;}}throw Error('Não foi possível preparar imagem para Gemini.');}finally{URL.revokeObjectURL(url)}}
 
 function geminiExpiryDate(value){const s=String(value||'').trim().toUpperCase();let m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);if(m)return s;m=s.match(/^(\d{2})[/.](\d{2})[/.](\d{4})$/);if(m)return m[3]+'-'+m[2]+'-'+m[1];m=s.match(/^(\d{4})-(\d{2})$/);let y,mo;if(m){y=+m[1];mo=+m[2]}else{m=s.match(/^(\d{1,2}|JAN|FEV|MAR|ABR|MAI|JUN|JUL|AGO|SET|OUT|NOV|DEZ)[/.-](\d{2}|\d{4})$/);if(!m)return '';y=+m[2]+(m[2].length===2?2000:0);mo=Number(m[1])||['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'].indexOf(m[1])+1;}if(mo<1||mo>12)return '';return y+'-'+String(mo).padStart(2,'0')+'-'+new Date(Date.UTC(y,mo,0)).getUTCDate();}
 async function confirmReceiptCommercialCode(x,search=FarmaAnvisa.search){

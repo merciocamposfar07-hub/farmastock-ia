@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const src=fs.readFileSync('public/fiscal-receiving.js','utf8'),a=src.indexOf('async function geminiReadReceiptFile('),b=src.indexOf('async function geminiLabelQueue(',a);const ctx={};vm.createContext(ctx);vm.runInContext(src.slice(a,b),ctx);
+(async()=>{const read=ctx.geminiReadReceiptFile;let prepared=0,requests=0;const item={name:'Metformina',lot:'A123',perBox:100};const prepare=async()=>{prepared++;return 'YWJj'};const request=async()=>{requests++;return {photos:[{text:'Caixa com: 100 CT',items:[item]}]}};
+const got=await read({}, {prepare,request,fingerprint:async()=>{throw Error('Load failed')}});assert.equal(got.photo.items[0].lot,'A123');assert.equal(got.photo.error,undefined);assert.equal(got.photo.photoHash,'');assert.ok(got.photo.companyReview.warnings.length);
+const failed=await read({}, {prepare,request:async()=>{throw Error('Load failed')},fingerprint:async()=> 'a'.repeat(64)});assert.match(failed.photo.error,/Comunicação com Gemini/);assert.equal(failed.image,'YWJj');assert.equal(failed.photoHash,'a'.repeat(64));
+const again=await read({}, {previous:failed,prepare,request,fingerprint:async()=>{throw Error('must reuse')}});assert.equal(again.photo.items[0].perBox,100);assert.equal(prepared,2);assert.equal(requests,2);assert.equal(again.photo.photoHash,'a'.repeat(64));
+const bad=await read({}, {prepare:async()=>{throw Error('Load failed')},request,fingerprint:async()=>''});assert.match(bad.photo.error,/Preparação da fotografia/);
+assert.ok(src.includes('if(!states[i]?.photo||states[i].photo.error)')&&src.includes('geminiRetry')&&src.includes('geminiLocal')&&src.includes('geminiManual'));assert.ok(src.includes('labelDuplicateDecision(x.duplicateKeys||[],lot)'));
+console.log('RECEIPT_PHOTO_RECOVERY=true; primary result survives digest failure, same image reused, stage identified, duplicates guarded.');
+})().catch(e=>{console.error(e);process.exitCode=1});
