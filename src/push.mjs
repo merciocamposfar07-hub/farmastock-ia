@@ -56,7 +56,11 @@ export async function sendPush(endpoint,env,subscription=null,message=null){
   const headers={TTL:'3600',Urgency:'normal',Authorization:`vapid t=${input}.${encode(signature)}, k=${env.VAPID_PUBLIC_KEY}`};let payload;
   if(subscription?.p256dh&&subscription?.auth){try{payload=await encryptPushPayload(subscription,message||{title:'FarmaStock IA',body:'Confira os alertas de estoque, reposição, validade e sugestões da Admin IA.',tag:'estoque'});headers['Content-Encoding']='aes128gcm';headers['Content-Type']='application/octet-stream';}catch{throw Object.assign(Error('Falha ao criptografar a mensagem Push. Ative novamente os avisos.'),{status:503,code:'PUSH_ENCRYPTION_FAILED'});}}
   // Legacy subscriptions can still send a standards-based empty message until renewed.
-  try{return await fetch(url,{method:'POST',redirect:'error',headers,...(payload?{body:payload}:{}),signal:AbortSignal.timeout(10000)});}catch(err){const reason=networkReason(err);throw Object.assign(Error('O servidor não conseguiu conectar ao serviço Push do aparelho ('+reason+').'),{status:502,code:'PUSH_NETWORK_FAILED_'+reason});}
+  // Workers with older compatibility dates reject redirect:"error" before network I/O.
+  // Manual mode does not follow redirects, preserving the endpoint allowlist and VAPID credentials.
+  let response;try{response=await fetch(url,{method:'POST',redirect:'manual',headers,...(payload?{body:payload}:{}),signal:AbortSignal.timeout(10000)});}catch(err){const reason=networkReason(err);console.warn('PUSH_TRANSPORT_EXCEPTION',reason,err?.name==='TypeError'?'TypeError':'Other');throw Object.assign(Error('O servidor não conseguiu conectar ao serviço Push do aparelho ('+reason+').'),{status:502,code:'PUSH_NETWORK_FAILED_'+reason});}
+  if(response.status>=300&&response.status<400){throw Object.assign(Error('O serviço Push retornou um redirecionamento não permitido.'),{status:502,code:'PUSH_REDIRECT_BLOCKED'});}
+  return response;
 
 }
 
