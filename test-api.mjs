@@ -21,7 +21,15 @@ try {
     assert.ok(await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},pair.publicKey,Buffer.from(jwt[2],'base64url'),new TextEncoder().encode(jwt.slice(0,2).join('.'))));
     return new Response(null,{status:201});
   };
-  assert.equal((await call('push/test','POST',{endpoint:'https://web.push.apple.com/synthetic-test'})).status,200);
+  const endpoint='https://web.push.apple.com/synthetic-test';
+  assert.equal((await call('push/test','POST',{endpoint})).status,403);
+  assert.equal((await call('push/subscribe','POST',{endpoint})).status,200);
+  assert.equal((await call('push/status','POST',{endpoint})).data.registered,true);
+  assert.equal((await call('push/test','POST',{endpoint})).status,200);
+  globalThis.fetch=async()=>Response.json({reason:'VapidPkHashMismatch'},{status:403});
+  const rejected=await call('push/test','POST',{endpoint});assert.equal(rejected.status,502);assert.match(rejected.data.error,/VapidPkHashMismatch/);
+  const saved=env.VAPID_PUBLIC_KEY;env.VAPID_PUBLIC_KEY='invalid';assert.equal((await call('push/key')).status,503);env.VAPID_PUBLIC_KEY=saved;
+  console.log('PUSH_DIAGNOSTICS=true; key validation, ownership, provider errors and registered status.');
 } finally {globalThis.fetch=transport;}
 // v0.4: stale adjustments cannot overwrite a sale; successful adjustments preserve audit.
 let rev=(await call('products')).data[0].revision;
