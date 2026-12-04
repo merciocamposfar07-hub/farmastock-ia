@@ -59,6 +59,7 @@ jobs:
           node test-label-dedupe.cjs
           node test-stock-intelligence.mjs
           node test-stock-intelligence-ui.cjs
+          node test-monitoring-release.cjs
           node test-object-count.cjs
           node tools/smoke-local.mjs
           for f in public/*.js src/*.mjs; do node --check "$f"; done
@@ -206,6 +207,39 @@ jobs:
           printf '%s' "$GEMINI_API_KEY" | npx --yes wrangler@4 secret put GEMINI_API_KEY --config wrangler.homologacao.toml
           echo 'GEMINI_SECRET_APLICADO=true'
 
+      - name: Provisionar chaves Web Push sem substituir chaves existentes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -e
+          umask 077
+          names="$RUNNER_TEMP/farma-push-secret-names.json"
+          keys="$RUNNER_TEMP/farma-push-keys.json"
+          trap 'rm -f "$names" "$keys"' EXIT
+          if ! npx --yes wrangler@4 secret list --format json --config wrangler.homologacao.toml > "$names"; then
+            echo "::warning::Consulta de chaves Push indisponível; nenhuma chave substituída."
+            exit 0
+          fi
+          node - "$names" "$keys" <<'NODE'
+          const fs=require('node:fs'),crypto=require('node:crypto');
+          const rows=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
+          if(!Array.isArray(rows))throw Error('Resposta de chaves inválida');
+          const names=new Set(rows.map(r=>r.name)),required=['VAPID_PRIVATE_JWK','VAPID_PUBLIC_KEY','VAPID_SUBJECT'];
+          const count=required.filter(k=>names.has(k)).length;
+          if(count===3){console.log('PUSH_KEYS_EXISTING=true');process.exit(0);}
+          if(count){console.log('::warning::Configuração Push parcial; preservar chaves existentes.');process.exit(0);}
+          const {privateKey,publicKey}=crypto.generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+          const pub=publicKey.export({format:'jwk'}),raw=Buffer.concat([Buffer.from([4]),Buffer.from(pub.x,'base64url'),Buffer.from(pub.y,'base64url')]);
+          fs.writeFileSync(process.argv[3],JSON.stringify({VAPID_PRIVATE_JWK:JSON.stringify(privateKey.export({format:'jwk'})),VAPID_PUBLIC_KEY:raw.toString('base64url'),VAPID_SUBJECT:'https://farmastock-ia-homologacao.merciocamposfar.workers.dev'}),{mode:0o600});
+          NODE
+          if [ -f "$keys" ]; then
+            if npx --yes wrangler@4 secret bulk "$keys" --config wrangler.homologacao.toml; then
+              echo "PUSH_KEYS_PROVISIONED=true"
+            else
+              echo "::warning::Provisionamento Push não confirmado."
+            fi
+          fi
       - name: Verificar estado público da homologação
         run: |
           python3 - <<'PY'
