@@ -1,0 +1,25 @@
+name: Diagnóstico isolado do transporte Push (sem publicar)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/diagnostico-push-isolado.yml', 'test-push-worker-runtime.mjs']
+permissions:
+  contents: read
+jobs:
+  diagnostico:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Testar criptografia e bloqueio de redirecionamentos
+        run: node test-push-encryption.mjs
+      - name: Testar transporte no Worker local sem acesso ao estoque ou à Apple
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/farma-push-test" --no-save miniflare@4
+          NODE_PATH="$RUNNER_TEMP/farma-push-test/node_modules" node test-push-worker-runtime.mjs
