@@ -456,3 +456,5 @@ jobs:
 # Homologar propagacao de cadastro por product_id, sem reescrever movimentos historicos.
 
 # Homologar classificação e histórico inteligente com regressão no D1 isolado e nos testes de consulta.
+
+# Homologar diagnósticos de inscrição e envio Web Push, preservando chaves existentes.
