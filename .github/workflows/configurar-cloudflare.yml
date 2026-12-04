@@ -60,6 +60,7 @@ jobs:
           node test-stock-intelligence.mjs
           node test-stock-intelligence-ui.cjs
           node test-monitoring-release.cjs
+          node test-admin-review.mjs
           node test-object-count.cjs
           node tools/smoke-local.mjs
           for f in public/*.js src/*.mjs; do node --check "$f"; done
