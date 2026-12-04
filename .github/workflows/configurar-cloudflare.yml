@@ -109,6 +109,15 @@ jobs:
           set -euo pipefail
           ffmpeg -loglevel error -f lavfi -i "color=c=white:s=1400x850:d=1" -vf "drawtext=text='METFORMINA HCL 500MG COMP C/30GEN':fontsize=48:fontcolor=black:x=60:y=50,drawtext=text='COMPRIMIDO SIMPLES':fontsize=38:fontcolor=black:x=60:y=120,drawtext=text='TEUTO':fontsize=100:fontcolor=black:x=60:y=220,drawtext=text='GENERICOS DE QUALIDADE':fontsize=35:fontcolor=black:x=60:y=340,drawbox=x=750:y=190:w=600:h=570:color=black:t=3,drawtext=text='CODIGO 2647':fontsize=46:fontcolor=black:x=780:y=220,drawtext=text='QUANTIDADE (UN) 050':fontsize=44:fontcolor=black:x=780:y=310,drawtext=text='VOLUME 0154':fontsize=40:fontcolor=black:x=780:y=390,drawtext=text='LOTE 26472185':fontsize=44:fontcolor=black:x=780:y=470,drawtext=text='FABRICACAO AGO/2026':fontsize=36:fontcolor=black:x=780:y=550,drawtext=text='VALIDADE AGO/2028':fontsize=36:fontcolor=black:x=780:y=630,drawtext=text='(01)17896112126475(10)26472185(15)280800(92)0154':fontsize=32:fontcolor=black:x=60:y=790" -frames:v 1 -y "$RUNNER_TEMP/farma-teuto.jpg"
           node test-receipt-label-safety-live.mjs "$RUNNER_TEMP/farma-teuto.jpg"
+      - name: Validar dois códigos individuais em etiquetas sintéticas com Gemini real
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          for serial in 516926I4G300132 516926I4G300364; do
+            ffmpeg -loglevel error -f lavfi -i "color=c=white:s=1400x850:d=1" -vf "drawtext=text='METFORMINA CLD 500MG 30 CPS':fontsize=48:fontcolor=black:x=60:y=45,drawtext=text='LOTE 26I4G3':fontsize=55:fontcolor=black:x=60:y=170,drawtext=text='FAB 09/26   VAL 09/28':fontsize=45:fontcolor=black:x=60:y=260,drawtext=text='CAIXA COM 100 CT':fontsize=55:fontcolor=black:x=60:y=350,drawtext=text='Codigo individual da caixa':fontsize=40:fontcolor=black:x=60:y=460,drawtext=text='$serial':fontsize=70:fontcolor=black:x=60:y=520,drawtext=text='prati. donaduzzi':fontsize=45:fontcolor=black:x=60:y=640,drawtext=text='EAN comercial 7898148291267':fontsize=45:fontcolor=black:x=60:y=730" -frames:v 1 -y "$RUNNER_TEMP/farma-$serial.jpg"
+          done
+          node test-box-serial-live.mjs "$RUNNER_TEMP/farma-516926I4G300132.jpg" "$RUNNER_TEMP/farma-516926I4G300364.jpg"
       - name: Validar interpretação de áudio real com Gemini (amostra sintética sem dados pessoais)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

@@ -5,6 +5,6 @@ const got=await read({}, {prepare,request,fingerprint:async()=>{throw Error('Loa
 const failed=await read({}, {prepare,request:async()=>{throw Error('Load failed')},fingerprint:async()=> 'a'.repeat(64)});assert.match(failed.photo.error,/Comunicação com Gemini/);assert.equal(failed.image,'YWJj');assert.equal(failed.photoHash,'a'.repeat(64));
 const again=await read({}, {previous:failed,prepare,request,fingerprint:async()=>{throw Error('must reuse')}});assert.equal(again.photo.items[0].perBox,100);assert.equal(prepared,2);assert.equal(requests,2);assert.equal(again.photo.photoHash,'a'.repeat(64));
 const bad=await read({}, {prepare:async()=>{throw Error('Load failed')},request,fingerprint:async()=>''});assert.match(bad.photo.error,/Preparação da fotografia/);
-assert.ok(src.includes('if(!states[i]?.photo||states[i].photo.error)')&&src.includes('geminiRetry')&&src.includes('geminiLocal')&&src.includes('geminiManual'));assert.ok(src.includes('labelDuplicateDecision(x.duplicateKeys||[],lot)'));
+assert.ok(src.includes('if(!states[i]?.photo||states[i].photo.error)')&&src.includes('geminiRetry')&&src.includes('geminiLocal')&&src.includes('geminiManual'));assert.ok(src.includes('labelDuplicateDecision([...(x.duplicateKeys||[]),...(key?[key]:[])],lot)'));
 console.log('RECEIPT_PHOTO_RECOVERY=true; primary result survives digest failure, same image reused, stage identified, duplicates guarded.');
 })().catch(e=>{console.error(e);process.exitCode=1});
