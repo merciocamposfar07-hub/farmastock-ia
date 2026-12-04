@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const s=fs.readFileSync('public/central.js','utf8'),a=s.indexOf('const reportBrand='),b=s.indexOf('function downloadStockPdf(',a);
-const fn=new Function(s.slice(a,b)+';return {reportMedicineGroups,reportReceiptTotals,reportReceiptSummarySheet,reportGroupedReceiptLines,reportStockTotals,reportStockSummarySheet,buildReportPdf,reportMetadata};')();
+const fn=new Function(s.slice(a,b)+';return {reportMedicineGroups,reportReceiptTotals,reportReceiptSummarySheet,reportGroupedReceiptLines,reportStockTotals,reportStockSummarySheet,buildReportPdf,reportMetadata,receiptReportValue};')();
 const met=(name,qty,perBox,extra={})=>({name,qty,perBox,unit:'box',lab:'Prati-Donaduzzi',lot:'L1',expiry:'2028-09-30',classification:'Genérico',channel:'commercial',...extra});
 const rows=[met('METFORMINA CLD 500MG 30 CPS',1,100),met('LOSARTANA 50 MG',1,60),met('METFORMINA HG 500MG',2,50),met('MALEATO DE ENALAPRIL 10MG',1,20),met('GLIFAGE 500 MG',1,30),met('METFORMINA CLD 500MG 30 CPS',1,100),met('SINVASTATINA 20 MG',1,40),met('METFORMINA 850MG',1,100,{pending:true}),met('METFORMINA 500MG',1,null)];
 const copy=JSON.stringify(rows),groups=fn.reportMedicineGroups(rows);assert.equal(JSON.stringify(rows),copy);assert.deepEqual(groups.map(g=>g.name),['ENALAPRIL','LOSARTANA','METFORMINA','SINVASTATINA']);
@@ -10,3 +10,11 @@ const lines=fn.reportGroupedReceiptLines(rows,[['Produto','name'],['Lote','lot']
 const meta=fn.reportMetadata('Recebimentos',{name:'Teste',role:'Administrador'},'test',new Date('2026-12-04T12:00:00Z'));const pdf=fn.buildReportPdf(meta,lines,Uint8Array.from([255,216,255,217]));assert.ok(pdf.indexOf('GRUPO: METFORMINA')<pdf.indexOf('TOTAL RECEBIDO - METFORMINA'));assert.ok(pdf.indexOf('TOTAL RECEBIDO - METFORMINA')<pdf.indexOf('GRUPO: SINVASTATINA'));assert.ok(pdf.includes('METFORMINA HG 500MG'));assert.ok(pdf.includes('METFORMINA CLD 500MG 30 CPS'));assert.ok(pdf.includes('/MediaBox [0 0 595 842]'));assert.ok(pdf.includes('/WM gs'));
 const stock=[{closed:2,perBox:100,open:10,loose:5,shelf:7,strips:3},{closed:1,perBox:50,open:2,loose:0,shelf:3,strips:1}];const st=fn.reportStockTotals(stock);assert.equal(st.boxes,3);assert.equal(st.boxPacks,250);assert.equal(st.packs,277);assert.equal(st.strips,4);
 console.log('REPORT_MEDICINE_GROUPING=true; intact original names, consecutive medicine blocks, conversion breakdown, pending separation, receipt and stock totals, A4 PDF.');
+
+const historyStart=s.indexOf('function pendingReceiptRows('),historyEnd=s.indexOf('async function labelReadingsView(',historyStart);
+const hist=new Function(s.slice(historyStart,historyEnd)+';return receiptHistoryRows;')();
+const posted=hist([{id:'p1',batch_id:'b1',created_at:'2026-12-04',quantity:1,unit:'box',after_data:JSON.stringify({name:'GLIFAGE XR 500MG',active:'cloridrato de metformina',perBox:30})}],[{id:'pending',created_at:'2026-12-04',payload:JSON.stringify({labelReadings:[{name:'LOSARTANA POTAS 50MG',qty:'1',perBox:'60'}]})}]);
+assert.deepEqual(fn.reportMedicineGroups(posted).map(g=>g.name),['LOSARTANA','METFORMINA']);assert.equal(fn.receiptReportValue(posted.find(r=>!r.pending),'totalReceivedPacks'),30);
+assert.deepEqual(fn.reportMedicineGroups([{name:'ATENOLOL 25 MG'},{name:'ATENOLOL 50 MG'}]).map(g=>g.name),['ATENOLOL']);
+assert.notEqual(fn.reportMedicineGroups([{name:'METFORMINA 500 MG + GLIBENCLAMIDA 5 MG'}])[0].name,'METFORMINA');
+console.log('REPORT_RECEIPT_PROJECTION=true; active ingredient separated from active receipt flag, pending product groups, individual pack totals.');
