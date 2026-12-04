@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
 const require=createRequire(import.meta.url),{Miniflare}=require('miniflare');
-const date=readFileSync('wrangler.toml','utf8').match(/compatibility_date\s*=\s*"([^"]+)"/)[1];
+const productionDate=readFileSync('wrangler.toml','utf8').match(/compatibility_date\s*=\s*"([^"]+)"/)[1];
+// Local workerd in CI only supports dates through 2026-08-06. The
+// transport uses stable APIs; do not modify the deployed compatibility date.
+const date='2026-08-06';
+console.log('PUSH_RUNTIME_COMPAT: local='+date+' deployed-config='+productionDate+'; simulated provider, not deployed-runtime equivalence.');
 const push=readFileSync('src/push.mjs','utf8');
 const script=push+`
 export default {async fetch(req){
@@ -22,5 +26,5 @@ try{
  apple.intercept({path:'/synthetic-redirect',method:'POST',headers:{'content-encoding':'aes128gcm'}}).reply(307,'',{headers:{location:'https://example.invalid/blocked'}});
  const accepted=await mf.dispatchFetch('http://localhost/synthetic-accepted');assert.deepEqual(await accepted.json(),{status:201});
  const redirect=await mf.dispatchFetch('http://localhost/synthetic-redirect');assert.deepEqual(await redirect.json(),{code:'PUSH_REDIRECT_BLOCKED'});
- console.log('PUSH_WORKER_RUNTIME=true; real Worker runtime, project compatibility date, encrypted request reaches mocked provider, redirects blocked.');
+ console.log('PUSH_WORKER_RUNTIME=true; local Worker runtime (2026-08-06), encrypted request reaches mocked provider, redirects blocked.');
 }finally{await mf.dispose();}
