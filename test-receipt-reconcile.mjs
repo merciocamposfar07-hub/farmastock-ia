@@ -11,7 +11,7 @@ async function ok(path,method='GET',data,other){const r=await call(path,method,d
 const admin={login:'admin',name:'Administrador teste',role:'Administrador',password:'senha-de-teste-123'};
 await ok('bootstrap','POST',admin,{'X-Bootstrap-Secret':env.BOOTSTRAP_SECRET});const login=await call('login','POST',admin);assert.equal(login.status,200);cookie=login.cookie.split(';')[0];
 const p=await ok('products','POST',{name:'Metformina teste',active:'Metformina',lab:'prati. donaduzzi',code:'7898148291267',lot:'2614G3',expiry:'2028-09-30',popular:'unknown',classification:'Genérico',strength:'500 mg',form:'Comprimido',fraction:false,closed:0,open:0,loose:0,shelf:0,strips:0,perBox:100,stripsPerPack:1,pillsPerStrip:1,min:0,target:0,reason:'Fixture'});
-const a='516926I4G300132',b='516926I4G300364',key=s=>'label-maker:prati-donaduzzi:'+s;
+const a='516926I4G300132',b='51692614G300364',key=s=>'label-maker:prati-donaduzzi:'+s;
 const receive=async(id,serial='')=>ok('movements','POST',{batchId:id,labelReceipt:true,volumeKeys:serial?[key(serial)]:[],items:[{productId:p.id,type:'receive',qty:1,unit:'box',receiptChannel:'commercial',receiptDetails:{classification:'Genérico',lab:p.lab,...(serial?{boxSerial:serial,boxSerialKey:key(serial)}:{})},reason:'Fixture'}]});
 const balance=async()=> (await ok('products')).find(x=>x.id===p.id).closed;
 await receive('fixture-box-001');await receive('fixture-box-002',b);assert.equal(await balance(),2);
@@ -21,6 +21,10 @@ const edit={ref:first.ref,previous:'',boxSerial:a,reason:'Conferência física',
 assert.equal((await call('receipts/serial/edit','POST',{...edit,boxSerial:b})).status,409);
 await ok('receipts/serial/edit','POST',edit);assert.notEqual((await ok('sync/status')).version,beforeSync);assert.equal(await balance(),2);assert.equal((await ok('receipts/inconsistencies')).length,0);assert.equal(sqlite.prepare('SELECT payload FROM batches WHERE id=?').get('fixture-box-001').payload,original);
 assert.equal((await ok('label-duplicate-check','POST',{keys:[key(a)],lot:'2614G3'})).exact.length,1);
+const aliasA='51692614G300132',aliasB='516926I4G300364';
+for(const code of [aliasA,aliasB]){const hit=await ok('label-duplicate-check','POST',{keys:[key(code)],lot:'2614G3'});assert.equal(hit.exact.length,1);assert.equal(hit.exact[0].volume_key,key(code));assert.equal(hit.possible.length,1);const rejected=await call('movements','POST',{batchId:'alias-'+code,labelReceipt:true,volumeKeys:[key(code)],items:[{productId:p.id,type:'receive',qty:1,unit:'box',receiptChannel:'commercial',receiptDetails:{classification:'Genérico',lab:p.lab,boxSerial:code,boxSerialKey:key(code)},reason:'Teste de repetição por OCR'}]});assert.equal(rejected.status,409);assert.equal(await balance(),2);}
+assert.equal((await call('receipts/serial/edit','POST',{...edit,previous:a,boxSerial:aliasB})).status,409);assert.equal(await balance(),2);
+console.log('BOX_SERIAL_OCR_ALIAS=true; distinct suffixes accepted, historical aliases matched, duplicate POST rejected without stock change, conflicting edit blocked.');
 assert.equal((await ok('label-duplicate-check','POST',{keys:[key('516926I4G300555')],lot:'2614G3'})).possible.length,0);
 assert.equal((await call('receipts/serial/edit','POST',{...edit,boxSerial:'516926I4G300777'})).status,409);
 const history=await ok('label-receipts');assert.equal(JSON.parse(history.find(r=>r.id===first.ref).serial_edit).boxSerial,a);

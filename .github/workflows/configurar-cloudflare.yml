@@ -481,3 +481,5 @@ jobs:
 # Publicar correção do transporte Push após aprovação do diagnóstico isolado f524d8b; manter todos os testes obrigatórios.
 
 # Conferir dados das empresas também quando o recebimento inclui identificação individual.
+
+# Validar equivalência I/1 no segmento de lote, sem modificar os códigos originais nem os saldos.
