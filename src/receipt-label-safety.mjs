@@ -23,8 +23,13 @@ export function normalizeReceiptLabel(item,text='',single=true){
  x.logisticGTIN=logistics.length===1?logistics[0]:'';
  x.ean=commercial.length===1?commercial[0]:'';
  // Retain the literal manufacturer barcode separately; no GTIN or shipment conversion.
+ const distributor=norm(x.distributor).replace(/[^A-Z0-9]/g,'');
+ const acripel=distributor==='ACRIPELPE'||distributor==='ACRIPEL';
+ const shipment=String(x.distributionShipment||'').trim(),volume=String(x.distributionVolume||'').trim(),barcode=String(x.distributionBarcode||'').trim();
+ // Separate the distributor's barcode from EAN and the manufacturer's nonunique GTIN.
+ const logisticsSerial=acripel&&/^\d{8}$/.test(shipment)&&/^\d{4}$/.test(volume)&&Number(volume)>0&&/^\d{12}0$/.test(barcode)&&barcode.slice(0,12)===shipment+volume?barcode:'';
  const serial=String(x.boxSerial||'').trim().toUpperCase();
- x.boxSerial=/^[A-Z0-9][A-Z0-9.-]{5,79}$/.test(serial)&&serial!==x.ean&&serial!==x.logisticGTIN&&!valid(serial)?serial:'';
+ x.boxSerial=logisticsSerial||(/^[A-Z0-9][A-Z0-9.-]{5,79}$/.test(serial)&&serial!==x.ean&&serial!==x.logisticGTIN&&!valid(serial)&&!(acripel&&/^\d{13}$/.test(serial))?serial:'');if(logisticsSerial&&x.ean===logisticsSerial)x.ean='';if(acripel&&barcode&&!logisticsSerial)warnings.push('Código Acripel sem confirmação da remessa e do volume; confira a etiqueta.');
  const body=x.logisticGTIN.slice(1,-1);
  x.commercialCandidate=x.logisticGTIN&&/^[1-8]/.test(x.logisticGTIN)?body+check(body):'';
  if(!x.ean&&x.logisticGTIN)warnings.push('GTIN logístico separado; EAN comercial exige confirmação no catálogo ou na embalagem.');

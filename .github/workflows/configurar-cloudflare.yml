@@ -485,3 +485,5 @@ jobs:
 # Validar equivalência I/1 no segmento de lote, sem modificar os códigos originais nem os saldos.
 
 # Usar parâmetros posicionais SQLite/D1 compatíveis no teste de equivalência de códigos.
+
+# Validar identificação individual de caixas pela etiqueta da distribuidora Acripel PE.

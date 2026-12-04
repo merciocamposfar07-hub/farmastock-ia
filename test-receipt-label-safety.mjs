@@ -19,3 +19,6 @@ assert.ok(ui.includes('group.qty=1;'));assert.ok(!ui.includes('group.qty+=x.boxe
 console.log('RECEIPT_LABEL_SAFETY=true; 30 internal units, 50 packs, no model box count, separate logistics GTIN, validated official EAN and generic classification.');
 
 const prati=normalizeReceiptLabel({name:'METFORMINA CLD',strength:'500MG',perBox:30,boxes:1,quantityLabel:'Caixa com: 100 CT'},'METFORMINA CLD 500MG CPS\nCAIXA COM: 100 CT\nFAB 09/26 VAL 09/28');assert.equal(prati.perBox,100);assert.equal(prati.boxes,null);assert.equal(normalizeReceiptLabel({perBox:100},'CAIXA COM: 100 CT\nUNID/CX 50').perBox,null);console.log('RECEIPT_CARTON_CT=true; literal cartons, conflicting quantities rejected.');
+
+for(const [volume,barcode] of [['0003','1378424600030'],['0002','1378424600020']]){const x=normalizeReceiptLabel({name:'Losartana 50MG CT BL 2X15',lab:'Brainfarma',distributor:'ACRIPEL PE',lot:'B26J0423',distributionShipment:'13784246',distributionVolume:volume,distributionBarcode:barcode,quantityLabel:'QUANTIDADE 0060 UN'},'QUANTIDADE 0060 UN');assert.equal(x.boxSerial,barcode);assert.equal(x.perBox,60);assert.equal(x.unitsPerPack,30);assert.equal(normalizeReceiptLabel({...x,distributionVolume:'0099'},'QUANTIDADE 0060 UN').boxSerial,'');}
+console.log('ACRIPEL_LABEL=true; two separate distributor codes, confirmed shipment and volume, no EAN inference.');

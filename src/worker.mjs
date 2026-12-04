@@ -59,22 +59,26 @@ function sameReceiptEvidence(a,b){
  return true;
 }
 // Only the observed manufacturer format is eligible for automatic distinct-volume decisions.
-function receiptBoxSerialKey(lab,lot,value){
+function receiptBoxSerialKey(lab,lot,value,distributor=''){
  const maker=String(lab||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
  const serial=String(value||'').trim().toUpperCase(),batch=String(lot||'').trim().toUpperCase();
+ const issuer=String(distributor||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+ // Acripel PE: 8-digit shipment + 4-digit box volume + terminal zero.
+ if((issuer==='ACRIPELPE'||issuer==='ACRIPEL')&&/^\d{12}0$/.test(serial)&&Number(serial.slice(8,12))>0)return 'label-maker:acripel-pe:'+serial;
  if(!maker.includes('PRATIDONADUZZI')||!/^\d{4}[A-Z0-9]{6}\d{5}$/.test(serial)||!/^[A-Z0-9]{6}$/.test(batch)||serial.slice(4,10).replace(/[I1]/g,'I')!==batch.replace(/[I1]/g,'I'))return '';
  return 'label-maker:prati-donaduzzi:'+serial;
 }
+function isReceiptIndividualKey(k){return typeof k==='string'&&/^(?:label-maker:prati-donaduzzi:\d{4}[A-Z0-9]{6}\d{5}|label-maker:acripel-pe:\d{12}0)$/.test(k);}
 function receiptStoredSerial(row){
  if(row.kind!=='posted'||Number(row.qty)!==1||row.unit!=='box')return '';
- try{if(row.serial_edit){const k=JSON.parse(row.serial_edit).boxSerialKey;return typeof k==='string'&&/^label-maker:prati-donaduzzi:\d{4}[A-Z0-9]{6}\d{5}$/.test(k)?k:'';}const p=JSON.parse(row.batch_payload),idx=Number(String(row.ref||'').split('-').at(-1)),item=p.items?.[idx],key=item?.receiptDetails?.boxSerialKey;return typeof key==='string'&&/^label-maker:prati-donaduzzi:\d{4}[A-Z0-9]{6}\d{5}$/.test(key)&&p.volumeKeys?.includes(key)?key:'';}catch{return '';}
+ try{if(row.serial_edit){const k=JSON.parse(row.serial_edit).boxSerialKey;return isReceiptIndividualKey(k)?k:'';}const p=JSON.parse(row.batch_payload),idx=Number(String(row.ref||'').split('-').at(-1)),item=p.items?.[idx],key=item?.receiptDetails?.boxSerialKey;return isReceiptIndividualKey(key)&&p.volumeKeys?.includes(key)?key:'';}catch{return '';}
 }
 // Normalize I/1 only within the embedded six-character lot; preserve the original code.
 function makerSerialIdentity(key){
  if(typeof key!=='string'||!/^label-maker:prati-donaduzzi:\d{4}[A-Z0-9]{6}\d{5}$/.test(key))return key;
  return key.slice(0,-11)+key.slice(-11,-5).replace(/[I1]/g,'I')+key.slice(-5);
 }
-function distinctMakerSerial(a,b){const x=makerSerialIdentity(a),y=makerSerialIdentity(b);return !!(x&&y&&x!==y&&x.slice(0,-5)===y.slice(0,-5));}
+function distinctMakerSerial(a,b){const x=makerSerialIdentity(a),y=makerSerialIdentity(b);return !!(isReceiptIndividualKey(x)&&isReceiptIndividualKey(y)&&x!==y&&x.slice(0,-5)===y.slice(0,-5));}
 function serialKeySQL(a){return `CASE WHEN substr(${a},1,28)='label-maker:prati-donaduzzi:' AND length(${a})=43 THEN substr(${a},1,32)||replace(substr(${a},33,6),'1','I')||substr(${a},39,5) ELSE ${a} END`;}
 function receiptVolumeMatch(a,b){return serialKeySQL(a)+'='+serialKeySQL(b);}
 function claimReceiptVolume(env,key,batchId){
@@ -104,7 +108,7 @@ async function receiptInconsistencies(env){
  const rows=(await stmt(env,q).all()).results;
  const reviewed=new Set((await stmt(env,"SELECT json_extract(payload,'$.duplicateReview.pair') pair FROM batches WHERE json_type(payload,'$.duplicateReview')='object'").all()).results.map(x=>x.pair));
  const grouped=new Map(),out=[];for(const row of rows){const key=receiptNorm(row.lot)+'|'+Number(row.qty)+'|'+Number(row.perBox);if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(row);}
- const publicRow=({batch_payload,serial_edit,...row})=>{let payload={},details={};try{payload=JSON.parse(batch_payload||'{}');details=JSON.parse(serial_edit||'null')||payload.items?.[Number(String(row.ref).split('-').at(-1))]?.receiptDetails||{};}catch{}return {...row,boxSerial:details.boxSerial||'',editableSerial:row.kind==='posted'&&Number(row.qty)===1&&row.unit==='box'&&payload.labelReceipt===true,canDirectCancel:row.kind==='physical'||(payload.labelReceipt===true&&payload.items?.length===1&&!payload.labelReadings?.length)};};
+ const publicRow=({batch_payload,serial_edit,...row})=>{let payload={},details={};try{payload=JSON.parse(batch_payload||'{}');details=JSON.parse(serial_edit||'null')||payload.items?.[Number(String(row.ref).split('-').at(-1))]?.receiptDetails||{};}catch{}return {...row,boxSerial:details.boxSerial||'',distributor:details.distributor||payload.items?.[Number(String(row.ref).split('-').at(-1))]?.receiptDetails?.distributor||'',editableSerial:row.kind==='posted'&&Number(row.qty)===1&&row.unit==='box'&&payload.labelReceipt===true,canDirectCancel:row.kind==='physical'||(payload.labelReceipt===true&&payload.items?.length===1&&!payload.labelReadings?.length)};};
  for(const list of grouped.values())for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){
   const a=list[i],b=list[j];if(!sameReceiptEvidence(a,b)||differentIndividualVolume(a,b))continue;
   const pair=JSON.stringify([a.ref,b.ref].sort());if(reviewed.has(pair))continue;
@@ -134,12 +138,15 @@ async function editReceiptSerial(env,s,b){
  const oldEdit=JSON.parse(row.serial_edit||'null'),previous=oldEdit?.boxSerial??payload.items?.[idx]?.receiptDetails?.boxSerial??'';
  if(b.previous!==previous)fail(409,'Código alterado por outro operador. Atualize a tela.');
  if(serial===previous)return result({ok:true,replayed:true});
- const key=receiptBoxSerialKey(original.lab,original.lot,serial);
+ const recorded=payload.items?.[idx]?.receiptDetails||{};
+ const distributor=recorded.distributor||oldEdit?.distributor||text(b.distributor,200);
+ const key=receiptBoxSerialKey(original.lab,original.lot,serial,distributor);
+ if(/ACRIPEL/i.test(distributor)&&/^\d{13}$/.test(serial)&&!key)fail(400,'Código logístico Acripel incompatível com o formato de volume. Confira a etiqueta.');
  if(receiptNorm(original.lab).replace(/ /g,'').includes('PRATIDONADUZZI')&&!key)fail(400,'Código não corresponde ao padrão individual e lote da Prati-Donaduzzi. Confira os caracteres.');
  // Never assign a code already claimed by another active box (even inside the same batch).
  if(key){const owner=await one(env,`SELECT v.batch_id FROM received_label_volumes v CROSS JOIN (SELECT ? AS k) incoming WHERE ${receiptVolumeMatch('v.volume_key','incoming.k')} AND v.volume_key<>? AND NOT EXISTS(SELECT 1 FROM operation_cancellations c WHERE c.batch_id=v.batch_id)`,key,oldKey);if(owner)fail(409,'Código individual já registrado. Nenhum saldo foi alterado.');}
  const id='serial-edit-'+await hash(row.ref+'|'+(oldEdit?.editId||'original'));
- const data={ref:row.ref,editId:id,boxSerial:serial,boxSerialKey:key,previous,reason};
+ const data={ref:row.ref,editId:id,boxSerial:serial,boxSerialKey:key,distributor,previous,reason};
  const queries=[stmt(env,'INSERT INTO batches VALUES(?,?,?,?)',id,s.id,JSON.stringify({receiptSerialEdit:data}),now())];
  if(oldKey&&oldKey!==key)queries.push(stmt(env,'DELETE FROM received_label_volumes WHERE volume_key=? AND batch_id=?',oldKey,row.batch_id));
  if(key&&key!==oldKey){queries.push(stmt(env,"DELETE FROM received_label_volumes WHERE volume_key=? AND EXISTS(SELECT 1 FROM operation_cancellations c WHERE c.batch_id=received_label_volumes.batch_id)",key));queries.push(claimReceiptVolume(env,key,row.batch_id));}
@@ -169,7 +176,7 @@ async function labelDuplicateCheck(env,s,b){
  const lot=text(b.lot,120).toUpperCase();if(!lot)return result({exact,possible:[]});
  const posted=(await stmt(env,"SELECT m.id ref,m.batch_id,m.created_at,m.quantity qty,m.unit,(SELECT payload FROM batches WHERE id=m.batch_id) batch_payload,(SELECT json_extract(a.payload,'$.receiptSerialEdit') FROM batches a WHERE json_extract(a.payload,'$.receiptSerialEdit.ref')=m.id ORDER BY a.rowid DESC LIMIT 1) serial_edit,json_extract(m.after_data,'$.name') name,json_extract(m.after_data,'$.lab') lab,json_extract(m.after_data,'$.lot') lot,json_extract(m.after_data,'$.expiry') expiry,json_extract(m.after_data,'$.perBox') perBox,'posted' kind FROM movements m WHERE m.type='receive' AND upper(json_extract(m.after_data,'$.lot'))=? AND NOT EXISTS(SELECT 1 FROM operation_cancellations c WHERE c.batch_id=m.batch_id) ORDER BY m.created_at DESC LIMIT 30",lot).all()).results;
  const physical=(await stmt(env,"SELECT b.id batch_id,b.created_at,j.key row_index,json_extract(j.value,'$.name') name,json_extract(j.value,'$.lab') lab,json_extract(j.value,'$.lot') lot,json_extract(j.value,'$.expiry') expiry,json_extract(j.value,'$.perBox') perBox,json_extract(j.value,'$.qty') qty,json_extract(j.value,'$.volume') volume,'box' unit,'physical' kind FROM batches b JOIN json_each(b.payload,'$.labelReadings') j WHERE upper(json_extract(j.value,'$.lot'))=? AND NOT EXISTS(SELECT 1 FROM operation_cancellations c WHERE c.batch_id=b.id) AND NOT EXISTS(SELECT 1 FROM received_label_volumes v WHERE v.volume_key='pending-label:'||b.id||':'||j.key) ORDER BY b.created_at DESC LIMIT 30",lot).all()).results;
- const incoming=keys.filter(k=>/^label-maker:prati-donaduzzi:\d{4}[A-Z0-9]{6}\d{5}$/.test(k));
+ const incoming=keys.filter(isReceiptIndividualKey);
  const possible=[...posted,...physical].filter(x=>!(x.batch_id===b.excludeBatch&&x.kind==='physical'&&Number(x.row_index)===b.excludeIndex)).filter(x=>!(incoming.length===1&&distinctMakerSerial(incoming[0],receiptStoredSerial(x)))).map(({batch_payload,serial_edit,...x})=>x);
  return result({exact,possible});
 }
@@ -197,7 +204,7 @@ const newCodes=[...new Set(newProducts.map(n=>n?.code).filter(Boolean))];const l
    if(!d||typeof d!=='object'||Array.isArray(d)||Object.keys(d).some(k=>!['classification','manufacture','lab','supplier','distributor','boxSerial','boxSerialKey'].includes(k)))fail(400,'Classificação de recebimento inválida.');
    for(const k of ['lab','supplier','distributor'])if(d[k]!==undefined&&(typeof d[k]!=='string'||d[k].length>200))fail(400,'Identificação de empresa inválida.');
    if(d.boxSerial!==undefined&&(typeof d.boxSerial!=='string'||!/^[A-Z0-9][A-Z0-9.-]{5,79}$/.test(d.boxSerial)))fail(400,'Código individual inválido; confira ou deixe vazio.');
-   if(d.boxSerialKey!==undefined&&(!labelReceipt||unit!=='box'||qty!==1||d.boxSerialKey!==receiptBoxSerialKey(d.lab||p.lab,p.lot,d.boxSerial)||!volumeKeys.includes(d.boxSerialKey)))fail(400,'Identificador individual da caixa incompatível.');
+   if(d.boxSerialKey!==undefined&&(!labelReceipt||unit!=='box'||qty!==1||d.boxSerialKey!==receiptBoxSerialKey(d.lab||p.lab,p.lot,d.boxSerial,d.distributor)||!volumeKeys.includes(d.boxSerialKey)))fail(400,'Identificador individual da caixa incompatível.');
    if(d.lab&&!p.lab)after.lab=text(d.lab,200);
    // Supplier and distributor are transaction-specific and remain in the immutable batch payload.
    if(d.classification!==undefined){const cls=text(d.classification,100);if(!cls)fail(400,'Confirme a classificação.');after.classification=cls;}
