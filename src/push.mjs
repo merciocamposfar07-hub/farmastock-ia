@@ -16,14 +16,47 @@ export async function validatePushKeys(env){
     return await crypto.subtle.importKey('jwk',jwk,{name:'ECDSA',namedCurve:'P-256'},false,['sign']);
   }catch{throw Object.assign(Error('Configuração das chaves Push inválida ou incompatível. Nenhuma inscrição foi removida.'),{status:503,code:'PUSH_KEYS_INVALID'});}
 }
-export async function sendPush(endpoint,env){
+
+const decode=s=>Uint8Array.from(atob(s.replaceAll('-','+').replaceAll('_','/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
+const concat=(...parts)=>{const out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let i=0;for(const p of parts){out.set(p,i);i+=p.length;}return out;};
+const utf=s=>new TextEncoder().encode(s);
+const hkdf=async(ikm,salt,info,n)=>new Uint8Array(await crypto.subtle.deriveBits({name:'HKDF',hash:'SHA-256',salt,info},await crypto.subtle.importKey('raw',ikm,'HKDF',false,['deriveBits']),n*8));
+export async function validateSubscriptionKeys(keys){
+ if(!keys||typeof keys.p256dh!=='string'||typeof keys.auth!=='string'||!/^[A-Za-z0-9_-]{87}$/.test(keys.p256dh)||!/^[A-Za-z0-9_-]{22}$/.test(keys.auth))throw Error('Chaves de inscrição Push inválidas.');
+ const publicKey=decode(keys.p256dh),auth=decode(keys.auth);
+ if(publicKey.length!==65||publicKey[0]!==4||auth.length!==16)throw Error('Chaves de inscrição Push inválidas.');
+ await crypto.subtle.importKey('raw',publicKey,{name:'ECDH',namedCurve:'P-256'},false,[]);
+ return {p256dh:keys.p256dh,auth:keys.auth};
+}
+// RFC 8291 / RFC 8188: fresh ephemeral ECDH key and salt per message.
+export async function encryptPushPayload(keys,message){
+ await validateSubscriptionKeys(keys);
+ const ua=decode(keys.p256dh),auth=decode(keys.auth),salt=crypto.getRandomValues(new Uint8Array(16));
+ const pair=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);
+ const as=new Uint8Array(await crypto.subtle.exportKey('raw',pair.publicKey));
+ const peer=await crypto.subtle.importKey('raw',ua,{name:'ECDH',namedCurve:'P-256'},false,[]);
+ const shared=new Uint8Array(await crypto.subtle.deriveBits({name:'ECDH',public:peer},pair.privateKey,256));
+ const ikm=await hkdf(shared,auth,concat(utf('WebPush: info'),new Uint8Array([0]),ua,as),32);
+ const cek=await hkdf(ikm,salt,concat(utf('Content-Encoding: aes128gcm'),new Uint8Array([0])),16);
+ const nonce=await hkdf(ikm,salt,concat(utf('Content-Encoding: nonce'),new Uint8Array([0])),12);
+ const data=utf(JSON.stringify(message));if(data.length>3000)throw Error('Mensagem Push excede o limite.');
+ const cipher=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv:nonce,tagLength:128},await crypto.subtle.importKey('raw',cek,'AES-GCM',false,['encrypt']),concat(data,new Uint8Array([2]))));
+ const record=new Uint8Array(4);new DataView(record.buffer).setUint32(0,4096);
+ return concat(salt,record,new Uint8Array([as.length]),as,cipher);
+}
+const networkReason=err=>{const s=String(err?.message||'').toLowerCase();return /timeout|timed out|abort/.test(s)?'TIMEOUT':/dns|resolve/.test(s)?'DNS':/tls|ssl|certificate/.test(s)?'TLS':/connection|socket|reset|network/.test(s)?'CONNECTION':'FETCH';};
+
+export async function sendPush(endpoint,env,subscription=null,message=null){
   const url=pushEndpoint(endpoint);
   const key=await validatePushKeys(env);
   const header=tokenPart({typ:'JWT',alg:'ES256'});
   const claims=tokenPart({aud:new URL(url).origin,exp:Math.floor(Date.now()/1000)+3600,sub:env.VAPID_SUBJECT});
   const input=header+'.'+claims;
   let signature;try{signature=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,new TextEncoder().encode(input));}catch{throw Object.assign(Error('Falha na assinatura de envio Push.'),{status:503,code:'PUSH_SIGN_FAILED'});}
-  try{return await fetch(url,{method:'POST',redirect:'error',headers:{TTL:'3600',Urgency:'normal',Authorization:`vapid t=${input}.${encode(signature)}, k=${env.VAPID_PUBLIC_KEY}`},body:new Uint8Array(0)});}catch{throw Object.assign(Error('O servidor não conseguiu conectar ao serviço Push do aparelho.'),{status:502,code:'PUSH_NETWORK_FAILED'});}
+  const headers={TTL:'3600',Urgency:'normal',Authorization:`vapid t=${input}.${encode(signature)}, k=${env.VAPID_PUBLIC_KEY}`};let payload;
+  if(subscription?.p256dh&&subscription?.auth){try{payload=await encryptPushPayload(subscription,message||{title:'FarmaStock IA',body:'Confira os alertas de estoque, reposição, validade e sugestões da Admin IA.',tag:'estoque'});headers['Content-Encoding']='aes128gcm';headers['Content-Type']='application/octet-stream';}catch{throw Object.assign(Error('Falha ao criptografar a mensagem Push. Ative novamente os avisos.'),{status:503,code:'PUSH_ENCRYPTION_FAILED'});}}
+  // Legacy subscriptions can still send a standards-based empty message until renewed.
+  try{return await fetch(url,{method:'POST',redirect:'error',headers,...(payload?{body:payload}:{}),signal:AbortSignal.timeout(10000)});}catch(err){const reason=networkReason(err);throw Object.assign(Error('O servidor não conseguiu conectar ao serviço Push do aparelho ('+reason+').'),{status:502,code:'PUSH_NETWORK_FAILED_'+reason});}
 
 }
 
@@ -37,9 +70,9 @@ export async function delayedPushTest(env,identityEnv,staffId,endpoint,generatio
  }
  const staff=await identityEnv.DB.prepare('SELECT active,permissions FROM staff WHERE id=?').bind(staffId).first();
  if(!staff?.active||!JSON.parse(staff.permissions).includes('stock.read'))return 'unauthorized';
- const sub=await db.prepare('SELECT staff_id FROM push_subscriptions WHERE endpoint=?').bind(endpoint).first();
+ const sub=await db.prepare('SELECT staff_id,p256dh,auth FROM push_subscriptions WHERE endpoint=?').bind(endpoint).first();
  if(sub?.staff_id!==staffId)return 'unsubscribed';
- const response=await send(endpoint,env);
+ const response=await send(endpoint,env,sub,{title:'FarmaStock IA',body:'Teste de notificação com aplicativo fechado.',tag:'push-test'});
  const detail=await pushResponseDetail(response);return detail.accepted?'accepted-by-push-service':'refused-by-push-service:'+detail.status+':'+detail.reason;
 }
 

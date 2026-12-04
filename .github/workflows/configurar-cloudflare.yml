@@ -62,6 +62,7 @@ jobs:
           node test-monitoring-release.cjs
           node test-admin-review.mjs
           node test-push-delayed.mjs
+          node test-push-encryption.mjs
           node test-object-count.cjs
           node tools/smoke-local.mjs
           for f in public/*.js src/*.mjs; do node --check "$f"; done

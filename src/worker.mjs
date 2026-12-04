@@ -164,7 +164,7 @@ if(path==='/api/push/test'&&req.method==='POST'){
   try{endpoint=pushEndpoint(b.endpoint)}catch{fail(400,'Endereço Push incompatível.')}
   const owner=await one(env,'SELECT staff_id FROM push_subscriptions WHERE endpoint=?',endpoint);
   if(owner?.staff_id!==s.id)fail(403,'Ative os avisos neste aparelho antes de testar.');
-  const sent=await sendPush(endpoint,env),detail=await pushResponseDetail(sent);
+  const subscription=await one(env,'SELECT p256dh,auth FROM push_subscriptions WHERE endpoint=? AND staff_id=?',endpoint,s.id);const sent=await sendPush(endpoint,env,subscription,{title:'FarmaStock IA',body:'Teste de notificação do FarmaStock.',tag:'push-test'}),detail=await pushResponseDetail(sent);
   if(!detail.accepted)fail(502,'O serviço Push recusou o teste: HTTP '+detail.status+' ('+detail.reason+').');
   return result({ok:true,accepted:true,status:detail.status});
 }
