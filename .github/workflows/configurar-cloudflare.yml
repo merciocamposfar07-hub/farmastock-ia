@@ -464,3 +464,5 @@ jobs:
 # Isolar a inscrição sintética de diagnóstico antes do teste de envio automático; manter todos os testes obrigatórios.
 
 # Executar teste de transporte no runtime local compatível; manter data do Worker publicado inalterada.
+
+# Publicar correção do transporte Push após aprovação do diagnóstico isolado f524d8b; manter todos os testes obrigatórios.
