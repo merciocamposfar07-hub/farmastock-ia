@@ -16,10 +16,10 @@ const receive=async(id,serial='')=>ok('movements','POST',{batchId:id,labelReceip
 const balance=async()=> (await ok('products')).find(x=>x.id===p.id).closed;
 await receive('fixture-box-001');await receive('fixture-box-002',b);assert.equal(await balance(),2);
 let pairs=await ok('receipts/inconsistencies');assert.equal(pairs.length,1);const first=[pairs[0].first,pairs[0].second].find(r=>r.batch_id==='fixture-box-001');assert.equal(first.boxSerial,'');assert.equal(first.editableSerial,true);assert.equal(first.canDirectCancel,true);
-const original=sqlite.prepare('SELECT payload FROM batches WHERE id=?').get('fixture-box-001').payload;
+const original=sqlite.prepare('SELECT payload FROM batches WHERE id=?').get('fixture-box-001').payload;const beforeSync=(await ok('sync/status')).version;
 const edit={ref:first.ref,previous:'',boxSerial:a,reason:'Conferência física',confirmed:true};
 assert.equal((await call('receipts/serial/edit','POST',{...edit,boxSerial:b})).status,409);
-await ok('receipts/serial/edit','POST',edit);assert.equal(await balance(),2);assert.equal((await ok('receipts/inconsistencies')).length,0);assert.equal(sqlite.prepare('SELECT payload FROM batches WHERE id=?').get('fixture-box-001').payload,original);
+await ok('receipts/serial/edit','POST',edit);assert.notEqual((await ok('sync/status')).version,beforeSync);assert.equal(await balance(),2);assert.equal((await ok('receipts/inconsistencies')).length,0);assert.equal(sqlite.prepare('SELECT payload FROM batches WHERE id=?').get('fixture-box-001').payload,original);
 assert.equal((await ok('label-duplicate-check','POST',{keys:[key(a)],lot:'2614G3'})).exact.length,1);
 assert.equal((await ok('label-duplicate-check','POST',{keys:[key('516926I4G300555')],lot:'2614G3'})).possible.length,0);
 assert.equal((await call('receipts/serial/edit','POST',{...edit,boxSerial:'516926I4G300777'})).status,409);
