@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';import {delayedPushTest} from './src/push.mjs';import {readFileSync} from 'node:fs';
+let mode='real',generation=2,owner='a',active=1,sent=0,waited=0;
+const identity={prepare(q){return {bind(){return this},async first(){return q.includes('app_mode')?{mode,generation}:{active,permissions:'["stock.read"]'}}}}};
+const real={prepare(){return {bind(){return this},async first(){return {staff_id:owner}}}}};
+const env={DB:real},root={DB:identity,REAL_DB:real,TEST_DB:{},FARMA_SPLIT_MODE:'1'};
+const opts={wait:async ms=>{waited=ms},send:async()=>{sent++;return new Response(null,{status:201})}};
+assert.equal(await delayedPushTest(env,root,'a','test','2',opts),'accepted-by-push-service');assert.equal(waited,15000);assert.equal(sent,1);
+mode='test';assert.equal(await delayedPushTest(env,root,'a','test','2',opts),'mode-changed');mode='real';owner='b';assert.equal(await delayedPushTest(env,root,'a','test','2',opts),'unsubscribed');owner='a';active=0;assert.equal(await delayedPushTest(env,root,'a','test','2',opts),'unauthorized');active=1;
+assert.equal(await delayedPushTest({DB:root.TEST_DB},root,'a','test','2',opts),'isolated');assert.equal(sent,1);
+const worker=readFileSync('src/worker.mjs','utf8'),ui=readFileSync('public/operations.js','utf8'),prefs=readFileSync('public/completion.js','utf8');assert.ok(worker.includes('ctx.waitUntil(delayedPushTest')&&worker.includes("owner?.staff_id!==s.id"));assert.ok(ui.includes('push/test-delayed')&&ui.includes('ensurePushSubscription'));assert.ok(prefs.includes('Notificações Push · ativar e testar'));console.log('PUSH_DELAYED_TEST=true; server delay, authorized device only, no real send in CI, mode and permission guard.');
