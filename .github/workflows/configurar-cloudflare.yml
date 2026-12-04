@@ -483,3 +483,5 @@ jobs:
 # Conferir dados das empresas também quando o recebimento inclui identificação individual.
 
 # Validar equivalência I/1 no segmento de lote, sem modificar os códigos originais nem os saldos.
+
+# Usar parâmetros posicionais SQLite/D1 compatíveis no teste de equivalência de códigos.

@@ -79,7 +79,7 @@ function serialKeySQL(a){return `CASE WHEN substr(${a},1,28)='label-maker:prati-
 function receiptVolumeMatch(a,b){return serialKeySQL(a)+'='+serialKeySQL(b);}
 function claimReceiptVolume(env,key,batchId){
  // An active equivalent key triggers the UNIQUE constraint in the same atomic stock transaction.
- return stmt(env,`INSERT INTO received_label_volumes(volume_key,batch_id) VALUES(COALESCE((SELECT v.volume_key FROM received_label_volumes v WHERE ${receiptVolumeMatch('v.volume_key','?1')} AND NOT EXISTS(SELECT 1 FROM operation_cancellations c WHERE c.batch_id=v.batch_id) LIMIT 1),?2),?3)`,key,key,batchId);
+ return stmt(env,`INSERT INTO received_label_volumes(volume_key,batch_id) VALUES(COALESCE((SELECT v.volume_key FROM received_label_volumes v CROSS JOIN (SELECT ? AS k) incoming WHERE ${receiptVolumeMatch('v.volume_key','incoming.k')} AND NOT EXISTS(SELECT 1 FROM operation_cancellations c WHERE c.batch_id=v.batch_id) LIMIT 1),?),?)`,key,key,batchId);
 }
 function differentIndividualVolume(a,b){
  // Distinct confirmed SSCCs, or different volume numbers in the same identified shipment.
@@ -137,7 +137,7 @@ async function editReceiptSerial(env,s,b){
  const key=receiptBoxSerialKey(original.lab,original.lot,serial);
  if(receiptNorm(original.lab).replace(/ /g,'').includes('PRATIDONADUZZI')&&!key)fail(400,'Código não corresponde ao padrão individual e lote da Prati-Donaduzzi. Confira os caracteres.');
  // Never assign a code already claimed by another active box (even inside the same batch).
- if(key){const owner=await one(env,`SELECT v.batch_id FROM received_label_volumes v WHERE ${receiptVolumeMatch('v.volume_key','?1')} AND v.volume_key<>?2 AND NOT EXISTS(SELECT 1 FROM operation_cancellations c WHERE c.batch_id=v.batch_id)`,key,oldKey);if(owner)fail(409,'Código individual já registrado. Nenhum saldo foi alterado.');}
+ if(key){const owner=await one(env,`SELECT v.batch_id FROM received_label_volumes v CROSS JOIN (SELECT ? AS k) incoming WHERE ${receiptVolumeMatch('v.volume_key','incoming.k')} AND v.volume_key<>? AND NOT EXISTS(SELECT 1 FROM operation_cancellations c WHERE c.batch_id=v.batch_id)`,key,oldKey);if(owner)fail(409,'Código individual já registrado. Nenhum saldo foi alterado.');}
  const id='serial-edit-'+await hash(row.ref+'|'+(oldEdit?.editId||'original'));
  const data={ref:row.ref,editId:id,boxSerial:serial,boxSerialKey:key,previous,reason};
  const queries=[stmt(env,'INSERT INTO batches VALUES(?,?,?,?)',id,s.id,JSON.stringify({receiptSerialEdit:data}),now())];
