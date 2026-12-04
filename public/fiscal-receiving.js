@@ -58,7 +58,7 @@ async function labelPhotoFingerprint(file){const bytes=await crypto.subtle.diges
 function receiptBoxSerialKey(lab,lot,value){
  const maker=String(lab||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
  const serial=String(value||'').trim().toUpperCase(),batch=String(lot||'').trim().toUpperCase();
- if(!maker.includes('PRATIDONADUZZI')||!/^\d{4}[A-Z0-9]{6}\d{5}$/.test(serial)||!/^[A-Z0-9]{6}$/.test(batch)||serial.slice(4,10)!==batch)return '';
+ if(!maker.includes('PRATIDONADUZZI')||!/^\d{4}[A-Z0-9]{6}\d{5}$/.test(serial)||!/^[A-Z0-9]{6}$/.test(batch)||serial.slice(4,10).replace(/[I1]/g,'I')!==batch.replace(/[I1]/g,'I'))return '';
  return 'label-maker:prati-donaduzzi:'+serial;
 }
 function labelDuplicateKeys(photo,item={},single=true){
