@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: recebimento de mercadorias avulsas por foto, sem alterar etiqueta ou NF.
+# Homologação: consumo estimado por conferências, sem obrigar registro de vendas.
 on:
   workflow_dispatch:
   push:
@@ -67,6 +67,7 @@ jobs:
           node test-receipt-photo-recovery.cjs
           node test-stock-intelligence.mjs
           node test-intelligent-alerts.mjs
+          node test-count-demand.mjs
           node test-notification-inbox.mjs
           node test-quick-access.cjs
           node test-stock-intelligence-ui.cjs
