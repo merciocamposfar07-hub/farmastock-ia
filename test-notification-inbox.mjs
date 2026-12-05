@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {archiveInbox,inboxJobs,inboxRoutes,inboxAvailable} from './src/notification-inbox.mjs';
+const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync('migrations/0109_notification_inbox.sql','utf8'));
+const db={prepare(q){const bind=(...a)=>({run:async()=>({meta:{changes:Number(sqlite.prepare(q).run(...a).changes)}}),first:async()=>sqlite.prepare(q).get(...a),all:async()=>({results:sqlite.prepare(q).all(...a)})});return {...bind(),bind}},async batch(stmts){sqlite.exec('BEGIN');try{for(const s of stmts)await s.run();sqlite.exec('COMMIT')}catch(e){sqlite.exec('ROLLBACK');throw e}}};
+assert.ok(await inboxAvailable(db));const date='2026-12-04',rows=[{type:'forecast',name:'Produto A',lab:'Lab A',strength:'500 mg',short:'falta em 5d',detail:'Saldo 2'},{type:'expiry',name:'Produto B',detail:'Vence em 5 dias'}],jobs=inboxJobs(rows,date);
+await archiveInbox(db,'A',date,jobs);await archiveInbox(db,'A',date,jobs);await archiveInbox(db,'B',date,jobs);
+const stmt=(env,q,...args)=>db.prepare(q).bind(...args),h={allow:(s,p)=>{if(!s.permissions.includes(p))throw Error('Sem permissão')},stmt,one:(env,q,...args)=>stmt(env,q,...args).first(),body:r=>r.json(),now:()=>date+'T12:00:00Z',result:x=>x,fail:(s,m)=>{throw Error(m)}};
+const call=(path,user='A',payload)=>inboxRoutes(new Request('https://example.test/api/notifications'+path,payload?{method:'POST',body:JSON.stringify(payload)}:{}),{DB:db},{id:user,permissions:['stock.read']},h);
+assert.equal((await call('/count')).unread,2);assert.equal((await call('')).rows.length,2);assert.equal((await call('/read','A',{id:date+':forecast'})).unread,1);
+await archiveInbox(db,'A',date,jobs);assert.equal((await call('/count')).unread,1);assert.equal((await call('/count','B')).unread,2);
+assert.equal((await call('?filter=read')).rows[0].category,'forecast');assert.equal((await call('/read','A',{all:true})).unread,0);
+await archiveInbox(db,'A','2026-12-05',jobs);assert.equal((await call('/count')).unread,2);assert.equal((await call('')).rows.length,4);
+await assert.rejects(()=>inboxRoutes(new Request('https://example.test/api/notifications'),{DB:db},{id:'A',permissions:[]},h),/permissão/);
+console.log('NOTIFICATION_INBOX=true; persistent daily messages, dedupe, unread count, read/all, permissions and user isolation.');

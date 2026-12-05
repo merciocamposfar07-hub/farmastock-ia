@@ -1,5 +1,5 @@
 const ownerTables=['owner_workbook_chunks','owner_workbooks'];
-const tables=[...ownerTables,'received_label_volumes','operation_cancellations','pending_sales','promotion_campaign_audit','promotion_campaigns','finance_price_audit','finance_prices','finance_opening','finance_receipts','invoice_fiscal','invoice_sources','order_receipts','order_lines','orders','invoices','movements','batches','products','alert_reads','push_deliveries'];
+const tables=[...ownerTables,'received_label_volumes','operation_cancellations','pending_sales','promotion_campaign_audit','promotion_campaigns','finance_price_audit','finance_prices','finance_opening','finance_receipts','invoice_fiscal','invoice_sources','order_receipts','order_lines','orders','invoices','movements','batches','products','notification_inbox','alert_reads','push_deliveries'];
 export async function operationalBackup(db,actor,restoreId=null,options={}){
  const id=crypto.randomUUID(),p=(sql,...args)=>db.prepare(sql).bind(...args);
  if(restoreId&&!await p('SELECT id FROM operational_backups WHERE id=?',restoreId).first())throw Error('Backup inexistente');

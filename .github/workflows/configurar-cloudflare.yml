@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: corrigir abertura do alerta após autenticação, preservar menu e histórico do navegador.
+# Homologação: quatro atalhos operacionais, câmera direta e central persistente de notificações.
 on:
   workflow_dispatch:
   push:
@@ -64,6 +64,8 @@ jobs:
           node test-receipt-photo-recovery.cjs
           node test-stock-intelligence.mjs
           node test-intelligent-alerts.mjs
+          node test-notification-inbox.mjs
+          node test-quick-access.cjs
           node test-stock-intelligence-ui.cjs
           node test-monitoring-release.cjs
           node test-admin-review.mjs
