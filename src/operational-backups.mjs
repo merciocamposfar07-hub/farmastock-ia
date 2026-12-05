@@ -1,11 +1,14 @@
-const tables=['received_label_volumes','operation_cancellations','pending_sales','promotion_campaign_audit','promotion_campaigns','finance_price_audit','finance_prices','finance_opening','finance_receipts','invoice_fiscal','invoice_sources','order_receipts','order_lines','orders','invoices','movements','batches','products','alert_reads','push_deliveries'];
+const ownerTables=['owner_workbook_chunks','owner_workbooks'];
+const tables=[...ownerTables,'received_label_volumes','operation_cancellations','pending_sales','promotion_campaign_audit','promotion_campaigns','finance_price_audit','finance_prices','finance_opening','finance_receipts','invoice_fiscal','invoice_sources','order_receipts','order_lines','orders','invoices','movements','batches','products','alert_reads','push_deliveries'];
 export async function operationalBackup(db,actor,restoreId=null,options={}){
  const id=crypto.randomUUID(),p=(sql,...args)=>db.prepare(sql).bind(...args);
  if(restoreId&&!await p('SELECT id FROM operational_backups WHERE id=?',restoreId).first())throw Error('Backup inexistente');
+ const restoreTables=restoreId&&!await p('SELECT backup_id FROM backup_owner_workbook_state WHERE backup_id=?',restoreId).first()?tables.filter(t=>!ownerTables.includes(t)):tables;
  const cols={};for(const t of tables){const r=await db.prepare('PRAGMA table_info('+t+')').all();cols[t]=r.results.map(x=>'"'+x.name.replaceAll('"','""')+'"').join(',');if(!cols[t])throw Error('Tabela indisponível: '+t);}
  const triggers=['movement_no_delete','movement_revision','movement_apply','order_receipt_no_delete','order_receive_apply','promotion_audit_create'];
  const definitions=[];for(const name of triggers){const r=await p("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?",name).first();if(!r?.sql)throw Error('Proteção ausente: '+name);definitions.push(r.sql);}
  const q=[p('INSERT INTO operational_backups VALUES(?,?,?,?)',id,new Date().toISOString(),actor,restoreId?'before_restore':options.snapshotOnly?'manual':'before_reset')];
+ q.push(p('INSERT INTO backup_owner_workbook_state VALUES(?)',id));
  for(const t of tables)q.push(p('INSERT INTO backup_'+t+' (backup_id,'+cols[t]+') SELECT ?,'+cols[t]+' FROM '+t,id));
  if(options.snapshotOnly){await db.batch(q);return id;}
  if(options.existingId){
@@ -33,7 +36,7 @@ export async function operationalBackup(db,actor,restoreId=null,options={}){
  q.push(db.prepare('DELETE FROM operational_reset_guard'));
  }
  for(const name of triggers)q.push(db.prepare('DROP TRIGGER '+name));
- for(const t of tables)q.push(db.prepare('DELETE FROM '+t));
+ for(const t of restoreTables)q.push(db.prepare('DELETE FROM '+t));
  // Verify every live operational table inside the same atomic transaction.
  // A non-empty table aborts the complete reset; archived copies are excluded.
  if(!restoreId){
@@ -41,12 +44,12 @@ export async function operationalBackup(db,actor,restoreId=null,options={}){
    q.push(db.prepare('INSERT INTO operational_reset_guard SELECT CASE WHEN '+nonempty+' THEN 0 ELSE 1 END'));
    q.push(db.prepare('DELETE FROM operational_reset_guard'));
  }
- if(restoreId)for(const t of [...tables].reverse())q.push(p('INSERT INTO '+t+' ('+cols[t]+') SELECT '+cols[t]+' FROM backup_'+t+' WHERE backup_id=?',restoreId));
+ if(restoreId)for(const t of [...restoreTables].reverse())q.push(p('INSERT INTO '+t+' ('+cols[t]+') SELECT '+cols[t]+' FROM backup_'+t+' WHERE backup_id=?',restoreId));
  for(const sql of definitions)q.push(db.prepare(sql));
  try{await db.batch(q);}catch(err){if(options.existingId&&/CHECK constraint failed.*ok\s*=\s*1/i.test(String(err?.message||err)))throw Object.assign(Error('Dados alterados durante a confirmação.'),{code:'BACKUP_STALE'});throw err;}return options.existingId||id;
 }
 
-export async function inspectBackup(db,id,table='products',offset=0){if(!tables.includes(table)||!Number.isSafeInteger(offset)||offset<0)throw Object.assign(Error('Consulta inválida'),{status:400});const backup=await db.prepare('SELECT * FROM operational_backups WHERE id=?').bind(id).first();if(!backup)throw Object.assign(Error('Backup inexistente'),{status:404});const counts=await Promise.all(tables.map(t=>db.prepare('SELECT count(*) n FROM backup_'+t+' WHERE backup_id=?').bind(id).all()));const rows=(await db.prepare('SELECT * FROM backup_'+table+' WHERE backup_id=? ORDER BY rowid LIMIT 25 OFFSET ?').bind(id,offset).all()).results.map(({backup_id,...row})=>row);return {backup,counts:tables.map((t,i)=>({table:t,count:counts[i].results[0].n})),table,offset,rows};}
+export async function inspectBackup(db,id,table='products',offset=0){if(!tables.includes(table)||!Number.isSafeInteger(offset)||offset<0)throw Object.assign(Error('Consulta inválida'),{status:400});const backup=await db.prepare('SELECT * FROM operational_backups WHERE id=?').bind(id).first();if(!backup)throw Object.assign(Error('Backup inexistente'),{status:404});const counts=await Promise.all(tables.map(t=>db.prepare('SELECT count(*) n FROM backup_'+t+' WHERE backup_id=?').bind(id).all()));const rows=(await db.prepare('SELECT '+(table==='owner_workbook_chunks'?'backup_id,file_id,part,length(data) AS encoded_length':'*')+' FROM backup_'+table+' WHERE backup_id=? ORDER BY rowid LIMIT 25 OFFSET ?').bind(id,offset).all()).results.map(({backup_id,...row})=>row);return {backup,counts:tables.map((t,i)=>({table:t,count:counts[i].results[0].n})),table,offset,rows};}
 
 // Read-only live totals, independent of archived snapshots. One SELECT avoids
 // D1's compound SELECT limit and reports counts from a single read snapshot.

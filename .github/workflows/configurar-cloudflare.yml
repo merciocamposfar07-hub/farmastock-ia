@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: validar menu ampliado dos relatórios específicos e permissões existentes.
+# Homologação: persistência protegida de planilhas originais do proprietário e recuperação.
 on:
   workflow_dispatch:
   push:
