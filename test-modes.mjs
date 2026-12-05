@@ -222,3 +222,19 @@ const alternatives=(await call('mode/backups')).body;assert.ok(alternatives.leng
  assert.equal((await call('sales/history-pending')).body.filter(x=>x.batch_id===ds.batchId).length,1);
  console.log('UNIVERSAL_DEBIT_WORKER=true; historical text, FEFO across lots, sale replay, absent product later received, no duplicate sale.');
 }
+
+{
+ const sample=(await call('products')).body.find(x=>x.id==='receipt-no-ean-001');
+ const med={...sample,id:'mixed-nitro-01',name:'Nitrofurantoína 100 mg',active:'Nitrofurantoína',lab:'Teuto',strength:'100 mg',form:'28 cápsulas',classification:'Genérico',code:'',lot:'MIX-NITRO',expiry:'2035-01-01',perBox:10,stripsPerPack:1,pillsPerStrip:28,fraction:false};
+ assert.equal((await call('movements','POST',{batchId:'mixed-med-receipt-01',labelReceipt:true,newProducts:[med],items:[{type:'receive',productId:med.id,qty:1,unit:'box',receiptChannel:'commercial'}]})).status,200);
+ const sale={batchId:'mixed-all-products-sale-01',items:[{type:'sell',productId:med.id,qty:1,unit:'pack',channel:'commercial'}],deferred:[{name:'Prendedor de chupeta Buba unidade',code:'',qty:1,unit:'pack',channel:'commercial',verified:true},{name:'',code:'',qty:1,unit:'pack',channel:'commercial',verified:true,unidentified:true}]};
+ let r=await call('movements','POST',sale);assert.equal(r.status,200,JSON.stringify(r.body));
+ const history=()=>call('sales/history-pending');let rows=(await history()).body.filter(x=>x.batch_id===sale.batchId);assert.equal(rows.length,3);assert.equal(rows.reduce((a,b)=>a+b.qty,0),3);assert.ok(rows.find(x=>!x.name&&!x.code));
+ const accessory={...med,id:'mixed-buba-01',name:'Prendedor de chupeta',active:'',lab:'Buba',strength:'',form:'Unidade',classification:'Outro não medicamento',lot:'MIX-BUBA',stripsPerPack:1,pillsPerStrip:1};
+ r=await call('movements','POST',{batchId:'mixed-buba-receipt-01',labelReceipt:true,newProducts:[accessory],items:[{type:'receive',productId:accessory.id,qty:1,unit:'box',receiptChannel:'commercial'}]});assert.equal(r.status,200,JSON.stringify(r.body));
+ const balance=p=>p.shelf+p.loose+p.open+p.closed*p.perBox;assert.equal(balance((await call('products')).body.find(x=>x.id===accessory.id)),9);
+ rows=(await history()).body.filter(x=>x.batch_id===sale.batchId);assert.equal(rows.length,3);assert.ok(rows.find(x=>x.name.includes('Prendedor')).reconciled_at);assert.ok(!rows.find(x=>!x.name&&!x.code).reconciled_at);
+ const replay=await call('movements','POST',sale);assert.equal(replay.status,200);assert.equal(replay.body.replayed,true);assert.equal(balance((await call('products')).body.find(x=>x.id===accessory.id)),9);
+ assert.equal((await call('movements','POST',{batchId:'mixed-no-quantity',items:[],deferred:[{name:'',code:'',qty:0,unit:'pack',channel:'commercial',verified:true,unidentified:true}]})).status,400);
+ console.log('ALL_PRODUCTS_WORKER=true; mixed sale, later receipt, unidentified counted item, no false debit, idempotency.');
+}

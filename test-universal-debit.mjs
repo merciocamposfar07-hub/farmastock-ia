@@ -19,3 +19,15 @@ console.log('UNIVERSAL_DEBIT=true; FEFO multiple lots, reserve, missing product 
 
 assert.equal(planSaleDebit({...s,qty:1},[row({...p,depotBulkCountedAt:'2026-12-05T12:00:00Z'})],date).allocations.length,0);
 assert.equal(planSaleDebit({...s,qty:1},[row({...p,depotBulkCountedAt:'2026-12-05T12:00:00Z',shelf:1})],date).allocations.length,1);
+
+const accessory={...p,id:'buba',name:'Prendedor de chupeta',active:'',lab:'Buba',strength:'',form:'Unidade',classification:'Outro não medicamento',code:'',stripsPerPack:1,pillsPerStrip:1};
+const accessorySale={...s,name:'Prendedor de chupeta Buba unidade',qty:1};
+assert.equal(planSaleDebit(accessorySale,[],date).allocations.length,0);
+assert.equal(planSaleDebit(accessorySale,[row(accessory)],date).allocations[0].qty,1);
+assert.equal(planSaleDebit({...accessorySale,name:''},[row(accessory)],date).allocations.length,0);
+assert.equal(planSaleDebit(accessorySale,[row({...accessory,name:'Prendedor de chupeta rosa'})],date).allocations.length,0);
+assert.equal(planSaleDebit(accessorySale,[row({...accessory,lab:'Outro'})],date).allocations.length,0);
+const diaper={...accessory,id:'fralda',name:'Fralda infantil Premium tamanho M 30 unidades',lab:'Marca A',classification:'Fralda infantil'};
+assert.equal(planSaleDebit({...s,qty:1,name:'Fralda infantil Premium tamanho M 30 unidades Marca A'},[row(diaper)],date).allocations[0].qty,1);
+assert.equal(planSaleDebit({...s,qty:1,name:'Fralda infantil Premium tamanho G 30 unidades Marca A'},[row(diaper)],date).allocations.length,0);
+console.log('ALL_PRODUCTS_DEBIT=true; accessories, diapers, future receipt, unknown and variant guards.');

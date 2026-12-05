@@ -12,10 +12,17 @@
  const name=v=>norm(v).replace(doseRx,' ').replace(/\b(?:cloridrato de|cloridrato|hcl|losartana potassica|losartana potassio)\b/g,m=>m.startsWith('losartana')?'losartana':'').replace(/\b\d+\s*(?:comprimidos?|comp|capsulas?|caps)\b|\b(?:com|c|x)\s+\d+(?=\s|$)/g,' ').replace(/\b(?:generico|gen|comprimidos?|comp|revestidos?|simples)\b/g,' ').replace(/\s+/g,' ').trim();
  const words=v=>new Set(norm(v).split(' ').filter(Boolean));
  const contains=(a,b)=>[...words(b)].every(w=>words(a).has(w));
+ // Non-medicines preserve product variants, size, volume, color and model.
+ const generalCategory=v=>/^(?:perfumaria|cosmeticos|higiene pessoal|suplemento alimentar|fralda|absorvente|produto para saude|outro nao medicamento|acessorio|produto infantil|puericultura|alimento|outro produto)(?:\b|$)/.test(norm(v));
+ const generalProduct=p=>generalCategory(p.classification)&&!/\bmedicamento\b/.test(norm(p.classification).replace('nao medicamento',''));
+ const generalSignature=(v,brand)=>{const bs=words(lab(brand));return [...new Set(norm(v).replace(/(\d+(?:\.\d+)?)\s+(ml|mg|mcg|g|kg|cm|mm|l)\b/g,'$1$2').split(' ').filter(t=>t&&!bs.has(t)&&!['embalagem','unidade','un','unid','marca','fabricante','produto'].includes(t)))].sort().join(' ');};
+ const generalLabel=p=>[p.name,p.strength,p.form].filter(Boolean).join(' ');
+ const generalMatch=(x,p)=>{if(!generalProduct(p)||x.unit==='strip'||!x.name||!lab(x.lab||x.brand)||lab(x.lab||x.brand)!==lab(p.lab))return false;
+ const a=generalSignature([x.name,x.strength,x.presentation,x.variant].filter(Boolean).join(' '),p.lab),b=generalSignature(generalLabel(p),p.lab);return !!a&&a===b;};
  const pLabel=p=>[p.name,p.strength,p.form].join(' ');
  const packSize=p=>count(p.form)||count(p.name)||Number(p.stripsPerPack)*Number(p.pillsPerStrip);
- const key=p=>code(p.code)||JSON.stringify([name(p.name),lab(p.lab),doses(p.strength||p.name),form(pLabel(p)),release(pLabel(p)),packSize(p),p.stripsPerPack,p.pillsPerStrip]);
- const uniquePresentation=ps=>ps.length>0&&new Set(ps.map(key)).size===1&&new Set(ps.map(p=>[p.stripsPerPack,p.pillsPerStrip,packSize(p),release(pLabel(p)),doses(p.strength||p.name),lab(p.lab)].join('|'))).size===1;
+ const key=p=>code(p.code)||JSON.stringify(generalProduct(p)?['general',generalSignature(generalLabel(p),p.lab),lab(p.lab),p.stripsPerPack,p.pillsPerStrip]:[name(p.name),lab(p.lab),doses(p.strength||p.name),form(pLabel(p)),release(pLabel(p)),packSize(p),p.stripsPerPack,p.pillsPerStrip]);
+ const uniquePresentation=ps=>ps.length>0&&new Set(ps.map(key)).size===1&&new Set(ps.map(p=>[p.stripsPerPack,p.pillsPerStrip,packSize(p),release(pLabel(p)),doses(p.strength||p.name),lab(p.lab),generalProduct(p)?generalSignature(generalLabel(p),p.lab):''].join('|'))).size===1;
  function structured(x,ps,{date='',lotRequired=false,expiry='',allowExpired=false}={}){
   if(lotRequired&&!x.lot)return [];
   return ps.filter(p=>{
@@ -24,6 +31,7 @@
    if(xd&&pd&&xd!==pd||xn!==null&&xn!==pn)return false;
    if(x.ean&&code(p.code)===code(x.ean))return true;
    if(x.ean&&p.code)return false; // conflicting barcode is not a text match
+   if(generalProduct(p))return generalMatch(x,p);
    if(!x.name||!xd||!pd||xd!==pd||!lab(x.lab)||lab(p.lab)!==lab(x.lab))return false;
    if(![p.name,p.active].some(v=>name(v)&&name(v)===name(x.name)))return false;
    if(release(pLabel(p))!==release([x.name,x.presentation].join(' ')))return false;
@@ -38,8 +46,10 @@
   if(src){const matches=ps.filter(p=>key(p)===key(src)&&p.stripsPerPack===src.stripsPerPack&&p.pillsPerStrip===src.pillsPerStrip);return uniquePresentation(matches)?matches:[];}
   if(s.code){const matches=ps.filter(p=>code(p.code)===code(s.code));return uniquePresentation(matches)?matches:[];}
   const raw=s.name||'',d=doses(raw),n=count(raw),f=form(raw);
-  if(!d)return [];
+  if(!raw.trim())return [];
   const candidates=ps.filter(p=>{
+   if(generalProduct(p)){const l=lab(p.lab);return s.unit!=='strip'&&!!l&&contains(lab(raw),l)&&!!generalSignature(raw,l)&&generalSignature(raw,l)===generalSignature(generalLabel(p),l);}
+   if(!d)return false;
    if(d!==doses(p.strength||p.name)||!lab(p.lab)||n!==null&&n!==packSize(p)||f&&form(pLabel(p))&&f!==form(pLabel(p))||release(raw)!==release(pLabel(p)))return false;
    const l=lab(p.lab),r=lab(raw);if(!contains(r,l)&&!(l==='prati donaduzzi'&&contains(r,'prati')))return false;
    let rest=name(raw);for(const word of l.split(' '))rest=rest.replace(new RegExp('\\b'+word+'\\b','g'),' ');
@@ -48,6 +58,6 @@
   });
   return uniquePresentation(candidates)?candidates:[];
  }
- root.FarmaIdentity={structured,historical,uniquePresentation,key,code,lab,name};
+ root.FarmaIdentity={structured,historical,uniquePresentation,key,code,lab,name,generalCategory,generalProduct};
  if(typeof module!=='undefined')module.exports=root.FarmaIdentity;
 })(globalThis);

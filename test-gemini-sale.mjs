@@ -23,7 +23,22 @@ const lp={...p,id:'los',name:'Losartana 50 mg COMP C/30',active:'Losartana',stre
 rows=salePhotoRows({items:[los]},[lp],'2026-12-05');assert.equal(rows[0].product.id,'los');assert.equal(rows[0].quantity,2);
 for(const wrong of [{...lp,strength:'25 mg'},{...lp,lab:'Outro'},{...lp,name:'Losartana 50 mg COMP C/60',stripsPerPack:6}])assert.ok(salePhotoRows({items:[los]},[wrong],'2026-12-05')[0].pending);
 rows=salePhotoRows({items:[los]},[lp,{...lp,id:'los-b',lot:'B'}],'2026-12-05');assert.ok(rows[0].pending.linkedPresentation);assert.equal(rows[0].pending.code,lp.code);assert.equal(rows[0].pending.n,2);
-const renderCards=new Function('e',src.slice(src.indexOf('function renderSaleCards('),src.indexOf('// Local draft only'))+';return renderSaleCards;')(String);
+const renderCards=new Function('e',src.slice(src.indexOf('function validSaleReading('),src.indexOf('// Local draft only'))+';return renderSaleCards;')(String);
 let html=renderCards([],rows.map(x=>x.pending),[],[lp],false);assert.match(html,/Confirmar venda/);assert.match(html,/Produto cadastrado/);assert.doesNotMatch(html,/Registrar venda pendente|Confirmar saída e pendências/);assert.equal((html.match(/id="commitSale"/g)||[]).length,1);
 html=renderCards([{pid:lp.id,qty:2,unit:'pack',channel:'',fromPhoto:true}],[],[],[{...lp,popular:'yes',shelf:2}],false);assert.match(html,/Farmácia Popular/);assert.match(html,/id="commitSale"[^>]*disabled/);
 console.log('SIMPLE_SALE_UI=true; losartan salt and abbreviations, strength lab pack guards, ambiguous lot safe pending, single confirmation, FP modality.');
+
+const accessory={name:'Prendedor de chupeta',brand:'Buba',category:'Acessório infantil',presentation:'unidade',unit:'pack',quantity:1,uncertain:false};
+const misc={...p,id:'buba',name:'Prendedor de chupeta',lab:'Buba',strength:'',form:'Unidade',classification:'Outro não medicamento',stripsPerPack:1,pillsPerStrip:1,fraction:false,code:'',lot:'BUBA'};
+const mixed=await geminiSalePhoto(env,b,async(url,req)=>{assert.match(JSON.parse(req.body).contents[0].parts[0].text,/acessórios infantis/);return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({items:[item,accessory],unidentified:[{description:'Prendedor de chupeta',brand:'Buba',category:'Acessório infantil',unit:'pack',quantity:1}],warnings:[]})}]}}]})});
+assert.equal(mixed.items[1].lab,'Buba');assert.equal(mixed.unidentified[0].description,'Prendedor de chupeta');
+rows=salePhotoRows({items:[mixed.items[1]]},[misc],'2026-12-05');assert.equal(rows[0].product.id,'buba');
+rows=salePhotoRows({items:[mixed.items[0],mixed.items[1]],unidentified:[]},[p],'2026-12-05');assert.equal(rows[0].product.id,'a');assert.equal(rows[1].pending.n,1);
+html=renderCards([{pid:p.id,qty:4,unit:'pack',channel:'commercial',fromPhoto:true}],rows.filter(x=>x.pending).map(x=>x.pending),[],[p],false);
+assert.match(html,/Prendedor de chupeta/);assert.doesNotMatch(html,/id="commitSale"[^>]*disabled/);
+rows=salePhotoRows({items:[],unidentified:[mixed.unidentified[0],{quantity:1,unit:'pack'}]},[],'2026-12-05');
+assert.match(rows[0].pending.name,/Prendedor de chupeta.*Buba/);assert.equal(rows[1].pending.name,'');assert.equal(rows[1].pending.n,1);
+html=renderCards([],rows.map(x=>x.pending),[],[],false);assert.doesNotMatch(html,/id="commitSale"[^>]*disabled/);
+rows=salePhotoRows({items:[],unidentified:[{quantity:null,unit:null}]},[],'2026-12-05');html=renderCards([],rows.map(x=>x.pending),[],[],false);assert.match(html,/id="commitSale"[^>]*disabled/);
+assert.equal(salePhotoRows({items:[{...accessory,variant:'rosa'}]},[misc],'2026-12-05')[0].product,undefined);
+console.log('ALL_PRODUCTS_SALE_UI=true; mixed sale, no catalog, description preserved, counted unnamed product, physical facts and variant guards.');

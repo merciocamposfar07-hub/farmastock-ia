@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: baixa por apresentação, vendas históricas, recebimento posterior, concorrência e preservação do inventário físico.
+# Homologação: todas as categorias, venda sem cadastro com quantidade física confirmada.
 on:
   workflow_dispatch:
   push:
