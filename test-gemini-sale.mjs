@@ -16,3 +16,13 @@ rows=salePhotoRows({items:[r.items[0]],unidentified:[]},[p,{...p,id:'b',lot:'B'}
 rows=salePhotoRows({items:[r.items[2]],unidentified:[]},[p],'2026-12-05');assert.equal(rows[0].pending.n,0);assert.equal(rows[0].pending.unit,'');
 assert.ok(src.indexOf("const result=await api('vision/sale'")<src.indexOf("fromCodes(codes);$('photoStatus').textContent=\`${codes.length} código(s) visível(is)"));
 console.log('GEMINI_SALE_UNIT=true; four identical boxes, strips, no catalog, ambiguous lots, unknown quantity, privacy, one source per photo.');
+
+const los={name:'losartana potássica',strength:'50mg',lab:'TEUTO',presentation:'30 comprimidos revestidos',unit:'pack',quantity:2,uncertain:false};
+const lp={...p,id:'los',name:'Losartana 50 mg COMP C/30',active:'Losartana',strength:'50 mg',lab:'Teuto',form:'COMP',code:'7890000000012',stripsPerPack:3,pillsPerStrip:10};
+rows=salePhotoRows({items:[los]},[lp],'2026-12-05');assert.equal(rows[0].product.id,'los');assert.equal(rows[0].quantity,2);
+for(const wrong of [{...lp,strength:'25 mg'},{...lp,lab:'Outro'},{...lp,name:'Losartana 50 mg COMP C/60',stripsPerPack:6}])assert.ok(salePhotoRows({items:[los]},[wrong],'2026-12-05')[0].pending);
+rows=salePhotoRows({items:[los]},[lp,{...lp,id:'los-b',lot:'B'}],'2026-12-05');assert.ok(rows[0].pending.linkedPresentation);assert.equal(rows[0].pending.code,lp.code);assert.equal(rows[0].pending.n,2);
+const renderCards=new Function('e',src.slice(src.indexOf('function renderSaleCards('),src.indexOf('// Local draft only'))+';return renderSaleCards;')(String);
+let html=renderCards([],rows.map(x=>x.pending),[],[lp],false);assert.match(html,/Confirmar venda/);assert.match(html,/Produto cadastrado/);assert.doesNotMatch(html,/Registrar venda pendente|Confirmar saída e pendências/);assert.equal((html.match(/id="commitSale"/g)||[]).length,1);
+html=renderCards([{pid:lp.id,qty:2,unit:'pack',channel:'',fromPhoto:true}],[],[],[{...lp,popular:'yes',shelf:2}],false);assert.match(html,/Farmácia Popular/);assert.match(html,/id="commitSale"[^>]*disabled/);
+console.log('SIMPLE_SALE_UI=true; losartan salt and abbreviations, strength lab pack guards, ambiguous lot safe pending, single confirmation, FP modality.');

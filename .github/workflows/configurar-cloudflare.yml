@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: gerar fotografia sintética com FFmpeg já disponível; manter validação real de quatro embalagens.
+# Homologação: tela única de confirmação de venda e correspondência segura de losartana Teuto.
 on:
   workflow_dispatch:
   push:
