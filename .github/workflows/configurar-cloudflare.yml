@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: consolidado de recebimentos ao final do PDF, preservando páginas detalhadas.
+# Homologação: relatórios específicos de estoque e giro, preservando operações e detalhamento.
 on:
   workflow_dispatch:
   push:
