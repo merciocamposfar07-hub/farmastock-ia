@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: conciliar vendas anteriores à contagem física e incorporar demanda sem duplicidade.
+# Homologação: Gemini na fotografia de vendas, contagem de embalagens iguais e cartelas, sem duplicar códigos.
 on:
   workflow_dispatch:
   push:
@@ -49,6 +49,7 @@ jobs:
           node test-photo-inventory.mjs
           node test-video-inventory.mjs
           node test-gemini-vision.mjs
+          node test-gemini-sale.mjs
           node test-receipt-companies.cjs
           node test-receipt-company-review.mjs
           node test-receipt-label-safety.mjs
@@ -150,6 +151,28 @@ jobs:
           if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
           ffmpeg -loglevel error -f lavfi -i "color=c=white:s=1280x720:d=6:r=10" -vf "drawbox=x=80:y=100:w=500:h=440:color=blue:t=5,drawbox=x=680:y=100:w=500:h=440:color=blue:t=5,drawtext=text='DIPIRONA 500 mg':fontsize=38:fontcolor=black:x=120:y=170,drawtext=text='LOTE A123':fontsize=34:fontcolor=black:x=120:y=260,drawtext=text='VAL 12/2030':fontsize=34:fontcolor=black:x=120:y=350,drawtext=text='DIPIRONA 500 mg':fontsize=38:fontcolor=black:x=720:y=170,drawtext=text='LOTE A123':fontsize=34:fontcolor=black:x=720:y=260,drawtext=text='VAL 12/2030':fontsize=34:fontcolor=black:x=720:y=350" -c:v libx264 -pix_fmt yuv420p -y "$RUNNER_TEMP/farma-inventory.mp4"
           node test-video-inventory-live.mjs "$RUNNER_TEMP/farma-inventory.mp4"
+      - name: Validar fotografia de quatro embalagens de venda com Gemini real
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw, ImageFont
+          import os
+          im=Image.new('RGB',(1400,1000),'#eeeeee')
+          d=ImageDraw.Draw(im)
+          font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',46)
+          small=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',32)
+          for x,y in [(60,70),(740,70),(60,540),(740,540)]:
+              d.rectangle((x,y,x+600,y+380),fill='white',outline='#142a6c',width=6)
+              d.rectangle((x+6,y+6,x+594,y+75),fill='#142a6c')
+              d.text((x+25,y+19),'Prati-Donaduzzi',font=small,fill='white')
+              d.text((x+25,y+110),'METFORMINA',font=font,fill='black')
+              d.text((x+25,y+180),'500 mg',font=font,fill='black')
+              d.text((x+25,y+270),'30 comprimidos',font=small,fill='black')
+          im.save(os.path.join(os.environ['RUNNER_TEMP'],'farma-sale-four.jpg'),quality=92)
+          PY
+          node test-gemini-sale-live.mjs "$RUNNER_TEMP/farma-sale-four.jpg"
       - name: Provisionar exclusivamente D1 de homologação
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

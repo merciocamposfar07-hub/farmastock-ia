@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {geminiSalePhoto} from './src/gemini-sale-photo.mjs';
+const b={nonConfidential:true,image:{mimeType:'image/jpeg',data:'YWJj'}},env={GEMINI_API_KEY:'test'};
+const item={name:'Cloridrato de metformina',strength:'500 mg',lab:'Prati',presentation:'30 comprimidos',ean:'',unit:'pack',quantity:4,uncertain:false};
+const mock=async(url,req)=>{assert.match(JSON.parse(req.body).contents[0].parts[0].text,/embalagens iguais/);return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({items:[item,{...item,unit:'strip',quantity:2,uncertain:true},{...item,quantity:0,unit:null,ean:'123'}],unidentified:[],warnings:[]})}]}}]})};
+const r=await geminiSalePhoto(env,b,mock);
+assert.equal(r.items[0].quantity,4);assert.equal(r.items[1].unit,'strip');assert.equal(r.items[2].quantity,null);assert.equal(r.items[2].ean,'');
+await assert.rejects(()=>geminiSalePhoto(env,{...b,nonConfidential:false},mock),{status:400});
+const src=readFileSync('public/sale.js','utf8'),i=src.indexOf('function salePhotoMatch('),j=src.indexOf('// Local draft only',i);
+const {salePhotoRows}=new Function('geminiExpiryDate',src.slice(i,j)+';return {salePhotoRows};')(x=>x);
+const p={id:'a',name:'Metformina 500 mg',strength:'500 mg',lab:'Prati-Donaduzzi',form:'30 comprimidos',expiry:'2030-01-01',stripsPerPack:3,pillsPerStrip:10,fraction:true,code:'',lot:'A'};
+let rows=salePhotoRows({items:[r.items[0]],unidentified:[]},[p],'2026-12-05');assert.equal(rows[0].quantity,4);assert.equal(rows[0].unit,'pack');assert.equal(rows[0].product.id,'a');
+rows=salePhotoRows({items:[r.items[0]],unidentified:[]},[],'2026-12-05');assert.equal(rows[0].pending.n,4);assert.match(rows[0].pending.name,/metformina/i);
+rows=salePhotoRows({items:[r.items[0]],unidentified:[]},[p,{...p,id:'b',lot:'B'}],'2026-12-05');assert.equal(rows[0].pending.n,4);assert.equal(rows[0].product,undefined);
+rows=salePhotoRows({items:[r.items[2]],unidentified:[]},[p],'2026-12-05');assert.equal(rows[0].pending.n,0);assert.equal(rows[0].pending.unit,'');
+assert.ok(src.indexOf("const result=await api('vision/sale'")<src.indexOf("fromCodes(codes);$('photoStatus').textContent=\`${codes.length} código(s) visível(is)"));
+console.log('GEMINI_SALE_UNIT=true; four identical boxes, strips, no catalog, ambiguous lots, unknown quantity, privacy, one source per photo.');
