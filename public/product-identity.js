@@ -3,10 +3,10 @@
  const norm=v=>String(v||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/,/g,'.').replace(/[^a-z0-9.%]+/g,' ').trim();
  const code=v=>String(v||'').trim().replace(/^0(?=\d{13}$)/,'');
  const doseRx=/\b(\d+(?:\.\d+)?)\s*(mcg|ug|mg|g|ui|ml|%)(?![a-z])/g;
- const doses=v=>[...norm(v).matchAll(doseRx)].map(m=>String(Math.round(Number(m[1])*(m[2]==='g'?1000:['mcg','ug'].includes(m[2])?.001:1)*1e6)/1e6)+(['g','mg','mcg','ug'].includes(m[2])?'mg':m[2])).sort().join('|');
+ const doses=v=>[...new Set([...norm(v).matchAll(doseRx)].map(m=>String(Math.round(Number(m[1])*(m[2]==='g'?1000:['mcg','ug'].includes(m[2])?.001:1)*1e6)/1e6)+(['g','mg','mcg','ug'].includes(m[2])?'mg':m[2])))].sort().join('|');
  const countRx=/\b(\d+)\s*(?:comprimidos?|comp|capsulas?|caps|drageas?|saches?|unidades?|unid)\b|\b(?:com|c|x)\s+(\d+)(?=\s|$)/;
  const count=v=>{const m=norm(v).match(countRx);return m?Number(m[1]||m[2]):null};
- const lab=v=>norm(v).replace(/\b(?:laboratorios?|industria|farmaceutica|farmaceuticas|brasileiro|ltda|s a|sa)\b/g,'').replace(/\s+/g,' ').trim().replace(/^prati(?: donaduzzi)?$/,'prati donaduzzi');
+ const lab=v=>norm(v).replace(/\b(?:laboratorios?|industria|farmaceutica|farmaceuticas|brasileiro|ltda|s a|sa)\b/g,'').replace(/\s+/g,' ').trim().replace(/^prati(?: donaduzzi)?(?: cia)?$/,'prati donaduzzi');
  const release=v=>/\b(?:xr|sr|er|retard|liberacao prolongada|liberacao modificada|liberacao controlada)\b/.test(norm(v));
  const form=v=>{const n=norm(v);return /\b(?:comprimidos?|comp)\b/.test(n)?'comp':/\b(?:capsulas?|caps)\b/.test(n)?'caps':/\b(?:gotas|solucao|suspensao|xarope|creme|pomada|gel|saches?)\b/.exec(n)?.[0]||'';};
  const name=v=>norm(v).replace(doseRx,' ').replace(/\b(?:cloridrato de|cloridrato|hcl|losartana potassica|losartana potassio)\b/g,m=>m.startsWith('losartana')?'losartana':'').replace(/\b\d+\s*(?:comprimidos?|comp|capsulas?|caps)\b|\b(?:com|c|x)\s+\d+(?=\s|$)/g,' ').replace(/\b(?:generico|gen|comprimidos?|comp|revestidos?|simples)\b/g,' ').replace(/\s+/g,' ').trim();

@@ -17,7 +17,8 @@ export function planSaleDebit(s,rows,date){
  const counted=p=>Date.parse(s.unit==='strip'?p.stripsCountedAt:p.shelfCountedAt)>Date.parse(s.created_at);
  if(matches.some(counted))return {matches,allocations:[],physical:true,allCounted:matches.every(counted)};
  const eligible=matches.filter(p=>p.expiry>=date).sort((a,b)=>a.expiry.localeCompare(b.expiry)||a.lot.localeCompare(b.lot)||a.id.localeCompare(b.id));
- const available=p=>s.unit==='strip'?p.strips:p.shelf+p.loose+p.open+p.closed*p.perBox;
+ const depotFresh=p=>Date.parse(p.depotBulkCountedAt)>Date.parse(s.created_at)||Date.parse(p.depotLooseCountedAt)>Date.parse(s.created_at);
+ const available=p=>s.unit==='strip'?p.strips:p.shelf+(depotFresh(p)?0:p.loose+p.open+p.closed*p.perBox);
  if(eligible.reduce((n,p)=>n+available(p),0)<s.qty)return {matches,allocations:[]};
  let remain=s.qty;const allocations=[];
  // Prefer known selected lot, otherwise oldest expiry; do not invent a physical lot.
@@ -51,6 +52,7 @@ export async function reconcileAvailableSales(env,{stmt,now,today},limit=100){
     for(const p of m)q.push(stmt(env,"INSERT INTO operational_reset_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM products WHERE id=? AND revision=? AND data=?) THEN 1 ELSE 0 END",p.id,p._row.revision,p._row.data));
     q.push(stmt(env,"UPDATE pending_sales SET reconciled_at=?,reconciled_batch_id=?,reconciled_product_id=? WHERE id=?",at,'physical:'+s.id,id,s.id));
    }else if(plan.allocations.length){
+    for(const p of m)q.push(stmt(env,"INSERT INTO operational_reset_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM products WHERE id=? AND revision=? AND data=?) THEN 1 ELSE 0 END",p.id,p._row.revision,p._row.data));
     for(const x of plan.allocations)q.push(stmt(env,'INSERT INTO movements VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)','settle:'+s.id+':'+x.row.id,s.batch_id,x.row.id,s.actor_id,s.actor_name,'sale_settlement',s.unit,x.qty,'commercial','Baixa contábil automática por apresentação; lote alocado, não comprovado fisicamente',x.row.revision,x.row.data,JSON.stringify(x.after),at));
     q.push(stmt(env,"UPDATE pending_sales SET reconciled_at=?,reconciled_batch_id=?,reconciled_product_id=? WHERE id=?",at,'stock:'+s.id,plan.allocations[0].row.id,s.id));
    }else{

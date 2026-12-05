@@ -178,7 +178,7 @@ const alternatives=(await call('mode/backups')).body;assert.ok(alternatives.leng
  assert.equal((await call('movements','POST',sale)).status,200);
  assert.equal((await call('movements','POST',{batchId:'reconcile-receipt-01',labelReceipt:true,newProducts:[p],items:[{type:'receive',productId:knownId,qty:3,unit:'box',receiptChannel:'commercial'}]})).status,200);
  let current=(await call('products')).body.find(x=>x.id===knownId);
- const forecastBefore=(await call('forecast')).body.find(x=>x.key===p.code);assert.equal(forecastBefore.sold,120);
+ assert.equal(current.closed*current.perBox+current.open+current.loose+current.shelf,25);const forecastBefore=(await call('forecast')).body.find(x=>x.key===p.code);assert.equal(forecastBefore.sold,120);
  const pendingBefore=(await call('sales/pending')).body.filter(x=>x.batch_id===saleId);assert.equal(pendingBefore.length,1);assert.equal(pendingBefore[0].unit,'strip');assert.ok(pendingBefore.every(x=>x.matched_product_id===knownId));
  await new Promise(r=>setTimeout(r,5));let capturedAt=(await call('inventory/photo-count')).body.capturedAt;
  let result=await call('inventory/photo-count','POST',{batchId:'reconcile-depot-01',location:'depot',capturedAt,confirmed:true,source:'manual',rows:[{productId:knownId,expectedRevision:current.revision,closed:3,open:0,loose:0}]});
@@ -195,6 +195,30 @@ const alternatives=(await call('mode/backups')).body;assert.ok(alternatives.leng
  const history=(await call('turnover/months')).body.find(x=>x.id===knownId);assert.equal(Object.values(history.months).reduce((a,b)=>a+b,0),6);
  assert.equal((await call('sales/cancel','POST',{batchId:saleId,reason:'Teste',confirmed:true})).status,200);
  assert.equal((await call('forecast')).body.find(x=>x.key===p.code).sold,0);
- assert.equal((await call('products')).body.find(x=>x.id===knownId).shelf,25);
+ assert.equal((await call('products')).body.find(x=>x.id===knownId).shelf,20);assert.equal((await call('products')).body.find(x=>x.id===knownId).closed,3);
  console.log('SALE_RECONCILIATION_INTEGRATION=true; pack debit after receipt, strips reconciled by physical count, idempotency, history, forecast and turnover.');
+}
+
+{
+ const sample=(await call('products')).body.find(x=>x.id==='receipt-no-ean-001');
+ const p={...sample,id:'universal-los-a',name:'Losartana 50 mg COMP C/30',active:'Losartana',strength:'50 mg',lab:'Teuto Brasileiro',form:'COMP',code:'7891234567895',lot:'UNIVERSAL-A',expiry:'2030-01-01',perBox:10,stripsPerPack:3,pillsPerStrip:10,fraction:false};
+ const p2={...p,id:'universal-los-b',lot:'UNIVERSAL-B',expiry:'2031-01-01'};
+ const intake={batchId:'universal-los-receipt',labelReceipt:true,newProducts:[p,p2],items:[{type:'receive',productId:p.id,qty:1,unit:'box',receiptChannel:'commercial'},{type:'receive',productId:p2.id,qty:1,unit:'box',receiptChannel:'commercial'}]};
+ assert.equal((await call('movements','POST',intake)).status,200);
+ const sale={batchId:'universal-los-sale',items:[],deferred:[{name:'losartana potássica 50mg teuto 30 comprimidos revestidos',code:'',qty:12,unit:'pack',channel:'commercial',verified:true}]};
+ assert.equal((await call('movements','POST',sale)).status,200);
+ const available=p=>p.shelf+p.loose+p.open+p.closed*p.perBox;
+ let products=(await call('products')).body;assert.equal(available(products.find(x=>x.id===p.id)),0);assert.equal(available(products.find(x=>x.id===p2.id)),8);
+ assert.equal((await call('sales/pending')).body.filter(x=>x.batch_id===sale.batchId).length,0);
+ const posted=real.db.prepare("SELECT type,quantity FROM movements WHERE batch_id=?").all(sale.batchId);assert.equal(posted.length,2);assert.equal(posted.reduce((a,b)=>a+b.quantity,0),12);assert.ok(posted.every(x=>x.type==='sale_settlement'));
+ const replay=await call('movements','POST',sale);assert.equal(replay.status,200);assert.equal(replay.body.replayed,true);
+ products=(await call('products')).body;assert.equal(available(products.find(x=>x.id===p2.id)),8);
+ const ds={batchId:'universal-dapa-sale',items:[],deferred:[{name:'dapagliflozina 10 mg eurofarma 30 comprimidos revestidos',code:'',qty:1,unit:'pack',channel:'commercial',verified:true}]};
+ assert.equal((await call('movements','POST',ds)).status,200);assert.equal((await call('sales/pending')).body.filter(x=>x.batch_id===ds.batchId).length,1);
+ const d={...p,id:'universal-dapa',name:'Dapagliflozina',active:'Dapagliflozina',strength:'10 mg',lab:'Eurofarma',code:'',lot:'UNIVERSAL-DAPA'};
+ const rec={batchId:'universal-dapa-receipt',labelReceipt:true,newProducts:[d],items:[{type:'receive',productId:d.id,qty:1,unit:'box',receiptChannel:'commercial'}]};
+ assert.equal((await call('movements','POST',rec)).status,200);assert.equal((await call('sales/pending')).body.filter(x=>x.batch_id===ds.batchId).length,0);
+ assert.equal(available((await call('products')).body.find(x=>x.id===d.id)),9);
+ assert.equal((await call('sales/history-pending')).body.filter(x=>x.batch_id===ds.batchId).length,1);
+ console.log('UNIVERSAL_DEBIT_WORKER=true; historical text, FEFO across lots, sale replay, absent product later received, no duplicate sale.');
 }

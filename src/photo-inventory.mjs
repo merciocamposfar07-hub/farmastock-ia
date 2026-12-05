@@ -28,7 +28,7 @@ export async function photoInventory(req,env,s,h){
    allow(s,'stock.receive');
    const n=x.newProduct;if(!n||!text(n.name)||!text(n.lab)||!text(n.lot)||!text(n.classification)||!['commercial','popular','both'].includes(n.salesUse)||n.code&&!validGTIN(n.code))fail(400,'Confirme nome, laboratório, lote, validade, classificação e modalidade do novo produto.');
    const id=crypto.randomUUID();
-   p=product({...n,shelfCountedAt:undefined,stripsCountedAt:undefined,shelfConfirmedAt:undefined,shelfProfile:undefined,popular:'unknown',closed:0,open:0,openBoxes:[],loose:0,shelf:0,strips:0,min:0,target:0},id);
+   p=product({...n,shelfCountedAt:undefined,stripsCountedAt:undefined,depotBulkCountedAt:undefined,depotLooseCountedAt:undefined,shelfConfirmedAt:undefined,shelfProfile:undefined,popular:'unknown',closed:0,open:0,openBoxes:[],loose:0,shelf:0,strips:0,min:0,target:0},id);
    p.popular=await classification(env,p.code,p.popular);
    const z=JSON.stringify(p);
    // The conditional insertion plus movement_revision trigger prevents a concurrent duplicate.
@@ -54,8 +54,8 @@ export async function photoInventory(req,env,s,h){
     if(x.capacity!=null||!p.shelfProfile||after.shelf>p.shelfProfile.capacity)after.shelfProfile={capacity:cap,source:x.capacity!=null?'visible-space':'observed-count',observedAt:date};
    }
   }else{
-   if(scope!=='loose'){after.closed=count(x.closed);after.open=count(x.open);after.openBoxes=after.open?null:[];}
-   if(scope!=='bulk')after.loose=count(x.loose);
+   if(scope!=='loose'){after.closed=count(x.closed);after.open=count(x.open);after.openBoxes=after.open?null:[];after.depotBulkCountedAt=b.capturedAt;}
+   if(scope!=='bulk'){after.loose=count(x.loose);after.depotLooseCountedAt=b.capturedAt;}
   }
   after=product(after,p.id);
   const a=JSON.stringify(after);

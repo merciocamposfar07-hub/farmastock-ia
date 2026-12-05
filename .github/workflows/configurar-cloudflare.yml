@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: identidade compartilhada e baixa comercial automática por apresentação, sem duplicar contagens.
+# Homologação: baixa por apresentação, vendas históricas, recebimento posterior, concorrência e preservação do inventário físico.
 on:
   workflow_dispatch:
   push:

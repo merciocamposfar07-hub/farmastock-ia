@@ -16,3 +16,6 @@ const dap={...p,id:'D',name:'Dapagliflozina',active:'Dapagliflozina',strength:'1
 const ds={...s,name:'dapagliflozina 10 mg eurofarma 30 comprimidos revestidos',qty:1};
 assert.equal(planSaleDebit(ds,[],date).allocations.length,0);assert.equal(planSaleDebit(ds,[row(dap)],date).allocations[0].qty,1);
 console.log('UNIVERSAL_DEBIT=true; FEFO multiple lots, reserve, missing product later received, dose lab pack guards, physical count precedence, controlled flags.');
+
+assert.equal(planSaleDebit({...s,qty:1},[row({...p,depotBulkCountedAt:'2026-12-05T12:00:00Z'})],date).allocations.length,0);
+assert.equal(planSaleDebit({...s,qty:1},[row({...p,depotBulkCountedAt:'2026-12-05T12:00:00Z',shelf:1})],date).allocations.length,1);
