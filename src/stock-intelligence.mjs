@@ -80,7 +80,7 @@ export async function interpretStock(env,b,fetcher=fetch){
  }
  fail(503,'Não foi possível interpretar agora. Digite a lista de produtos.');
 }
-async function readPlan(env,h){
+export async function readPlan(env,h){
  const {stmt,today}=h,date=today();
  const [products,forecast,receipts,orders,leadTimes]=await Promise.all([
  stmt(env,'SELECT data FROM products').all().then(x=>x.results.map(r=>JSON.parse(r.data))),stockForecast(env,h),

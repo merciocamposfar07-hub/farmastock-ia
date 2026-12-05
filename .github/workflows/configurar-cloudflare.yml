@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: persistência protegida de planilhas originais do proprietário e recuperação.
+# Homologação: cinco alertas inteligentes específicos, PDFs e entrega Push existente.
 on:
   workflow_dispatch:
   push:
@@ -63,6 +63,7 @@ jobs:
           node test-operational-sync.cjs
           node test-receipt-photo-recovery.cjs
           node test-stock-intelligence.mjs
+          node test-intelligent-alerts.mjs
           node test-stock-intelligence-ui.cjs
           node test-monitoring-release.cjs
           node test-admin-review.mjs

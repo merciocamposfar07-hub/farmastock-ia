@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {buildIntelligentAlerts,intelligentMessages,categoryLabels} from './src/intelligent-alerts.mjs';
+import {readFileSync} from 'node:fs';
+const date='2026-12-04';
+const products=['A','B','C','D','E','F'].map((name,i)=>({id:'fixture-'+i,name,strength:'500 mg',lab:'Lab teste',form:'comprimidos',code:String(i+1),expiry:'2030-01-01'}));
+const plan=products.map((p,i)=>({key:p.code,stock:20,mean:i===2?0:4,days:30,remaining:i===0?5:i===2?null:20,buyDate:date,suggested:i===0?28:0,status:i===0?'proxima':'acompanhar',lead:3,leadEstimated:true,outstanding:0,provisional:true}));
+const rotation=products.map((p,i)=>({lots:[p],status:['Alto giro','Baixo giro','Sem vendas registradas','Histórico insuficiente','Giro mediano','Giro mediano'][i],mean:i===2?0:120}));
+plan[3].days=3;
+const a=buildIntelligentAlerts(products,plan,rotation,date);assert.deepEqual(new Set(a.map(x=>x.type)),new Set(Object.keys(categoryLabels)));assert.equal(a.find(x=>x.type==='nextPurchase').suggested,28);assert.ok(a.find(x=>x.type==='forecast').detail.includes('5 dias'));assert.ok(!a.some(x=>x.name==='D'));assert.equal(a.find(x=>x.type==='noTurn').name,'C');
+const messages=intelligentMessages(a);assert.equal(messages.length,5);assert.ok(messages.every(m=>m.message.body.includes('500 mg')&&m.message.body.includes('Lab teste')));assert.ok(messages.find(m=>m.key==='nextPurchase').message.body.includes('28 emb.'));
+assert.equal(buildIntelligentAlerts(products,plan,rotation,date,new Set([a[0].id])).find(x=>x.id===a[0].id).read,true);
+assert.equal(buildIntelligentAlerts(products,plan.map(g=>({...g,suggested:0})),rotation,date).filter(x=>x.type==='nextPurchase').length,0);
+const sw=readFileSync('public/sw.js','utf8'),ui=readFileSync('public/completion.js','utf8');assert.ok(sw.includes('m.body.slice(0,500)')&&sw.includes('?monitor='));assert.ok(ui.includes('FarmaStock-alertas-')&&ui.includes('matched.map'));
+console.log('INTELLIGENT_ALERTS=true; five categories, exact product and quantity, insufficient history, read status, grouped payload, report routing.');
