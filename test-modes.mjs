@@ -169,3 +169,32 @@ const alternatives=(await call('mode/backups')).body;assert.ok(alternatives.leng
  assert.equal((await call('label-readings','POST',{batchId:archive,rows:[{name:'METFORMINA HCL COMPRIMIDO SIMPLES 500MG C/30',lab:'TEUTO',lot:next.lot,expiry:next.expiry,qty:'1',perBox:'50'}]})).status,201);
  const pairs=(await call('receipts/inconsistencies')).body;assert.ok(pairs.some(x=>x.archive?.batch_id===archive&&x.posted?.batch_id===batch),JSON.stringify(pairs));console.log('RECEIPT_LEGACY_MIXED_TYPES=true; archived string quantities match numeric posted receipt.');
 }
+
+{
+ const saleId='reconcile-before-inventory-01',knownId='reconcile-product-01',code='7898148291267';
+ // Use an existing exact lot for known short sales; new product code chosen independently below.
+ const p={...((await call('products')).body.find(x=>x.id==='receipt-no-ean-001')),id:knownId,name:'Conciliação teste 500 mg',lot:'CONCILIACAO-TESTE',code:'7896862918583',strength:'500 mg',lab:'Laboratório teste',form:'Comprimido',expiry:'2038-01-01',perBox:10,stripsPerPack:2,pillsPerStrip:10,fraction:true};
+ const sale={batchId:saleId,items:[],deferred:[{code:p.code,name:p.name,qty:5,unit:'pack',channel:'commercial',verified:true},{code:p.code,name:p.name,qty:2,unit:'strip',channel:'commercial',verified:true}]};
+ assert.equal((await call('movements','POST',sale)).status,200);
+ assert.equal((await call('movements','POST',{batchId:'reconcile-receipt-01',labelReceipt:true,newProducts:[p],items:[{type:'receive',productId:knownId,qty:3,unit:'box',receiptChannel:'commercial'}]})).status,200);
+ let current=(await call('products')).body.find(x=>x.id===knownId);
+ const forecastBefore=(await call('forecast')).body.find(x=>x.key===p.code);assert.equal(forecastBefore.sold,120);
+ const pendingBefore=(await call('sales/pending')).body.filter(x=>x.batch_id===saleId);assert.equal(pendingBefore.length,2);assert.ok(pendingBefore.every(x=>x.matched_product_id===knownId));
+ await new Promise(r=>setTimeout(r,5));let capturedAt=(await call('inventory/photo-count')).body.capturedAt;
+ let result=await call('inventory/photo-count','POST',{batchId:'reconcile-depot-01',location:'depot',capturedAt,confirmed:true,source:'manual',rows:[{productId:knownId,expectedRevision:current.revision,closed:3,open:0,loose:0}]});
+ assert.equal(result.status,201,JSON.stringify(result.body));assert.equal(result.body.reconciled,0);
+ current=(await call('products')).body.find(x=>x.id===knownId);
+ await new Promise(r=>setTimeout(r,5));capturedAt=(await call('inventory/photo-count')).body.capturedAt;
+ const payload={batchId:'reconcile-shelf-01',location:'shelf',capturedAt,confirmed:true,source:'manual',rows:[{productId:knownId,expectedRevision:current.revision,quantity:20,capacity:null,strips:8}]};
+ result=await call('inventory/photo-count','POST',payload);assert.equal(result.status,201,JSON.stringify(result.body));assert.equal(result.body.reconciled,2);
+ current=(await call('products')).body.find(x=>x.id===knownId);assert.equal(current.shelf,20);assert.equal(current.strips,8);assert.equal(current.closed,3);
+ assert.equal((await call('sales/pending')).body.filter(x=>x.batch_id===saleId).length,0);
+ assert.ok((await call('sales/history-pending')).body.filter(x=>x.batch_id===saleId).every(x=>x.reconciled_at&&x.reconciled_batch_id===payload.batchId));
+ assert.equal((await call('inventory/photo-count','POST',payload)).body.replayed,true);
+ assert.equal((await call('forecast')).body.find(x=>x.key===p.code).sold,120);
+ const history=(await call('turnover/months')).body.find(x=>x.id===knownId);assert.equal(Object.values(history.months).reduce((a,b)=>a+b,0),6);
+ assert.equal((await call('sales/cancel','POST',{batchId:saleId,reason:'Teste',confirmed:true})).status,200);
+ assert.equal((await call('forecast')).body.find(x=>x.key===p.code).sold,0);
+ assert.equal((await call('products')).body.find(x=>x.id===knownId).shelf,20);
+ console.log('SALE_RECONCILIATION_INTEGRATION=true; pending packs and strips, depot exclusion, historical count, idempotency, history, forecast and turnover, cancellation without double debit.');
+}

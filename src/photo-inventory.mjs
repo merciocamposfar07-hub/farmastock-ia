@@ -1,3 +1,4 @@
+import {reconcileCountStatement} from './sale-reconciliation.mjs';
 // Absolute physical counts, not supplier receipts. Existing movement triggers
 // enforce revision checks and preserve audit history; one batch is atomic.
 export async function photoInventory(req,env,s,h){
@@ -27,7 +28,7 @@ export async function photoInventory(req,env,s,h){
    allow(s,'stock.receive');
    const n=x.newProduct;if(!n||!text(n.name)||!text(n.lab)||!text(n.lot)||!text(n.classification)||!['commercial','popular','both'].includes(n.salesUse)||n.code&&!validGTIN(n.code))fail(400,'Confirme nome, laboratório, lote, validade, classificação e modalidade do novo produto.');
    const id=crypto.randomUUID();
-   p=product({...n,shelfConfirmedAt:undefined,shelfProfile:undefined,popular:'unknown',closed:0,open:0,openBoxes:[],loose:0,shelf:0,strips:0,min:0,target:0},id);
+   p=product({...n,shelfCountedAt:undefined,stripsCountedAt:undefined,shelfConfirmedAt:undefined,shelfProfile:undefined,popular:'unknown',closed:0,open:0,openBoxes:[],loose:0,shelf:0,strips:0,min:0,target:0},id);
    p.popular=await classification(env,p.code,p.popular);
    const z=JSON.stringify(p);
    // The conditional insertion plus movement_revision trigger prevents a concurrent duplicate.
@@ -44,6 +45,8 @@ export async function photoInventory(req,env,s,h){
   if(b.location==='shelf'){
    after.shelf=count(x.quantity);
    after.shelfConfirmedAt=date; // Explicitly confirmed, including zero; depot counts never set this field.
+   after.shelfCountedAt=b.capturedAt;
+   if(x.strips!=null){after.strips=count(x.strips);if(after.strips&&!p.fraction)fail(400,'Confirme apresentação fracionável para contar cartelas.');after.stripsCountedAt=b.capturedAt;}
    if(after.shelf>0||x.capacity!=null){
     const cap=x.capacity==null?after.shelf:count(x.capacity,10000);
     if(cap<after.shelf||cap<1)fail(400,'Capacidade não pode ser menor que o saldo confirmado.');
@@ -56,9 +59,10 @@ export async function photoInventory(req,env,s,h){
   }
   after=product(after,p.id);
   const a=JSON.stringify(after);
-  q.push(stmt(env,'INSERT INTO movements VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',b.batchId+'-'+i,b.batchId,p.id,s.id,s.name,x.productId?'adjust':'create','base',Math.abs((after.closed-p.closed)*p.perBox*p.stripsPerPack*p.pillsPerStrip+(after.open-p.open+after.loose-p.loose+after.shelf-p.shelf)*p.stripsPerPack*p.pillsPerStrip),'','Inventário físico por '+(b.location==='shelf'?'prateleira':'depósito')+' — '+(source==='video'?'vídeo':source==='manual'?'manual':'fotografia')+' — contagem confirmada',row.revision,row.data,a,date));
+  q.push(stmt(env,'INSERT INTO movements VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',b.batchId+'-'+i,b.batchId,p.id,s.id,s.name,x.productId?'adjust':'create','base',Math.abs((after.closed-p.closed)*p.perBox*p.stripsPerPack*p.pillsPerStrip+(after.open-p.open+after.loose-p.loose+after.shelf-p.shelf)*p.stripsPerPack*p.pillsPerStrip+(after.strips-p.strips)*p.pillsPerStrip),'','Inventário físico por '+(b.location==='shelf'?'prateleira':'depósito')+' — '+(source==='video'?'vídeo':source==='manual'?'manual':'fotografia')+' — contagem confirmada',row.revision,row.data,a,date));
  }
+ const reconcileIndex=b.location==='shelf'?q.length:-1;if(reconcileIndex>=0)q.push(reconcileCountStatement(env,stmt,b.batchId,date));
  q.push(stmt(env,'DELETE FROM operational_reset_guard'));
- try{await env.DB.batch(q)}catch(err){const previous=await one(env,'SELECT * FROM batches WHERE id=?',b.batchId);if(previous?.actor_id===s.id&&previous.payload===payload)return result({ok:true,replayed:true});fail(409,'O estoque ou uma venda mudou durante a contagem, ou o lote já existe. Nenhum item deste grupo foi alterado; atualize e reconte.');}
- return result({ok:true,count:b.rows.length},201);
+ let results;try{results=await env.DB.batch(q)}catch(err){const previous=await one(env,'SELECT * FROM batches WHERE id=?',b.batchId);if(previous?.actor_id===s.id&&previous.payload===payload)return result({ok:true,replayed:true});fail(409,'O estoque ou uma venda mudou durante a contagem, ou o lote já existe. Nenhum item deste grupo foi alterado; atualize e reconte.');}
+ return result({ok:true,count:b.rows.length,reconciled:reconcileIndex<0?0:Number(results?.[reconcileIndex]?.meta?.changes||0)},201);
 }

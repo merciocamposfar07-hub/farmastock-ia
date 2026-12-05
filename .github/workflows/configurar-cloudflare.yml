@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: testar ausência de alerta indevido e preservar aviso de validade.
+# Homologação: conciliar vendas anteriores à contagem física e incorporar demanda sem duplicidade.
 on:
   workflow_dispatch:
   push:
