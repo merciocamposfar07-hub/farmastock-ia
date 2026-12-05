@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: Gemini na fotografia de vendas, contagem de embalagens iguais e cartelas, sem duplicar códigos.
+# Homologação: gerar fotografia sintética com FFmpeg já disponível; manter validação real de quatro embalagens.
 on:
   workflow_dispatch:
   push:
@@ -156,22 +156,8 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          from PIL import Image, ImageDraw, ImageFont
-          import os
-          im=Image.new('RGB',(1400,1000),'#eeeeee')
-          d=ImageDraw.Draw(im)
-          font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',46)
-          small=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',32)
-          for x,y in [(60,70),(740,70),(60,540),(740,540)]:
-              d.rectangle((x,y,x+600,y+380),fill='white',outline='#142a6c',width=6)
-              d.rectangle((x+6,y+6,x+594,y+75),fill='#142a6c')
-              d.text((x+25,y+19),'Prati-Donaduzzi',font=small,fill='white')
-              d.text((x+25,y+110),'METFORMINA',font=font,fill='black')
-              d.text((x+25,y+180),'500 mg',font=font,fill='black')
-              d.text((x+25,y+270),'30 comprimidos',font=small,fill='black')
-          im.save(os.path.join(os.environ['RUNNER_TEMP'],'farma-sale-four.jpg'),quality=92)
-          PY
+          # FFmpeg was already validated by the preceding real inventory-video test.
+          ffmpeg -loglevel error -f lavfi -i "color=c=0xeeeeee:s=1400x1000:d=1" -vf "drawbox=x=60:y=70:w=600:h=380:color=white:t=fill,drawbox=x=60:y=70:w=600:h=380:color=0x142a6c:t=6,drawbox=x=66:y=76:w=588:h=69:color=0x142a6c:t=fill,drawtext=text='Prati-Donaduzzi':fontsize=32:fontcolor=white:x=85:y=89,drawtext=text='METFORMINA':fontsize=46:fontcolor=black:x=85:y=180,drawtext=text='500 mg':fontsize=46:fontcolor=black:x=85:y=250,drawtext=text='30 comprimidos':fontsize=32:fontcolor=black:x=85:y=340,drawbox=x=740:y=70:w=600:h=380:color=white:t=fill,drawbox=x=740:y=70:w=600:h=380:color=0x142a6c:t=6,drawbox=x=746:y=76:w=588:h=69:color=0x142a6c:t=fill,drawtext=text='Prati-Donaduzzi':fontsize=32:fontcolor=white:x=765:y=89,drawtext=text='METFORMINA':fontsize=46:fontcolor=black:x=765:y=180,drawtext=text='500 mg':fontsize=46:fontcolor=black:x=765:y=250,drawtext=text='30 comprimidos':fontsize=32:fontcolor=black:x=765:y=340,drawbox=x=60:y=540:w=600:h=380:color=white:t=fill,drawbox=x=60:y=540:w=600:h=380:color=0x142a6c:t=6,drawbox=x=66:y=546:w=588:h=69:color=0x142a6c:t=fill,drawtext=text='Prati-Donaduzzi':fontsize=32:fontcolor=white:x=85:y=559,drawtext=text='METFORMINA':fontsize=46:fontcolor=black:x=85:y=650,drawtext=text='500 mg':fontsize=46:fontcolor=black:x=85:y=720,drawtext=text='30 comprimidos':fontsize=32:fontcolor=black:x=85:y=810,drawbox=x=740:y=540:w=600:h=380:color=white:t=fill,drawbox=x=740:y=540:w=600:h=380:color=0x142a6c:t=6,drawbox=x=746:y=546:w=588:h=69:color=0x142a6c:t=fill,drawtext=text='Prati-Donaduzzi':fontsize=32:fontcolor=white:x=765:y=559,drawtext=text='METFORMINA':fontsize=46:fontcolor=black:x=765:y=650,drawtext=text='500 mg':fontsize=46:fontcolor=black:x=765:y=720,drawtext=text='30 comprimidos':fontsize=32:fontcolor=black:x=765:y=810" -frames:v 1 -q:v 2 -y "$RUNNER_TEMP/farma-sale-four.jpg"
           node test-gemini-sale-live.mjs "$RUNNER_TEMP/farma-sale-four.jpg"
       - name: Provisionar exclusivamente D1 de homologação
         env:
