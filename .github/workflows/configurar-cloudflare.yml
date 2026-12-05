@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: quatro atalhos operacionais, câmera direta e central persistente de notificações.
+# Homologação: paridade das páginas de entrada, contador e acesso rápido no navegador.
 on:
   workflow_dispatch:
   push:
