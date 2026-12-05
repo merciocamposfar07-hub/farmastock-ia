@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: distinguir prateleira não inventariada de saldo físico zero e suspender reposição sem conferência.
+# Homologação: testar ausência de alerta indevido e preservar aviso de validade.
 on:
   workflow_dispatch:
   push:
