@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: relatórios específicos de estoque e giro, preservando operações e detalhamento.
+# Homologação: validar menu ampliado dos relatórios específicos e permissões existentes.
 on:
   workflow_dispatch:
   push:
