@@ -17,8 +17,8 @@ export function buildIntelligentAlerts(products,plan,rotation,date,reads=new Set
  }
  const purchaseDetail=g=>'Saldo válido: '+g.stock+' emb. equiv. | Saídas/dia: '+(g.mean??'histórico insuficiente')+' | Esgotamento: '+(g.remaining===null?'indeterminado':g.remaining+' dias')+' | Comprar: '+g.suggested+' embalagens | Data recomendada: '+(g.buyDate||'a definir')+' | Entrega: '+g.lead+' dias'+(g.leadEstimated?' (estimativa)':'')+' | Pedidos em aberto: '+g.outstanding+(g.provisional?' | Estimativa provisória.':'')+'.';
  for(const g of plan){const p=representatives.get(g.key);
-  if(g.status==='proxima'&&g.suggested>0)add('nextPurchase',p,g,{detail:purchaseDetail(g),short:'comprar '+g.suggested+' emb. em '+(g.buyDate||'data a definir'),period:g.buyDate||date,provisional:g.provisional});
-  if(g.remaining!==null&&g.mean>0&&g.remaining<=7)add('forecast',p,g,{detail:purchaseDetail(g),short:'falta em '+g.remaining+'d; comprar '+g.suggested+' emb.',period:date,provisional:g.provisional});
+  if(g.status==='proxima'&&g.suggested>0)add('nextPurchase',p,g,{detail:purchaseDetail(g),short:'comprar '+g.suggested+' emb. em '+(g.buyDate||'data a definir')+(g.provisional?' (estimativa)':''),period:g.buyDate||date,provisional:g.provisional});
+  if(g.remaining!==null&&g.mean>0&&g.remaining<=7)add('forecast',p,g,{detail:purchaseDetail(g),short:'falta em '+g.remaining+'d; comprar '+g.suggested+' emb.'+(g.provisional?' (estimativa)':''),period:date,provisional:g.provisional});
  }
  const ranked=plan.filter(g=>g.days>=7&&g.mean>0).sort((a,b)=>b.mean-a.mean),upper=ranked[Math.ceil(ranked.length*.2)-1]?.mean,lower=ranked[Math.floor(ranked.length*.8)]?.mean;
  for(const r of rotation){const p=productsById.get(r.lots[0]?.id),g=p&&plans.get(key(p));if(!g)continue;

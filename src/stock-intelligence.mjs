@@ -82,11 +82,14 @@ export async function interpretStock(env,b,fetcher=fetch){
 }
 export async function readPlan(env,h){
  const {stmt,today}=h,date=today();
+ const cancellations=await h.one(env,"SELECT name FROM sqlite_master WHERE type='table' AND name='operation_cancellations'");
+ const receiptCancellation=cancellations?" AND NOT EXISTS(SELECT 1 FROM operation_cancellations c WHERE c.batch_id=m.batch_id)":"";
+ const orderCancellation=cancellations?" WHERE NOT EXISTS(SELECT 1 FROM operation_cancellations c WHERE c.batch_id=r.batch_id)":"";
  const [products,forecast,receipts,orders,leadTimes]=await Promise.all([
  stmt(env,'SELECT data FROM products').all().then(x=>x.results.map(r=>JSON.parse(r.data))),stockForecast(env,h),
- stmt(env,"SELECT m.product_id,m.created_at,i.supplier invoice_supplier,COALESCE(json_extract(b.payload,'$.items['||substr(m.id,length(b.id)+2)||'].receiptDetails.supplier'),i.supplier,'') supplier,COALESCE(json_extract(b.payload,'$.items['||substr(m.id,length(b.id)+2)||'].receiptDetails.distributor'),'') distributor FROM movements m JOIN batches b ON b.id=m.batch_id LEFT JOIN invoices i ON i.batch_id=b.id WHERE m.type='receive' AND NOT EXISTS(SELECT 1 FROM operation_cancellations c WHERE c.batch_id=m.batch_id) AND (i.access_key IS NOT NULL OR json_extract(b.payload,'$.labelReceipt')=1)").all().then(x=>x.results),
+ stmt(env,"SELECT m.product_id,m.created_at,i.supplier invoice_supplier,COALESCE(json_extract(b.payload,'$.items['||substr(m.id,length(b.id)+2)||'].receiptDetails.supplier'),i.supplier,'') supplier,COALESCE(json_extract(b.payload,'$.items['||substr(m.id,length(b.id)+2)||'].receiptDetails.distributor'),'') distributor FROM movements m JOIN batches b ON b.id=m.batch_id LEFT JOIN invoices i ON i.batch_id=b.id WHERE m.type='receive'"+receiptCancellation+" AND (i.access_key IS NOT NULL OR json_extract(b.payload,'$.labelReceipt')=1)").all().then(x=>x.results),
  stmt(env,"SELECT l.code,l.expected,l.received,o.expected delivery FROM order_lines l JOIN orders o ON o.id=l.order_id WHERE l.received<l.expected AND l.code<>''").all().then(x=>x.results),
- stmt(env,"SELECT o.supplier,julianday(MIN(r.created_at))-julianday(o.created_at) days FROM orders o JOIN order_lines l ON l.order_id=o.id JOIN order_receipts r ON r.line_id=l.id WHERE NOT EXISTS(SELECT 1 FROM operation_cancellations c WHERE c.batch_id=r.batch_id) GROUP BY o.id").all().then(x=>x.results)
+ stmt(env,"SELECT o.supplier,julianday(MIN(r.created_at))-julianday(o.created_at) days FROM orders o JOIN order_lines l ON l.order_id=o.id JOIN order_receipts r ON r.line_id=l.id"+orderCancellation+" GROUP BY o.id").all().then(x=>x.results)
  ]);
  return {date,products,plan:buildPurchasePlan(products,forecast,receipts,orders,leadTimes,date)};
 }

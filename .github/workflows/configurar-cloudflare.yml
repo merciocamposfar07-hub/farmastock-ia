@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: cinco alertas inteligentes específicos, PDFs e entrega Push existente.
+# Homologação: corrigir compatibilidade de consultas de alertas e validar esquema integral e legado.
 on:
   workflow_dispatch:
   push:

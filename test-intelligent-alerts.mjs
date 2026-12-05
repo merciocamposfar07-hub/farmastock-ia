@@ -12,3 +12,20 @@ assert.equal(buildIntelligentAlerts(products,plan,rotation,date,new Set([a[0].id
 assert.equal(buildIntelligentAlerts(products,plan.map(g=>({...g,suggested:0})),rotation,date).filter(x=>x.type==='nextPurchase').length,0);
 const sw=readFileSync('public/sw.js','utf8'),ui=readFileSync('public/completion.js','utf8');assert.ok(sw.includes('m.body.slice(0,500)')&&sw.includes('?monitor='));assert.ok(ui.includes('FarmaStock-alertas-')&&ui.includes('matched.map'));
 console.log('INTELLIGENT_ALERTS=true; five categories, exact product and quantity, insufficient history, read status, grouped payload, report routing.');
+
+import {DatabaseSync} from 'node:sqlite';
+import {readdirSync} from 'node:fs';
+import {intelligentAlerts} from './src/intelligent-alerts.mjs';
+import {readTurnoverHistory} from './src/turnover.mjs';
+const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON;');
+for(const f of readdirSync('migrations').filter(f=>f.endsWith('.sql')).sort())db.exec(readFileSync('migrations/'+f,'utf8'));
+const stmt=(env,q,...args)=>({all:async()=>({results:db.prepare(q).all(...args)}),first:async()=>db.prepare(q).get(...args)||null});
+const h={stmt,one:(env,q,...args)=>stmt(env,q,...args).first(),today:()=>new Date().toISOString().slice(0,10)};
+assert.deepEqual(await intelligentAlerts({},h),[]);
+const p={id:'fixture-stock',name:'Produto de teste',lab:'Lab teste',lot:'L1',expiry:'2035-01-01',code:'',strength:'500 mg',form:'comprimidos',closed:0,open:0,loose:0,shelf:10,strips:0,perBox:10,stripsPerPack:1,pillsPerStrip:1,min:0,target:0,openBoxes:[]};
+const cols=db.prepare('PRAGMA table_info(products)').all().map(c=>c.name),vals={id:p.id,data:JSON.stringify(p),revision:0,code:'',lot:p.lot,expiry:p.expiry,updated_at:new Date().toISOString()};
+db.prepare('INSERT INTO products ('+cols.join(',')+') VALUES('+cols.map(()=>'?').join(',')+')').run(...cols.map(c=>vals[c]));
+assert.equal((await readTurnoverHistory({},stmt,[p.id]))[0].first,null);
+assert.deepEqual(await intelligentAlerts({},h),[]);
+assert.equal(db.prepare('SELECT count(*) n FROM movements').get().n,0);
+console.log('INTELLIGENT_ALERTS_SQLITE=true; full migrated schema, empty and initial inventory, no false rotation and no movement mutation.');
