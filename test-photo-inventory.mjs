@@ -26,3 +26,25 @@ assert.equal(plan([{...p,closed:0,loose:1}],[],'2026-12-02').replenish[0].sugges
 assert.equal(plan([{...p,expiry:'2026-12-01'}],[],'2026-12-02').replenish.length,0);
 assert.ok(src.includes("navOpen(photoInventoryView)")&&src.includes("api('vision/inventory'")&&src.includes("api('inventory/photo-count'"));
 console.log('PHOTO_INVENTORY_ADAPTIVE=true; simulated Gemini schema, no hidden counts, capacity bounds, high/low demand, FEFO stock limits and shared server/browser policy.');
+
+// Missing shelf count is unknown even if the numeric default is zero.
+const never={...p,shelf:0,shelfProfile:undefined};
+assert.equal(plan([never],[],'2026-12-02').replenish.length,0);
+assert.equal(plan([never],[],'2026-12-02').shelfPending.length,1);
+assert.equal(stockWarnings([never],'2026-12-02').filter(x=>x.type==='replenish').length,0);
+const zero={...never,shelfConfirmedAt:'2026-12-02T12:00:00Z'};
+assert.equal(plan([zero],[],'2026-12-02').replenish[0].suggested,2);
+assert.equal(stockWarnings([zero],'2026-12-02').filter(x=>x.type==='replenish').length,1);
+const partial={...never,id:'other-lot',lot:'B'};
+assert.equal(plan([zero,partial],[],'2026-12-02').replenish.length,0);
+assert.equal(stockWarnings([zero,partial],'2026-12-02').filter(x=>x.type==='replenish').length,0);
+assert.equal(plan([zero,{...partial,expiry:'2026-12-01'}],[],'2026-12-02').replenish.length,1);
+assert.equal(Core.balance(never),Core.balance(zero));
+const {buildPurchasePlan}=await import('./src/stock-intelligence.mjs');
+assert.equal(buildPurchasePlan([never],[],[],[],[],'2026-12-02')[0].replenish,null);
+assert.equal(buildPurchasePlan([zero],[],[],[],[],'2026-12-02')[0].replenish,2);
+assert.equal(buildPurchasePlan([zero,partial],[],[],[],[],'2026-12-02')[0].shelfConfirmed,false);
+const photo=readFileSync('src/photo-inventory.mjs','utf8'),worker=readFileSync('src/worker.mjs','utf8');
+assert.ok(photo.includes('after.shelf=count(x.quantity);\n   after.shelfConfirmedAt=date;'));
+assert.ok(worker.includes('p.shelfConfirmedAt=b.shelfConfirmedAt;'));
+console.log('SHELF_CONFIRMATION=true; unknown vs counted zero, partial lot coverage, expired lots excluded, same total stock, server/browser/purchase parity.');

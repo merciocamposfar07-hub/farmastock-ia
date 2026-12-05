@@ -7,7 +7,7 @@ const central=readFileSync('public/central.js','utf8'),receipt=readFileSync('pub
 const p1=central.indexOf('function stockPlan('),p2=central.indexOf('async function stockActionReport(',p1);
 assert.ok(p1>=0&&p2>p1);
 const plan=new Function('Core',central.slice(p1,p2)+';return stockPlan;')(Core);
-const today='2026-12-02',p={id:'a',name:'Metformina',lab:'Teste',strength:'500 mg',form:'comprimido',code:'7898148291267',lot:'A',expiry:'2027-01-01',closed:0,open:0,loose:0,shelf:0,strips:0,perBox:50,stripsPerPack:3,pillsPerStrip:10,min:1,target:2,classification:'Genérico',popular:'unknown',salesUse:'both'};
+const today='2026-12-02',p={id:'a',name:'Metformina',lab:'Teste',strength:'500 mg',form:'comprimido',code:'7898148291267',lot:'A',expiry:'2027-01-01',closed:0,open:0,loose:0,shelf:0,strips:0,perBox:50,stripsPerPack:3,pillsPerStrip:10,min:1,target:2,classification:'Genérico',popular:'unknown',salesUse:'both',shelfConfirmedAt:'2026-12-02T10:00:00Z'};
 const a={...p,id:'b',lot:'B',expiry:'2027-01-15',closed:1},expired={...p,id:'c',lot:'C',expiry:'2026-12-01',closed:10};
 let out=plan([p,a,expired],[],today);
 assert.equal(out.purchase.length,0);assert.equal(out.replenish.length,1);assert.equal(out.replenish[0].id,'b');assert.equal(out.replenish[0].suggested,2);assert.equal(out.expiry.length,1);assert.equal(out.expired.length,1);

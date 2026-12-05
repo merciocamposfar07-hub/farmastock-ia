@@ -1,4 +1,4 @@
-import {balance,shelfPolicy,latestShelfProfile} from './core.mjs';
+import {balance,shelfPolicy,latestShelfProfile,shelfConfirmed} from './core.mjs';
 import {stockForecast} from './extras.mjs';
 const day=86400000;
 const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/,/g,'.').replace(/[^a-z0-9./%]+/g,' ').trim();
@@ -33,7 +33,7 @@ export function matchesRequest(p,q){
 export function buildPurchasePlan(products,forecast,receipts,orders,leadTimes,date){
  const pred=new Map(forecast.map(x=>[x.key,x])),byId=new Map(products.map(p=>[p.id,p])),sources=new Map(),groups=new Map();
  for(const r of receipts){const p=byId.get(r.product_id);if(!p)continue;const k=key(p),company=clean(r.invoice_supplier)||clean(r.distributor)||((norm(r.supplier)!==norm(p.lab))?clean(r.supplier):'');if(!company&&!clean(r.supplier)&&!clean(r.distributor))continue;const old=sources.get(k);if(!old||r.created_at>old.created_at)sources.set(k,{company,supplier:clean(r.supplier),distributor:clean(r.distributor),created_at:r.created_at});}
- for(const p of products){const k=key(p),g=groups.get(k)||{key:k,name:p.name,lab:p.lab,strength:p.strength,form:p.form,code:p.code,base:base(p),stock:0,shelf:0,depot:0,strips:0,expired:0,min:0,target:0,lots:[],profile:null};const packs=balance(p)/base(p);g.min=Math.max(g.min,p.min||0);g.target=Math.max(g.target,p.target||0);g.profile=latestShelfProfile(g.profile,p);if(p.expiry>=date){g.stock+=packs;g.shelf+=p.shelf;g.depot+=p.closed*p.perBox+p.open+p.loose;g.strips+=p.strips;g.lots.push({id:p.id,expiry:p.expiry,packs});}else g.expired+=packs;groups.set(k,g);}
+ for(const p of products){const k=key(p),g=groups.get(k)||{key:k,name:p.name,lab:p.lab,strength:p.strength,form:p.form,code:p.code,base:base(p),stock:0,shelf:0,depot:0,strips:0,expired:0,min:0,target:0,lots:[],profile:null,unconfirmed:0};const packs=balance(p)/base(p);g.min=Math.max(g.min,p.min||0);g.target=Math.max(g.target,p.target||0);g.profile=latestShelfProfile(g.profile,p);if(p.expiry>=date){if(!shelfConfirmed(p))g.unconfirmed++;g.stock+=packs;g.shelf+=p.shelf;g.depot+=p.closed*p.perBox+p.open+p.loose;g.strips+=p.strips;g.lots.push({id:p.id,expiry:p.expiry,packs});}else g.expired+=packs;groups.set(k,g);}
  const out=[];
  for(const g of groups.values()){
  const f=pred.get(g.key),days=f?.days||0,sales=Number(f?.sold)||0,mean=days>0?sales/days/g.base:null,demand=mean>0?mean:null;
@@ -51,7 +51,7 @@ export function buildPurchasePlan(products,forecast,receipts,orders,leadTimes,da
  const nearExpiry=g.lots.filter(l=>l.expiry<=addDate(date,lead+safety+coverageDays)).reduce((s,l)=>s+l.packs,0);
  const status=urgent?'urgente':upcoming?'proxima':'acompanhar';
  const rotation=days<7?'Aprendendo':sales===0?(days>=30?'Sem vendas registradas em 30 dias':'Sem vendas registradas — provisório'):days>=14&&mean<.25?'Baixo giro estimado':days<14?'Giro provisório':'Giro observado';
- out.push({...g,stock:round(g.stock),expired:round(g.expired),supplier:source.supplier||'',distributor:source.distributor||'',vendor,observations:observations.length,lead,leadEstimated:!observations.length,safety,coverageDays,days,mean:mean===null?null:round(mean),remaining,buyDate:buyIn===null?(urgent?date:null):addDate(date,buyIn),due,suggested,outstanding,beforeDeadline,status,rotation,nearExpiry:round(nearExpiry),replenish:g.shelf<=policy.min?Math.min(g.depot,Math.max(0,policy.target-g.shelf)):0,provisional:days<7||!observations.length||!demand});
+ out.push({...g,stock:round(g.stock),expired:round(g.expired),supplier:source.supplier||'',distributor:source.distributor||'',vendor,observations:observations.length,lead,leadEstimated:!observations.length,safety,coverageDays,days,mean:mean===null?null:round(mean),remaining,buyDate:buyIn===null?(urgent?date:null):addDate(date,buyIn),due,suggested,outstanding,beforeDeadline,status,rotation,nearExpiry:round(nearExpiry),shelfConfirmed:g.unconfirmed===0&&g.lots.length>0,replenish:g.unconfirmed?null:g.shelf<=policy.min?Math.min(g.depot,Math.max(0,policy.target-g.shelf)):0,provisional:days<7||!observations.length||!demand});
  }
  return out.sort((a,b)=>({urgente:0,proxima:1,acompanhar:2}[a.status]-{urgente:0,proxima:1,acompanhar:2}[b.status])||(a.remaining??Infinity)-(b.remaining??Infinity)||a.name.localeCompare(b.name));
 }
@@ -59,7 +59,7 @@ export function consultStock(requests,products,plan,date){
  const plans=new Map(plan.map(p=>[p.key,p]));
  return requests.map(q=>{
  const matching=products.filter(p=>matchesRequest(p,q)),groups=new Map();
- for(const p of matching){const k=key(p);if(groups.has(k))continue;const g=plans.get(k);if(!g)continue;const lots=matching.filter(x=>key(x)===k).map(x=>({id:x.id,lot:x.lot,expiry:x.expiry,classification:classOf(x),shelf:x.shelf,depot:x.closed*x.perBox+x.open+x.loose,strips:x.strips,valid:x.expiry>=date}));const classes=[...new Set(lots.map(l=>l.classification))];groups.set(k,{...g,classification:classes.length===1?classes[0]:'Classificações diferentes — conferir por lote',lots});}
+ for(const p of matching){const k=key(p);if(groups.has(k))continue;const g=plans.get(k);if(!g)continue;const lots=matching.filter(x=>key(x)===k).map(x=>({id:x.id,lot:x.lot,expiry:x.expiry,classification:classOf(x),shelf:x.shelf,shelfConfirmed:shelfConfirmed(x),depot:x.closed*x.perBox+x.open+x.loose,strips:x.strips,valid:x.expiry>=date}));const classes=[...new Set(lots.map(l=>l.classification))];groups.set(k,{...g,classification:classes.length===1?classes[0]:'Classificações diferentes — conferir por lote',lots});}
  return {request:q,status:groups.size?'registered':'not-inventoried',variants:[...groups.values()]};
  });
 }

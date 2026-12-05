@@ -24,5 +24,7 @@ function shelfPolicy(g,forecast){
  return {min,target,capacity:cap,adaptive:demand!==null,source:g.profile.source};
 }
 function latestShelfProfile(current,p){const candidate=p.shelfProfile;if(!candidate||!Number.isSafeInteger(candidate.capacity)||candidate.capacity<1||candidate.capacity>10000||!Number.isFinite(Date.parse(candidate.observedAt)))return current;return !current||candidate.observedAt>current.observedAt||candidate.observedAt===current.observedAt&&candidate.capacity>current.capacity?candidate:current;}
-const api={int,balance,validate,move,calc,shelfPolicy,latestShelfProfile};if(typeof module!=='undefined')module.exports=api;else root.Core=api;
+// A physical inventory confirmation is independent of the numeric balance and of capacity.
+function shelfConfirmed(p){return Number.isFinite(Date.parse(p.shelfConfirmedAt||''))||!!latestShelfProfile(null,p);}
+const api={int,balance,validate,move,calc,shelfPolicy,latestShelfProfile,shelfConfirmed};if(typeof module!=='undefined')module.exports=api;else root.Core=api;
 })(globalThis);

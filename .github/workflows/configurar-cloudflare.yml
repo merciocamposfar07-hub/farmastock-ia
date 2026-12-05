@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: paridade das páginas de entrada, contador e acesso rápido no navegador.
+# Homologação: distinguir prateleira não inventariada de saldo físico zero e suspender reposição sem conferência.
 on:
   workflow_dispatch:
   push:
