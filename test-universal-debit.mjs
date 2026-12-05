@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {planSaleDebit} from './src/sale-reconciliation.mjs';
+import {balance} from './src/core.mjs';
+const p={id:'A',name:'Losartana 50 mg COMP C/30',active:'Losartana',lab:'Teuto Brasileiro',strength:'50 mg',form:'COMP',code:'7890000000012',lot:'A',expiry:'2030-01-01',popular:'no',closed:1,open:0,openBoxes:[],loose:0,shelf:0,strips:0,perBox:10,stripsPerPack:3,pillsPerStrip:10,min:0,target:0,fraction:false};
+const row=p=>({id:p.id,data:JSON.stringify(p),revision:1}),date='2026-12-05',s={id:'x',name:'losartana potássica 50mg teuto 30 comprimidos revestidos',code:'',qty:12,unit:'pack',created_at:'2026-12-05T11:00:00Z'};
+let plan=planSaleDebit(s,[row(p),row({...p,id:'B',lot:'B',expiry:'2031-01-01'})],date);
+assert.equal(plan.allocations.length,2);assert.equal(plan.allocations[0].qty,10);assert.equal(plan.allocations[1].qty,2);assert.equal(plan.allocations.reduce((n,x)=>n+balance(JSON.parse(x.row.data))-balance(x.after),0),360);
+assert.equal(planSaleDebit({...s,qty:21},[row(p),row({...p,id:'B'})],date).allocations.length,0);
+assert.equal(planSaleDebit(s,[row({...p,strength:'25 mg'})],date).allocations.length,0);
+assert.equal(planSaleDebit(s,[row({...p,lab:'Outro'})],date).allocations.length,0);
+assert.equal(planSaleDebit({...s,name:'losartana 50 mg teuto'},[row(p),row({...p,id:'C',code:'7890000000099',name:'Losartana 50 mg COMP C/60',stripsPerPack:6})],date).allocations.length,0);
+assert.equal(planSaleDebit({...s,qty:1},[row({...p,shelfCountedAt:'2026-12-05T12:00:00Z'})],date).allCounted,true);
+assert.equal(planSaleDebit({...s,qty:1},[row({...p,shelfCountedAt:'2026-12-05T12:00:00Z'}),row({...p,id:'B'})],date).allocations.length,0);
+assert.equal(planSaleDebit({...s,qty:1},[row({...p,classification:'Medicamento controlado'})],date).allocations.length,0);
+const dap={...p,id:'D',name:'Dapagliflozina',active:'Dapagliflozina',strength:'10 mg',lab:'Eurofarma',code:'7890000000036'};
+const ds={...s,name:'dapagliflozina 10 mg eurofarma 30 comprimidos revestidos',qty:1};
+assert.equal(planSaleDebit(ds,[],date).allocations.length,0);assert.equal(planSaleDebit(ds,[row(dap)],date).allocations[0].qty,1);
+console.log('UNIVERSAL_DEBIT=true; FEFO multiple lots, reserve, missing product later received, dose lab pack guards, physical count precedence, controlled flags.');

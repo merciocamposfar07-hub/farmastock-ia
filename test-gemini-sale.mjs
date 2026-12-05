@@ -1,3 +1,4 @@
+import './public/product-identity.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {geminiSalePhoto} from './src/gemini-sale-photo.mjs';
