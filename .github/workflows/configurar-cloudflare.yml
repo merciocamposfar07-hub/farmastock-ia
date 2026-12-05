@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: venda de todas as categorias, status inequívoco e teste real de foto mista.
+# Homologação: recebimento de mercadorias avulsas por foto, sem alterar etiqueta ou NF.
 on:
   workflow_dispatch:
   push:
@@ -50,6 +50,7 @@ jobs:
           node test-video-inventory.mjs
           node test-gemini-vision.mjs
           node test-gemini-sale.mjs
+          node test-loose-receipt.mjs
           node test-universal-debit.mjs
           node test-receipt-companies.cjs
           node test-receipt-company-review.mjs

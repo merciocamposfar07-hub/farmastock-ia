@@ -238,3 +238,22 @@ const alternatives=(await call('mode/backups')).body;assert.ok(alternatives.leng
  assert.equal((await call('movements','POST',{batchId:'mixed-no-quantity',items:[],deferred:[{name:'',code:'',qty:0,unit:'pack',channel:'commercial',verified:true,unidentified:true}]})).status,400);
  console.log('ALL_PRODUCTS_WORKER=true; mixed sale, later receipt, unidentified counted item, no false debit, idempotency.');
 }
+
+{
+ const sample=(await call('products')).body.find(x=>x.id==='receipt-no-ean-001');
+ const a={...sample,id:'loose-met-01',name:'Metformina',strength:'500 mg',lab:'Prati',form:'30 comprimidos',code:'',lot:'LOOSE-A',expiry:'2035-01-01',perBox:1,stripsPerPack:1,pillsPerStrip:30,fraction:false};
+ const b={...a,id:'loose-los-01',name:'Losartana',strength:'50 mg',lab:'Teuto',lot:'LOOSE-B'};
+ const sale={batchId:'loose-before-sale-01',items:[],deferred:[{name:'Metformina 500 mg Prati 30 comprimidos',code:'',qty:1,unit:'pack',channel:'commercial',verified:true}]};
+ assert.equal((await call('movements','POST',sale)).status,200);
+ const receipt={batchId:'loose-mixed-receipt-01',labelReceipt:true,looseReceipt:true,newProducts:[a,b],items:[{type:'receive',productId:a.id,qty:4,unit:'pack',receiptChannel:'commercial'},{type:'receive',productId:b.id,qty:2,unit:'pack',receiptChannel:'commercial'}],labelReadings:[{name:'Produto com lote ilegível',qty:3,perBox:1,unit:'pack',pendingReason:'lote'}],volumeKeys:['label-loose-photo:'+'a'.repeat(64)]};
+ let res=await call('movements','POST',receipt);assert.equal(res.status,200,JSON.stringify(res.body));
+ const products=(await call('products')).body;assert.equal(products.find(x=>x.id===a.id).loose,3);assert.equal(products.find(x=>x.id===a.id).closed,0);assert.equal(products.find(x=>x.id===b.id).loose,2);
+ const row=(await call('label-readings')).body.find(x=>x.id===receipt.batchId);assert.equal(JSON.parse(row.payload).labelReadings[0].unit,'pack');
+ assert.equal((await call('movements','POST',receipt)).body.replayed,true);
+ assert.equal((await call('movements','POST',{...receipt,batchId:'loose-duplicate-photo-01'})).status,409);
+ const recovery={batchId:'loose-recovery-01',labelReceipt:true,looseReceipt:true,pendingRecovery:{batchId:receipt.batchId,index:0},volumeKeys:['pending-label:'+receipt.batchId+':0'],items:[{type:'receive',productId:b.id,qty:3,unit:'pack',receiptChannel:'commercial'}]};
+ assert.equal((await call('movements','POST',{...recovery,items:[{...recovery.items[0],unit:'box'}]})).status,400);
+ assert.equal((await call('movements','POST',recovery)).status,200);
+ assert.equal((await call('products')).body.find(x=>x.id===b.id).loose,5);
+ console.log('LOOSE_RECEIPT_WORKER=true; mixed receipt, reconciliation, incomplete unit preservation, replay, duplicate photo and recovery.');
+}
