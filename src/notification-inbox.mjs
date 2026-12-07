@@ -29,7 +29,7 @@ export async function inboxRoutes(req,env,s,h){
  if(path==='/api/notifications/read'&&method==='POST'){
   const b=await body(req);
   if(b.all===true)await stmt(env,'UPDATE notification_inbox SET read_at=? WHERE staff_id=? AND read_at IS NULL',now(),s.id).run();
-  else{if(typeof b.id!=='string'||!/^\d{4}-\d{2}-\d{2}(?::(?:nextPurchase|forecast|highTurn|lowTurn|noTurn))?$/.test(b.id))fail(400,'Notificação inválida.');await stmt(env,'UPDATE notification_inbox SET read_at=? WHERE staff_id=? AND id=? AND read_at IS NULL',now(),s.id,b.id).run();}
+  else{if(typeof b.id!=='string'||!/^\d{4}-\d{2}-\d{2}(?::(?:nextPurchase|forecast|highTurn|lowTurn|noTurn|weeklyStock))?$/.test(b.id))fail(400,'Notificação inválida.');await stmt(env,'UPDATE notification_inbox SET read_at=? WHERE staff_id=? AND id=? AND read_at IS NULL',now(),s.id,b.id).run();}
   return result({unread:await count()});
  }
  fail(405,'Método inválido.');
