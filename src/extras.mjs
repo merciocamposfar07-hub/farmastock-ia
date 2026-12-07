@@ -2,6 +2,7 @@ import {readCountDemand,summarizeCounts} from './count-demand.mjs';
 import {pendingDemandAvailable} from './sale-reconciliation.mjs';
 import {stockWarnings} from './stock-warnings.mjs';
 import {intelligentAlerts,intelligentMessages} from './intelligent-alerts.mjs';
+import {weeklyStockPreference} from './weekly-stock-reminder.mjs';
 import {archiveInbox,inboxAvailable} from './notification-inbox.mjs';
 import {balance} from './core.mjs';
 import {pushEndpoint,sendPush,validateSubscriptionKeys} from './push.mjs';
@@ -9,6 +10,7 @@ import {latestPromotionReview} from './promotion-review.mjs';
 import {validGTIN,bundledLookup,catalogSummary} from './popular.mjs';
 export {validGTIN};
 export async function extras(req,env,s,h){const {allow,body,result,fail,stmt,text,now}=h;const path=new URL(req.url).pathname;
+ if(path==='/api/push/weekly-stock')return await weeklyStockPreference(req,env,s,h);
  if(path==='/api/popular/import'&&req.method==='POST'){allow(s,'stock.adjust');fail(409,'A base oficial está incorporada. Use uma nova versão integral da lista.');}
  if(path==='/api/popular/status'&&req.method==='GET'){allow(s,'stock.read');const active=await h.one(env,"SELECT id,version,source,expected FROM popular_releases WHERE status='active'");return result(catalogSummary(active));}
  if(path==='/api/popular/lookup'&&req.method==='GET'){allow(s,'stock.read');const code=new URL(req.url).searchParams.get('code');const active=await h.one(env,"SELECT id,version,source FROM popular_releases WHERE status='active'");const official=bundledLookup(code);if(!validGTIN(code))return result(!active&&official?official:{listed:false,reviewRequired:true});const row=await h.one(env,'SELECT code,source,version FROM popular_codes WHERE code=?',code);if(active)return result(row?{listed:true,...row}:{listed:false,version:active.version});return result(official||{listed:false,version:catalogSummary(null).bundled.version});}
