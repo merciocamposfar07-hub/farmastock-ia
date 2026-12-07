@@ -13,7 +13,7 @@ export async function notifyPendingRegistration(env,{staffId=null,stamp=Date.now
  const identity=env.DB,split=env.FARMA_SPLIT_MODE==='1',db=split?env.REAL_DB:identity;
  if(!identity||!db||split&&(db===identity||db===env.TEST_DB))return;
  if(split){const state=await identity.prepare('SELECT mode,generation FROM app_mode WHERE id=1').first();if(state?.mode!=='real'||state.generation%2)return;}
- const iso=new Date(stamp).toISOString(),since=new Date(stamp-86400000).toISOString();
+ const instant=new Date(stamp).getTime();if(!Number.isFinite(instant))return;const iso=new Date(instant).toISOString(),since=new Date(instant-86400000).toISOString();
  const events=(await identity.prepare("SELECT p.staff_id,p.created_at FROM staff_registration_pending p JOIN staff s ON s.id=p.staff_id WHERE s.active=1 AND s.permissions='[]' AND "+(staffId?"p.staff_id=?":"p.created_at>=?")+" ORDER BY p.created_at DESC LIMIT 20").bind(staffId||since).all()).results;
  if(!events.length)return;
  const recipients=(await identity.prepare('SELECT id,role,active,permissions FROM staff WHERE '+recipientSQL).bind().all()).results.filter(canReceiveRegistration);
