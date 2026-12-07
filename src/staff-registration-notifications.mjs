@@ -4,7 +4,7 @@ export const registrationMessage=Object.freeze({title:'FarmaStock IA — Novo ca
 export function canReceiveRegistration(s){
  if(!s||s.active===0)return false;
  const p=Array.isArray(s.permissions)?s.permissions:JSON.parse(s.permissions||'[]');
- return p.includes('staff.enroll')||(p.includes('staff.manage')&&String(s.role||'').split(/\s*\/\s*/).includes('Administrador'));
+ return p.includes('staff.enroll')||(p.includes('staff.manage')&&String(s.role||'').split(/\s*\/\s*/).some(r=>r==='Administrador'||r==='Proprietário'));
 }
 export function allowPush(s,allow){try{allow(s,'stock.read')}catch{allow(s,'staff.enroll')}}
 const recipientSQL="active=1 AND (EXISTS(SELECT 1 FROM json_each(permissions) WHERE value='staff.enroll') OR EXISTS(SELECT 1 FROM json_each(permissions) WHERE value='staff.manage'))";
