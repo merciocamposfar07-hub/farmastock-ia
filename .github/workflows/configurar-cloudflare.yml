@@ -537,3 +537,5 @@ jobs:
 # Homologar consolidado por medicamento consultado e PDF vertical com totais físicos, sem alteração de estoque.
 
 # Revalidar formulário do lembrete semanal; manter todos os testes obrigatórios.
+
+# Revalidar confirmação Push incluindo migração no teste histórico de API e a confirmação pela rota autenticada.
