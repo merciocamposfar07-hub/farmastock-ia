@@ -521,3 +521,5 @@ jobs:
 # Homologar recebimento avulso SHA-256 e saldo de caixas abertas; API e regressões em D1 isolado.
 
 # Revalidar compatibilidade da nomenclatura antiga e total de saldo de caixa aberta sem suprimir testes.
+
+# Reexecutar teste integrado de caixa aberta com sessão administrativa e banco de teste ainda ativo.
