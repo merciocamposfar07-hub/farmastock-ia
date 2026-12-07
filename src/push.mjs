@@ -72,8 +72,8 @@ export async function delayedPushTest(env,identityEnv,staffId,endpoint,generatio
   const state=await identityEnv.DB.prepare('SELECT mode,generation FROM app_mode WHERE id=1').first();
   if(!state||state.mode!=='real'||state.generation%2||String(state.generation)!==generation)return 'mode-changed';
  }
- const staff=await identityEnv.DB.prepare('SELECT active,permissions FROM staff WHERE id=?').bind(staffId).first();
- if(!staff?.active||!JSON.parse(staff.permissions).includes('stock.read'))return 'unauthorized';
+ const staff=await identityEnv.DB.prepare('SELECT active,role,permissions FROM staff WHERE id=?').bind(staffId).first();
+ if(!staff?.active)return 'unauthorized';const p=JSON.parse(staff.permissions);if(!p.includes('stock.read')&&!p.includes('staff.enroll')&&!(p.includes('staff.manage')&&String(staff.role||'').split(/\s*\/\s*/).includes('Administrador')))return 'unauthorized';
  const sub=await db.prepare('SELECT staff_id,p256dh,auth FROM push_subscriptions WHERE endpoint=?').bind(endpoint).first();
  if(sub?.staff_id!==staffId)return 'unsubscribed';
  const response=await send(endpoint,env,sub,{title:'FarmaStock IA',body:'Teste de notificação com aplicativo fechado.',tag:'push-test'});
