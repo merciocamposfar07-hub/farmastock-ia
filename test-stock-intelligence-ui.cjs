@@ -7,3 +7,6 @@ console.log('STOCK_INTELLIGENCE_UI=true; shared menu, WhatsApp link payload, rec
 
 for(const token of ['smartHistory','smartHistoryRefresh','smartExcel','stock-intelligence/history','Classificação atual:','Classificação na consulta:','lines.push(name,cls,desc'])assert.ok(s.includes(token),token);
 console.log('SMART_HISTORY_UI=true; history, current and original labels, PDF and Excel paths.');
+
+for(const token of ['lines.push(name,cls,desc,boxInfo','e(boxInfo)','Caixas fechadas: ','Embalagens em caixas abertas: ','l.closed*l.perBox'])assert.ok(s.includes(token),token);
+console.log('SMART_BOXES_UI=true; display, shared summary and spreadsheet include physical carton data.');
