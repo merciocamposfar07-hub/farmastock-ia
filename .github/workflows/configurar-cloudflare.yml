@@ -69,6 +69,7 @@ jobs:
           node test-intelligent-alerts.mjs
           node test-count-demand.mjs
           node test-notification-inbox.mjs
+          node test-weekly-stock-reminder.mjs
           node test-quick-access.cjs
           node test-stock-intelligence-ui.cjs
           node test-monitoring-release.cjs
