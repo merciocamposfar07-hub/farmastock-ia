@@ -8,5 +8,10 @@ console.log('STOCK_INTELLIGENCE_UI=true; shared menu, WhatsApp link payload, rec
 for(const token of ['smartHistory','smartHistoryRefresh','smartExcel','stock-intelligence/history','Classificação atual:','Classificação na consulta:','lines.push(name,cls,desc'])assert.ok(s.includes(token),token);
 console.log('SMART_HISTORY_UI=true; history, current and original labels, PDF and Excel paths.');
 
-for(const token of ['lines.push(name,cls,desc,boxInfo','e(boxInfo)','Caixas fechadas: ','Embalagens em caixas abertas: ','l.closed*l.perBox'])assert.ok(s.includes(token),token);
+for(const token of ['lines.push(name,cls,desc,boxInfo',"boxInfo.split(' | ')","desc.split(' | ')",'Caixas fechadas: ','Embalagens em caixas abertas: ','l.closed*l.perBox'])assert.ok(s.includes(token),token);
 console.log('SMART_BOXES_UI=true; display, shared summary and spreadsheet include physical carton data.');
+
+const physicalStart=s.indexOf("[...boxInfo.split(' | '),...desc.split(' | ')]"),physicalEnd=s.indexOf(".join('')",physicalStart)+9;
+assert.ok(physicalStart>=0);const renderPhysical=new Function('boxInfo','desc','e','return '+s.slice(physicalStart,physicalEnd));
+assert.equal(renderPhysical('Caixas fechadas: 3 | Embalagens em caixas fechadas: 300','Prateleira: 0 | Depósito: 300 embalagens',x=>x),'<p><strong>Caixas fechadas:</strong> 3</p><p><strong>Embalagens em caixas fechadas:</strong> 300</p><p><strong>Prateleira:</strong> 0</p><p><strong>Depósito:</strong> 300 embalagens</p>');
+console.log('SMART_PHYSICAL_VERTICAL=true; independent paragraph for each quantity.');
