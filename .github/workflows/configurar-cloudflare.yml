@@ -525,3 +525,5 @@ jobs:
 # Reexecutar teste integrado de caixa aberta com sessão administrativa e banco de teste ainda ativo.
 
 # Validar paridade dos motores de estoque do servidor e navegador antes da implantação.
+
+# Homologar consulta inteligente com quantidades físicas de caixas e embalagens sem alteração de estoque.
