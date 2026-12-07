@@ -53,6 +53,13 @@ export async function pinRoutes(req,env,s,h){
   const token=random();await env.DB.batch([stmt(env,'UPDATE staff_pins SET pin_tag=? WHERE staff_id=?',pinTag,user.id),stmt(env,'DELETE FROM sessions WHERE staff_id=?',user.id),stmt(env,'DELETE FROM pin_devices WHERE staff_id=?',user.id),stmt(env,'DELETE FROM device_invites WHERE staff_id=?',user.id),stmt(env,'INSERT INTO pin_devices(token_hash,expires_at,staff_id) VALUES(?,?,?)',await hash(token),Date.now()+DEVICE_LIFE,user.id),stmt(env,'INSERT INTO staff_audit VALUES(?,?,?,?,?,?,?)',crypto.randomUUID(),user.id,user.id,'self_pin_reset',null,null,now())]);
   return session(user,token);
  }
+ if(path==='/api/staff/pin/recovery-seed'&&method==='POST'){
+  allow(s,'staff.manage');const b=await body(req);const target=await one(env,"SELECT * FROM staff WHERE id=? AND password_hash<>'deleted-account'",b.id);if(!target||target.id===s.id)fail(404,'Cadastro não encontrado.');checkDelegation(s,JSON.parse(target.permissions));
+  if(!await one(env,'SELECT staff_id FROM staff_pins WHERE staff_id=?',target.id))fail(409,'Defina o PIN do funcionário antes dos dados de recuperação.');
+  if(await one(env,'SELECT staff_id FROM staff_self_access WHERE staff_id=?',target.id))fail(409,'Dados de recuperação já cadastrados.');
+  const {nk,birth}=await identity({name:target.name,birthDate:b.birthDate});
+  await env.DB.batch([stmt(env,'INSERT INTO staff_self_access VALUES(?,?,?,?)',target.id,nk,birth,now()),stmt(env,'INSERT INTO staff_audit VALUES(?,?,?,?,?,?,?)',crypto.randomUUID(),s.id,target.id,'recovery_profile',null,null,now())]);return result({ok:true});
+ }
  if(path==='/api/staff/pin/recovery-profile'&&method==='GET'){
   if(!s)fail(401,'Acesso necessário.');return result({configured:!!await one(env,'SELECT staff_id FROM staff_self_access WHERE staff_id=?',s.id)});
  }
