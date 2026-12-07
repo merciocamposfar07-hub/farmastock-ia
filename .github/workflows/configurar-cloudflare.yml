@@ -76,6 +76,7 @@ jobs:
           node test-admin-review.mjs
           node test-push-delayed.mjs
           node test-push-device-checks.mjs
+          node test-self-access.mjs
           node test-push-encryption.mjs
           node test-object-count.cjs
           node tools/smoke-local.mjs
