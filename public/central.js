@@ -168,7 +168,7 @@ function buildReportPdf(meta,inputLines,logo,consolidated=null){
 async function downloadTextPdf(title,filename,inputLines,consolidated=null){const meta=reportMetadata(title,actor,modeState.mode),logo=await officialReportLogo(),pdf=buildReportPdf(meta,inputLines,logo,consolidated),url=URL.createObjectURL(new Blob([pdf],{type:'application/pdf'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}
 function reportCover(meta){return {name:'Identificação do relatório',rows:[['','FarmaStock IA'],['',meta.description],['',meta.pharmacy],['',meta.address],['','Relatório: '+meta.title],['Emitido por',meta.issuer],['Função',meta.role],['Emissão (Recife)',meta.issuedAt],['Ambiente',meta.mode],['Autoria',meta.creator]]};}
 async function saveReportWorkbook(filename,title,sheets){const meta=reportMetadata(title,actor,modeState.mode),logo=await officialReportLogo();return saveWorkbook(filename,[reportCover(meta),...sheets],{logo});}
-function receiptReportValue(row,key){if(key==='totalReceivedPacks'){const qty=Number(row.qty),per=Number(row.perBox);return Number.isSafeInteger(qty)&&qty>0?(row.unit==='pack'?qty:row.unit==='box'&&Number.isSafeInteger(per)&&per>0?qty*per:'A conferir'):'A conferir';}const v=row[key];if(key==='classification')return reportClassStyle(v)[0];if(key==='date')return reportDate(v);if(key==='expiry')return reportDay(v);if(key==='unit')return ({box:'Caixa grande',pack:'Embalagem comercial',strip:'Cartela'})[v]||v||'Não informado';if(key==='channel'||key==='currentChannel')return ({both:'Farmácia Popular e comercial',commercial:'Comercial',popular:'Farmácia Popular'})[v]||v||'Não informado';if(key==='pendingReason'&&!row.pending)return 'Sem pendências';return v===undefined||v===null||v===''?'Não informado':v;}
+function receiptReportValue(row,key){if(key==='totalReceivedPacks'){const qty=Number(row.qty),per=Number(row.perBox);return Number.isSafeInteger(qty)&&qty>0?(['pack','open'].includes(row.unit)?qty:row.unit==='box'&&Number.isSafeInteger(per)&&per>0?qty*per:'A conferir'):'A conferir';}const v=row[key];if(key==='classification')return reportClassStyle(v)[0];if(key==='date')return reportDate(v);if(key==='expiry')return reportDay(v);if(key==='unit')return ({box:'Caixa grande fechada',open:'Embalagens restantes em caixa aberta',pack:'Embalagem comercial',strip:'Cartela'})[v]||v||'Não informado';if(key==='channel'||key==='currentChannel')return ({both:'Farmácia Popular e comercial',commercial:'Comercial',popular:'Farmácia Popular'})[v]||v||'Não informado';if(key==='pendingReason'&&!row.pending)return 'Sem pendências';return v===undefined||v===null||v===''?'Não informado':v;}
 // Group for presentation only: never merge inventory identities, movements or original names.
 function reportNameNorm(v){return String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ').trim();}
 function reportMedicineGroup(p){
@@ -202,19 +202,19 @@ function reportReceiptTotals(rows){
  const boxField=prefix?'pendingBoxes':'boxes',packField=prefix?'pendingPacks':'packs',unknownField=prefix?'pendingUnknown':'unknown',sizes=prefix?t.pendingBySize:t.bySize;
  if(!valid){t[unknownField]++;continue;}
  if(r.unit==='box'){t[boxField]+=qty;if(known){t[packField]+=qty*per;sizes.set(per,(sizes.get(per)||0)+qty);}else t[unknownField]++;}
- else if(r.unit==='pack')t[packField]+=qty;else t[unknownField]++;
+ else if(r.unit==='pack'||r.unit==='open')t[packField]+=qty;else t[unknownField]++;
  }
  return t;
 }
 function reportBoxBreakdown(sizes){return [...sizes].sort(([a],[b])=>a-b).map(([per,n])=>n+' caixa(s) x '+per+' embalagens = '+n*per).join(' | ')||'Nenhuma caixa com conversão conhecida';}
 function reportReceiptSummaryLines(name,rows){
- const t=reportReceiptTotals(rows),lines=['TOTAL RECEBIDO - '+name,rows.length+' registro(s) | '+t.boxes+' caixas grandes contabilizadas | '+t.packs+' embalagens comerciais recebidas (quantidade conhecida)',reportBoxBreakdown(t.bySize)];
+ const t=reportReceiptTotals(rows),lines=['TOTAL RECEBIDO - '+name,rows.length+' registro(s) | '+t.boxes+' caixas fechadas contabilizadas | '+t.packs+' embalagens comerciais recebidas (quantidade conhecida)',reportBoxBreakdown(t.bySize)];
  if(t.unknown)lines.push(t.unknown+' registro(s) sem quantidade/conversão suficiente: total parcial.');
  if(rows.some(r=>r.pending))lines.push('Separado do saldo definitivo: '+t.pendingBoxes+' caixas físicas pendentes | '+t.pendingPacks+' embalagens conhecidas | '+t.pendingUnknown+' registro(s) com quantidade a conferir.',reportBoxBreakdown(t.pendingBySize));
  return lines;
 }
 function reportReceiptSummarySheet(groups){
- const header=['Grupo','Descrição / apresentação','Laboratório','EAN','Registros','Caixas grandes registradas','Embalagens por caixa','Embalagens recebidas conhecidas','Registros com quantidade a conferir','Caixas físicas pendentes','Embalagens pendentes conhecidas','Pendências de quantidade'];
+ const header=['Grupo','Descrição / apresentação','Laboratório','EAN','Registros','Caixas fechadas registradas','Embalagens por caixa','Embalagens recebidas conhecidas','Registros com quantidade a conferir','Caixas físicas pendentes','Embalagens pendentes conhecidas','Pendências de quantidade'];
  const result=[header];
  const append=(name,label,p,rows)=>{const t=reportReceiptTotals(rows);result.push([name,label,p.lab||'',p.code||'',rows.length,t.boxes,p.perBox||reportBoxBreakdown(t.bySize),t.packs,t.unknown,t.pendingBoxes,t.pendingPacks,t.pendingUnknown]);};
  for(const g of groups){const variants=new Map();for(const {p} of g.entries){const k=reportVariantKey(p);if(!variants.has(k))variants.set(k,[]);variants.get(k).push(p);}for(const rows of variants.values())append(g.name,[rows[0].name,rows[0].strength,rows[0].form||rows[0].presentation].filter(Boolean).join(' | '),rows[0],rows);append(g.name,'TOTAL DO GRUPO',{},g.entries.map(e=>e.p));}
@@ -244,7 +244,7 @@ function reportReceiptConsolidated(rows){
   for(const g of reportMedicineGroups(source)){
    const variants=new Map();
    for(const {p} of g.entries){
-    const per=p.unit==='box'?(valid(p.perBox)?Number(p.perBox):'A conferir'):'-';
+    const per=['box','open'].includes(p.unit)?(valid(p.perBox)?Number(p.perBox):'A conferir'):'-';
     const cls=reportClassStyle(p.classification);
     const k=JSON.stringify([p.name,p.strength,p.form||p.presentation,p.unit,per,cls[0]].map(reportNameNorm));
     if(!variants.has(k))variants.set(k,{p,per,cls,rows:[]});variants.get(k).rows.push(p);
@@ -252,7 +252,7 @@ function reportReceiptConsolidated(rows){
    for(const {p,per,cls,rows:rr} of variants.values()){
     const t=reportReceiptTotals(rr),name=p.name||'Produto a identificar',norm=reportNameNorm(name);
     const label=[name,...[p.strength,p.form||p.presentation].filter(x=>x&&!norm.includes(reportNameNorm(x)))].join(' | ');
-    output.push({label:label+(p.unit==='pack'?' (emb. avulsas)':p.unit==='strip'?' (cartelas; fora do total de embalagens)':'')+(t[unknown]?' *':''),boxes:format(t[boxes]),per:typeof per==='number'?format(per):per,packs:format(t[packs]),color:cls[1]});
+    output.push({label:label+(p.unit==='open'?' (saldo caixa aberta)':p.unit==='pack'?' (emb. avulsas)':p.unit==='strip'?' (cartelas; fora do total de embalagens)':'')+(t[unknown]?' *':''),boxes:format(t[boxes]),per:typeof per==='number'?format(per):per,packs:format(t[packs]),color:cls[1]});
    }
    const t=reportReceiptTotals(g.entries.map(e=>e.p));
    output.push({label:'Subtotal - '+g.name+(t[unknown]?' *':''),boxes:format(t[boxes]),per:'-',packs:format(t[packs]),total:true});
