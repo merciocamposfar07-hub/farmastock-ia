@@ -1,10 +1,13 @@
-// PIN-only access on an enrolled browser. The setup key is server-only, except during enrollment.
+// PIN-only access on a bound browser. Self-registration binds the device without an invitation.
 const LIFE=12*3600000, DEVICE_LIFE=365*86400000;
 const valid=p=>typeof p==='string'&&/^\d{4}$/.test(p);
 const cookie=(req,name)=>(req.headers.get('Cookie')||'').match(new RegExp('(?:^|;\\s*)'+name+'=([a-f0-9]{64})(?:;|$)'))?.[1];
 const setCookie=(name,value,seconds)=>name+'='+value+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+seconds;
 const configured=env=>typeof env.BOOTSTRAP_SECRET==='string'&&env.BOOTSTRAP_SECRET.length>=32;
 async function tag(env,p){const enc=new TextEncoder();const key=await crypto.subtle.importKey('raw',enc.encode(env.BOOTSTRAP_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign']);return [...new Uint8Array(await crypto.subtle.sign('HMAC',key,enc.encode('farmastock-pin-v1:'+p)))].map(x=>x.toString(16).padStart(2,'0')).join('');}
+const nameKey=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLowerCase();
+const validBirth=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&v>='1900-01-01'&&v<new Date().toISOString().slice(0,10)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
+async function identityTag(env,v){const enc=new TextEncoder(),key=await crypto.subtle.importKey('raw',enc.encode(env.BOOTSTRAP_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign']);return [...new Uint8Array(await crypto.subtle.sign('HMAC',key,enc.encode('farmastock-identity-v1:'+v)))].map(x=>x.toString(16).padStart(2,'0')).join('');}
 export async function pinRoutes(req,env,s,h){
  const path=new URL(req.url).pathname, method=req.method;
  if(!path.startsWith('/api/pin/')&&!path.startsWith('/api/staff/pin/'))return null;
@@ -15,8 +18,52 @@ export async function pinRoutes(req,env,s,h){
  const validate=p=>{if(!valid(p))fail(400,'Digite exatamente quatro números.');};
  async function throttle(key){const t=Date.now();const row=await stmt(env,'INSERT INTO login_attempts VALUES(?,?,1) ON CONFLICT(key) DO UPDATE SET attempts=CASE WHEN window_start<? THEN 1 ELSE attempts+1 END,window_start=CASE WHEN window_start<? THEN excluded.window_start ELSE window_start END RETURNING attempts',key,t,t-900000,t-900000).first();if(row.attempts>5)fail(429,'Limite de tentativas. Tente novamente em 15 minutos.');}
  async function session(user,deviceToken){const token=random(),t=Date.now();await stmt(env,'INSERT INTO sessions VALUES(?,?,?)',await hash(token),user.id,t+LIFE).run();const r=result({...authView(user),sessionExpiresAt:t+LIFE});r.headers.append('Set-Cookie',setCookie('fs_session',token,43200));if(deviceToken)r.headers.append('Set-Cookie',setCookie('fs_device',deviceToken,DEVICE_LIFE/1000));return r;}
+ const ip=req.headers.get('CF-Connecting-IP')||'local';
+ const validPair=b=>{validate(b.pin);if(b.pin!==b.confirmPin)fail(400,'Os PINs não coincidem.');};
+ const identity=async b=>{const name=text(b.name,100),normalized=nameKey(name);if(normalized.split(' ').length<2||!validBirth(b.birthDate))fail(400,'Informe nome completo e data de nascimento válida.');return {name,nk:await identityTag(env,'name:'+normalized),birth:await identityTag(env,'birth:'+normalized+'|'+b.birthDate)};};
+ const issueDevice=async user=>{const token=random();await stmt(env,'INSERT INTO pin_devices(token_hash,expires_at,staff_id) VALUES(?,?,?)',await hash(token),Date.now()+DEVICE_LIFE,user.id).run();return session(user,token);};
  if(path==='/api/pin/status'&&method==='GET')return result({configured:configured(env),authorized:!!await device(),initialized:!!await one(env,'SELECT id FROM staff LIMIT 1')});
  if(!configured(env))fail(503,'Ativação inicial ainda não configurada pelo administrador.');
+ if(path==='/api/pin/register'&&method==='POST'){
+  await throttle(await hash('self-register|'+ip));const b=await body(req);validPair(b);const {name,nk,birth}=await identity(b);
+  if(!await one(env,"SELECT id FROM staff WHERE active=1 AND EXISTS(SELECT 1 FROM json_each(permissions) WHERE value='staff.manage')"))fail(409,'A instalação administrativa inicial ainda não foi concluída.');
+  // Existing accounts (including disabled/deleted accounts) must never be claimed or duplicated by public registration.
+  const rows=(await stmt(env,"SELECT name FROM staff").all()).results;
+  if(rows.some(x=>nameKey(x.name)===nameKey(name))||await one(env,'SELECT staff_id FROM staff_self_access WHERE name_key=? AND birth_date=?',nk,birth))fail(409,'Já existe um cadastro correspondente. Use o acesso existente ou consulte a administração.');
+  const pinTag=await tag(env,b.pin);if(await one(env,'SELECT staff_id FROM staff_pins WHERE pin_tag=?',pinTag))fail(409,'PIN indisponível. Escolha outro.');
+  const id=crypto.randomUUID(),salt=random(),stamp=now(),token=random();
+  // A public self-registration creates an active account, never access to private stock or administrative operations.
+  try{await env.DB.batch([stmt(env,'INSERT INTO staff VALUES(?,?,?,?,?,?,?,?,?)',id,'fs-'+id,name,'Balconista',1,'[]',await pwHash(random(),salt),salt,stamp),stmt(env,'INSERT INTO staff_pins VALUES(?,?)',id,pinTag),stmt(env,'INSERT INTO staff_self_access VALUES(?,?,?,?)',id,nk,birth,stamp),stmt(env,'INSERT INTO pin_devices(token_hash,expires_at,staff_id) VALUES(?,?,?)',await hash(token),Date.now()+DEVICE_LIFE,id),stmt(env,'INSERT INTO staff_audit VALUES(?,?,?,?,?,?,?)',crypto.randomUUID(),id,id,'self_register',null,null,stamp)]);}catch{fail(409,'Não foi possível concluir o cadastro. Confira os dados ou escolha outro PIN.');}
+  return session(await one(env,'SELECT * FROM staff WHERE id=?',id),token);
+ }
+ if(path==='/api/pin/login-new-device'&&method==='POST'){
+  await throttle(await hash('new-device|'+ip));const b=await body(req);validate(b.pin);const {nk,birth}=await identity(b);
+  const profile=await one(env,'SELECT staff_id FROM staff_self_access WHERE name_key=? AND birth_date=?',nk,birth);
+  const key=await hash('new-device-identity|'+nk);await throttle(key);const user=await find(b.pin);
+  if(!user||user.id!==profile?.staff_id||JSON.parse(user.permissions).some(p=>p==='staff.manage'||p==='stock.reminder.manage')||String(user.role).split(' / ').includes('Administrador'))fail(401,'Dados inválidos ou acesso protegido. Use um aparelho já vinculado ou procure a administração.');
+  await stmt(env,'DELETE FROM login_attempts WHERE key=?',key).run();return issueDevice(user);
+ }
+ if(path==='/api/pin/recover'&&method==='POST'){
+  await throttle(await hash('self-recover|'+ip));const b=await body(req);validPair(b);const {nk,birth}=await identity(b);
+  const enrolled=await device();if(!enrolled?.staff_id)fail(403,'Recupere o PIN no aparelho vinculado ao seu cadastro. Se perdeu o aparelho, procure a administração.');
+  const key=await hash('self-recover-device|'+deviceHash);await throttle(key);
+  const user=await one(env,'SELECT staff.* FROM staff JOIN staff_self_access p ON p.staff_id=staff.id WHERE staff.id=? AND staff.active=1 AND p.name_key=? AND p.birth_date=?',enrolled.staff_id,nk,birth);
+  if(!user)fail(403,'Não foi possível confirmar os dados neste aparelho.');
+  const pinTag=await tag(env,b.pin),owner=await one(env,'SELECT staff_id FROM staff_pins WHERE pin_tag=?',pinTag);if(owner&&owner.staff_id!==user.id)fail(409,'PIN indisponível. Escolha outro.');
+  const token=random();await env.DB.batch([stmt(env,'UPDATE staff_pins SET pin_tag=? WHERE staff_id=?',pinTag,user.id),stmt(env,'DELETE FROM sessions WHERE staff_id=?',user.id),stmt(env,'DELETE FROM pin_devices WHERE staff_id=?',user.id),stmt(env,'DELETE FROM device_invites WHERE staff_id=?',user.id),stmt(env,'INSERT INTO pin_devices(token_hash,expires_at,staff_id) VALUES(?,?,?)',await hash(token),Date.now()+DEVICE_LIFE,user.id),stmt(env,'INSERT INTO staff_audit VALUES(?,?,?,?,?,?,?)',crypto.randomUUID(),user.id,user.id,'self_pin_reset',null,null,now())]);
+  return session(user,token);
+ }
+ if(path==='/api/staff/pin/recovery-profile'&&method==='GET'){
+  if(!s)fail(401,'Acesso necessário.');return result({configured:!!await one(env,'SELECT staff_id FROM staff_self_access WHERE staff_id=?',s.id)});
+ }
+ if(path==='/api/staff/pin/recovery-profile'&&method==='POST'){
+  if(!s)fail(401,'Acesso necessário.');const b=await body(req),key=await hash('recovery-profile|'+s.id);await throttle(key);
+  const enrolled=await device();if(!enrolled||(enrolled.staff_id&&enrolled.staff_id!==s.id))fail(403,'Use seu aparelho vinculado.');
+  const user=await find(b.current);if(user?.id!==s.id)fail(403,'PIN atual incorreto.');
+  const {nk,birth}=await identity({name:s.name,birthDate:b.birthDate});
+  if(await one(env,'SELECT staff_id FROM staff_self_access WHERE staff_id=?',s.id))fail(409,'Dados de recuperação já cadastrados.');
+  const token=random();await env.DB.batch([stmt(env,'INSERT INTO staff_self_access VALUES(?,?,?,?)',s.id,nk,birth,now()),stmt(env,'DELETE FROM pin_devices WHERE token_hash=?',deviceHash),stmt(env,'INSERT INTO pin_devices(token_hash,expires_at,staff_id) VALUES(?,?,?)',await hash(token),Date.now()+DEVICE_LIFE,s.id),stmt(env,'INSERT INTO staff_audit VALUES(?,?,?,?,?,?,?)',crypto.randomUUID(),s.id,s.id,'recovery_profile',null,null,now())]);return session(s,token);
+ }
  if(path==='/api/pin/activate'&&method==='POST'){
   const b=await body(req);const key=await hash('pin-enroll|'+(req.headers.get('CF-Connecting-IP')||'local'));await throttle(key);
   if(!eq(b.activation,env.BOOTSTRAP_SECRET))fail(403,'Ativação não autorizada.');
