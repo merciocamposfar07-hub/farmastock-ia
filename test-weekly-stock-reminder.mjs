@@ -47,3 +47,17 @@ await scheduledWeeklyStock(env,next2,flaky);await scheduledWeeklyStock(env,'2026
 await scheduledWeeklyStock({...env,REAL_DB:isolated.db},next,send);assert.equal(count(isolated,'notification_inbox'),0);
 for(const x of [identity,real,isolated])x.sqlite.close();
 console.log('WEEKLY_STOCK_REMINDER=true; Recife time, configurable preferences, weekly dedupe, optional push, no inventory mutation, isolation, transient retry, inbox persistence.');
+
+const ui=readFileSync('public/completion.js','utf8'),central=readFileSync('public/central.js','utf8'),sw=readFileSync('public/sw.js','utf8'),worker=readFileSync('src/worker.mjs','utf8');
+const start=ui.indexOf('async function weeklyStockPrefs('),end=ui.indexOf('async function alertPrefs(',start);
+assert.ok(start>=0&&end>start);
+const elements={weeklyStockPrefs:{},weeklyStockDay:{value:'6'},weeklyStockTime:{value:'17:00'},weeklyStockEnabled:{checked:true},weeklyStockSave:{}},callbacks={},requests=[];
+const preferences=new Function('$','viewVersion','api','sel','bind','val','notify',ui.slice(start,end)+';return weeklyStockPrefs;')(id=>elements[id],1,async(path,b)=>{requests.push([path,b]);return b?{ok:true}:weeklyStockDefault},(id,label,opts)=>'<select id="'+id+'"></select>',(id,fn)=>callbacks[id]=fn,id=>elements[id].value,()=>{});
+await preferences(1);assert.ok(elements.weeklyStockPrefs.innerHTML.includes('17:00'));assert.ok(elements.weeklyStockPrefs.innerHTML.includes('Receber lembrete semanal'));await callbacks.weeklyStockSave();assert.deepEqual(requests[1],['push/weekly-stock',{enabled:true,weekday:6,minute:1020}]);
+elements.weeklyStockTime.value='17:07';await assert.rejects(()=>callbacks.weeklyStockSave(),/15 minutos/);assert.equal(requests.length,2);
+const handlers={},shown=[],opened=[];
+new Function('self','clients',sw)({addEventListener:(name,fn)=>handlers[name]=fn,registration:{showNotification:async(title,opts)=>shown.push({title,...opts})}},{openWindow:async path=>opened.push(path)});
+let work;handlers.push({data:{json:()=>({title:'FarmaStock IA — Conferência de estoque',body:'Confira o estoque.',tag:'smart-weeklyStock',category:'weeklyStock'})},waitUntil:p=>work=p});await work;assert.equal(shown[0].tag,'smart-weeklyStock');assert.equal(shown[0].data.category,'weeklyStock');
+handlers.notificationclick({notification:{data:shown[0].data,close(){}},waitUntil:p=>work=p});await work;assert.deepEqual(opened,['./central.html?monitor=weeklyStock']);
+assert.ok(central.includes("if(target==='weeklyStock')")&&central.includes("if(n.category==='weeklyStock')"));assert.ok(worker.includes("event.cron==='*/15 * * * *'"));
+console.log('WEEKLY_STOCK_UI=true; settings, time validation, push rendering and deep link.');
