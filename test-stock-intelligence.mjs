@@ -15,3 +15,14 @@ const pending={...p,classification:'Medicamento (categoria a confirmar)',closed:
 const lookup=q=>consultStock([{name:'Metformina 500 mg'}],q,buildPurchasePlan(q,[],[],[],[],date),date)[0].variants[0];
 assert.equal(lookup([pending]).classification,pending.classification);assert.equal(lookup([corrected]).classification,'Genérico');assert.equal(lookup([corrected]).stock,60);assert.equal(lookup([corrected]).lots[0].id,p.id);assert.equal(lookup([corrected,{...old,classification:'Similar'}]).classification,'Classificações diferentes — conferir por lote');assert.equal(lookup([corrected,{...old,classification:'Similar'}]).lots[1].classification,'Similar');
 console.log('SMART_CLASSIFICATION=true; corrected current class, mixed lots not misclassified, unchanged physical stock.');
+
+const physical=[{...p,closed:3,perBox:100,open:18,openBoxes:[18],loose:5,shelf:2},{...p,id:'different-size',lot:'L3',closed:2,perBox:50,open:7,openBoxes:[7],loose:0,shelf:0},old];
+const beforePhysical=JSON.stringify(physical),boxResult=lookup(physical);
+assert.equal(boxResult.closed,5);assert.equal(boxResult.closedPacks,400);
+assert.deepEqual(boxResult.boxSizes,[{perBox:50,count:2},{perBox:100,count:3}]);
+assert.equal(boxResult.open,25);assert.equal(boxResult.openBoxCount,2);assert.equal(boxResult.loose,5);assert.equal(boxResult.depot,430);
+assert.equal(boxResult.lots.find(l=>l.id==='c').valid,false);
+assert.equal(boxResult.lots.find(l=>l.id==='a').closed,3);
+assert.equal(lookup([{...physical[0],openBoxes:null}]).openBoxCount,null);
+assert.equal(JSON.stringify(physical),beforePhysical);
+console.log('SMART_PHYSICAL_BOXES=true; exact carton count, mixed capacities, opened cartons, legacy unknown, expired separation, no stock mutation.');
