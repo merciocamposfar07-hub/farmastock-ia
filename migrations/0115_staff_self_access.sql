@@ -6,4 +6,4 @@ CREATE TABLE staff_self_access (
  created_at TEXT NOT NULL,
  UNIQUE(name_key,birth_date)
 );
-CREATE INDEX staff_self_access_name ON staff_self_access(name_key);
+CREATE UNIQUE INDEX staff_self_access_name ON staff_self_access(name_key);
