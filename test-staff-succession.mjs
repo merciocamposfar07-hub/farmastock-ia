@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';import {readFileSync,readdirSync} from 'node:fs';import worker from './src/worker.mjs';
+const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');for(const f of readdirSync('migrations').filter(x=>x.endsWith('.sql')).sort())db.exec(readFileSync('migrations/'+f,'utf8'));
+const DB={prepare(q){return{bind(...a){return{run:async()=>({meta:{changes:Number(db.prepare(q).run(...a).changes)}}),first:async()=>db.prepare(q).get(...a)||null,all:async()=>({results:db.prepare(q).all(...a)})}}}},async batch(stmts){db.exec('BEGIN');try{const r=[];for(const s of stmts)r.push(await s.run());db.exec('COMMIT');return r}catch(e){db.exec('ROLLBACK');throw e}}};
+const env={DB,BOOTSTRAP_SECRET:'test-only-activation-secret-abcdefghijklmnopqrstuvwxyz'};let cookies={};
+async function call(path,method='GET',data){const r=await worker.fetch(new Request('https://example.test/api/'+path,{method,headers:{Origin:'https://example.test','Content-Type':'application/json',Cookie:Object.entries(cookies).map(([k,v])=>k+'='+v).join('; ')},...(method==='GET'?{}:{body:JSON.stringify(data)})}),env);for(const line of r.headers.getSetCookie()){const [k,v]=line.split(';')[0].split('=');if(v)cookies[k]=v;else delete cookies[k];}return{status:r.status,body:await r.json(),cookies:r.headers.getSetCookie()};}
+const admin=await call('pin/activate','POST',{name:'Admin Original',activation:env.BOOTSTRAP_SECRET,pin:'0471',roles:['Farmacêutico']});assert.equal(admin.status,200);
+const aid=admin.body.id,original={...cookies};
+assert.equal((await call('staff/delete','POST',{id:aid,confirmed:true})).status,400);
+assert.equal((await call('staff/status','POST',{id:aid,active:false})).status,400);
+assert.equal((await call('staff/edit','POST',{id:aid,name:'Admin Original',roles:['Farmacêutico'],permissions:['stock.read'],active:true})).status,400);
+assert.throws(()=>db.prepare("UPDATE staff SET active=0 WHERE id=?").run(aid),/LAST_STAFF_ADMIN/);
+assert.equal((await call('staff/edit','POST',{id:aid,name:'Admin Original Editado',roles:admin.body.roles,permissions:admin.body.permissions,active:true})).status,200);
+assert.equal((await call('pin/login','POST',{pin:'0471'})).status,200);const adminCookies={...cookies};
+cookies={};const successor=await call('pin/register','POST',{name:'Novo Proprietário',birthDate:'1980-03-01',pin:'0912',confirmPin:'0912'});assert.equal(successor.status,200);const sid=successor.body.id,successorCookies={...cookies};
+cookies={...adminCookies};
+const granted=await call('staff/pin/complete','POST',{id:sid,roles:['Proprietário'],permissions:admin.body.permissions,supervisorPin:'0471'});assert.equal(granted.status,200,JSON.stringify(granted.body));
+cookies={...successorCookies};assert.equal((await call('me')).body.role,'Proprietário');assert((await call('staff')).body.some(x=>x.id===aid));
+await call('logout','POST',{});assert.equal((await call('pin/login','POST',{pin:'0912'})).status,200);const ownerCookies={...cookies};
+cookies={...adminCookies};assert.equal((await call('staff/delete','POST',{id:aid,confirmed:true})).status,200);
+assert.equal((await call('me')).status,401);assert.equal(db.prepare('SELECT count(*) n FROM staff_pins WHERE staff_id=?').get(aid).n,0);
+cookies={...ownerCookies};assert.equal((await call('staff')).status,200);assert(!(await call('staff')).body.some(x=>x.id===aid));
+assert.equal((await call('staff/delete','POST',{id:sid,confirmed:true})).status,400);
+assert.equal((await call('staff/status','POST',{id:sid,active:false})).status,400);
+assert.equal(db.prepare("SELECT count(*) n FROM staff_audit WHERE action='delete' AND target_id=?").get(aid).n,1);
+assert.equal(db.prepare('SELECT count(*) n FROM products').get().n,0);assert.equal(db.prepare('SELECT count(*) n FROM movements').get().n,0);
+console.log('STAFF_SUCCESSION_OK: self-edit, last-admin guard, owner registration, verified successor login, self-deletion and session revocation, immutable audit, no stock writes.');
