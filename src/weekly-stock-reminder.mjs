@@ -1,8 +1,7 @@
 import {archiveInbox} from './notification-inbox.mjs';
 import {sendPush} from './push.mjs';
 
-export const weeklyStockDefault=Object.freeze({enabled:true,weekday:6,minute:1020});
-export const weeklyStockMessage=Object.freeze({title:'FarmaStock IA — Conferência de estoque',body:'Confira as caixas fechadas, caixas abertas, embalagens avulsas e prateleiras. Atualize os saldos quando necessário. A conferência é opcional.',tag:'smart-weeklyStock',category:'weeklyStock'});
+export const weeklyStockMessage=Object.freeze({title:'FarmaStock IA — Conferência de estoque',body:'Confira as caixas fechadas, caixas abertas, embalagens avulsas e prateleiras. Atualize os saldos quando necessário. A conferência é opcional.',tag:'smart-periodicStock',category:'periodicStock'});
 const dateFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Recife',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 export function weeklyStockClock(stamp){
  const p=Object.fromEntries(dateFormat.formatToParts(new Date(stamp)).map(x=>[x.type,x.value]));
@@ -10,19 +9,39 @@ export function weeklyStockClock(stamp){
  d.setUTCDate(d.getUTCDate()-((weekday+6)%7));
  return {date,weekday,minute:Number(p.hour)*60+Number(p.minute),week:d.toISOString().slice(0,10)};
 }
-export function validWeeklyStock(p){return p&&typeof p.enabled==='boolean'&&Number.isInteger(p.weekday)&&p.weekday>=0&&p.weekday<=6&&Number.isInteger(p.minute)&&p.minute>=0&&p.minute<=1425&&p.minute%15===0;}
-export function weeklyStockDue(p,clock){return p.enabled&&clock.weekday===p.weekday&&clock.minute>=p.minute;}
+export const stockReviewDefault=Object.freeze({period:'sat',minute:1020,startDate:null,updatedAt:null});
+const periods=['wed','sat','both','15','20','off'];
+export function validStockReview(p){return p&&periods.includes(p.period)&&Number.isInteger(p.minute)&&p.minute>=0&&p.minute<=1425&&p.minute%15===0;}
+const dateAdd=(date,days)=>new Date(Date.parse(date+'T00:00:00Z')+days*86400000).toISOString().slice(0,10);
+export function stockReviewDue(p,clock){
+ if(p.period==='off'||clock.minute<p.minute||(p.startDate&&clock.date<p.startDate))return false;
+ if(p.period==='wed')return clock.weekday===3;
+ if(p.period==='sat')return clock.weekday===6;
+ if(p.period==='both')return [3,6].includes(clock.weekday);
+ const days=(Date.parse(clock.date+'T00:00:00Z')-Date.parse(p.startDate+'T00:00:00Z'))/86400000;
+ return ['15','20'].includes(p.period)&&Number.isInteger(days)&&days>=0&&days%Number(p.period)===0;
+}
+export function nextStockReview(p,clock){
+ if(p.period==='off')return null;
+ for(let i=0;i<=40;i++){const date=dateAdd(clock.date,i),weekday=new Date(date+'T00:00:00Z').getUTCDay();if((i>0||clock.minute<p.minute)&&stockReviewDue(p,{date,weekday,minute:p.minute}))return date;}
+ return null;
+}
+export async function loadStockReview(db){
+ const p=await db.prepare('SELECT period,minute,start_date,updated_at FROM stock_review_policy WHERE id=1').bind().first();
+ return p?{period:p.period,minute:p.minute,startDate:p.start_date,updatedAt:p.updated_at}:{...stockReviewDefault};
+}
 export async function weeklyStockPreference(req,env,s,h){
- const {allow,body,result,fail,stmt,one}=h;
+ const {allow,body,result,fail,stmt,now}=h;
  allow(s,'stock.read');
- if(req.method==='GET'){
-  const p=await one(env,'SELECT enabled,weekday,minute FROM weekly_stock_preferences WHERE staff_id=?',s.id);
-  return result(p?{enabled:!!p.enabled,weekday:p.weekday,minute:p.minute}:{...weeklyStockDefault});
- }
+ if(req.method==='GET'){const p=await loadStockReview(env.DB);return result({...p,nextDate:nextStockReview(p,weeklyStockClock(now()))});}
  if(req.method==='POST'){
-  const p=await body(req);if(!validWeeklyStock(p))fail(400,'Dia ou horário de lembrete inválido. Use intervalos de 15 minutos.');
-  await stmt(env,'INSERT INTO weekly_stock_preferences(staff_id,enabled,weekday,minute) VALUES(?,?,?,?) ON CONFLICT(staff_id) DO UPDATE SET enabled=excluded.enabled,weekday=excluded.weekday,minute=excluded.minute',s.id,p.enabled?1:0,p.weekday,p.minute).run();
-  return result({ok:true,...p});
+  allow(s,'stock.reminder.manage');const p=await body(req);if(!validStockReview(p))fail(400,'Periodicidade ou horário inválido. Use intervalos de 15 minutos.');
+  const previous=await loadStockReview(env.DB),stamp=now(),clock=weeklyStockClock(stamp);
+  if(previous.period===p.period&&previous.minute===p.minute)return result({ok:true,...previous,nextDate:nextStockReview(previous,clock)});
+  // A changed interval starts counting from the local date of configuration. A time-only change preserves the existing cycle.
+  const startDate=previous.period===p.period&&previous.startDate?previous.startDate:['15','20'].includes(p.period)?dateAdd(clock.date,Number(p.period)):dateAdd(clock.date,clock.minute>=p.minute?1:0);
+  await stmt(env,'INSERT INTO stock_review_policy(id,period,minute,start_date,updated_at,updated_by) VALUES(1,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET period=excluded.period,minute=excluded.minute,start_date=excluded.start_date,updated_at=excluded.updated_at,updated_by=excluded.updated_by',p.period,p.minute,startDate,stamp,s.id).run();
+  const current={period:p.period,minute:p.minute,startDate,updatedAt:stamp};return result({ok:true,...current,nextDate:nextStockReview(current,clock)});
  }
  fail(405,'Método inválido.');
 }
@@ -30,24 +49,24 @@ export async function weeklyStockPreference(req,env,s,h){
 export async function scheduledWeeklyStock(env,stamp=Date.now(),send=sendPush){
  const split=env.FARMA_SPLIT_MODE==='1',db=split?env.REAL_DB:env.DB,identity=env.DB;
  if(!db||!identity||split&&(db===env.TEST_DB||db===identity))return;
- const clock=weeklyStockClock(stamp),iso=new Date(stamp).toISOString(),key=clock.week+':weeklyStock';
+ const clock=weeklyStockClock(stamp),iso=new Date(stamp).toISOString(),key=clock.date+':periodicStock',policy=await loadStockReview(db);
+ if(!stockReviewDue(policy,clock))return;
  const staff=(await identity.prepare("SELECT id FROM staff WHERE active=1 AND EXISTS(SELECT 1 FROM json_each(staff.permissions) WHERE value='stock.read')").bind().all()).results;
- const prefs=new Map((await db.prepare('SELECT staff_id,enabled,weekday,minute FROM weekly_stock_preferences').bind().all()).results.map(p=>[p.staff_id,{enabled:!!p.enabled,weekday:p.weekday,minute:p.minute}]));
- const due=staff.filter(s=>weeklyStockDue(prefs.get(s.id)||weeklyStockDefault,clock)).map(s=>s.id);
+ const due=staff.map(s=>s.id);
  if(!due.length)return;
- // Archive once per employee/week even when Push is disabled or the device is offline.
- for(const id of due)await archiveInbox(db,id,clock.week,[{key:'weeklyStock',message:weeklyStockMessage,rows:[]}],{stamp:iso});
+ // Persist once per scheduled local date; keep legacy weekly notifications separate.
+ for(const id of due)await archiveInbox(db,id,clock.date,[{key:'periodicStock',message:weeklyStockMessage,rows:[]}],{stamp:iso});
  if(!env.VAPID_PUBLIC_KEY||!env.VAPID_PRIVATE_JWK||!env.VAPID_SUBJECT)return;
  const subs=(await db.prepare("SELECT endpoint,staff_id,p256dh,auth FROM push_subscriptions WHERE staff_id IN (SELECT value FROM json_each(?)) AND p256dh IS NOT NULL AND auth IS NOT NULL AND NOT EXISTS(SELECT 1 FROM push_deliveries d WHERE d.endpoint=push_subscriptions.endpoint AND d.alert_key=?) ORDER BY endpoint LIMIT 35").bind(JSON.stringify(due),key).all()).results;
  for(const s of subs){
   const claim=await db.prepare('INSERT OR IGNORE INTO push_deliveries VALUES(?,?,?)').bind(s.endpoint,key,iso).run();
   if(!claim.meta.changes)continue;
   try{
-   // Recheck current ownership, permission and opt-out before the external send.
+   // Recheck current ownership, permission and current schedule before the external send.
    const owner=await identity.prepare('SELECT active,permissions FROM staff WHERE id=?').bind(s.staff_id).first();
    const current=await db.prepare('SELECT staff_id,p256dh,auth FROM push_subscriptions WHERE endpoint=?').bind(s.endpoint).first();
-   const pref=await db.prepare('SELECT enabled,weekday,minute FROM weekly_stock_preferences WHERE staff_id=?').bind(s.staff_id).first();
-   if(!owner?.active||!JSON.parse(owner.permissions).includes('stock.read')||current?.staff_id!==s.staff_id||!weeklyStockDue(pref?{...pref,enabled:!!pref.enabled}:weeklyStockDefault,clock)){await db.prepare('DELETE FROM push_deliveries WHERE endpoint=? AND alert_key=?').bind(s.endpoint,key).run();continue;}
+   const currentPolicy=await loadStockReview(db);
+   if(!owner?.active||!JSON.parse(owner.permissions).includes('stock.read')||current?.staff_id!==s.staff_id||!stockReviewDue(currentPolicy,clock)||currentPolicy.updatedAt!==policy.updatedAt){await db.prepare('DELETE FROM push_deliveries WHERE endpoint=? AND alert_key=?').bind(s.endpoint,key).run();continue;}
    const response=await send(s.endpoint,env,current,weeklyStockMessage);
    if([404,410].includes(response.status))await db.prepare('DELETE FROM push_subscriptions WHERE endpoint=? AND staff_id=?').bind(s.endpoint,s.staff_id).run();
    else if(!response.ok)await db.prepare('DELETE FROM push_deliveries WHERE endpoint=? AND alert_key=?').bind(s.endpoint,key).run();
