@@ -77,6 +77,7 @@ jobs:
           node test-push-delayed.mjs
           node test-push-device-checks.mjs
           node test-self-access.mjs
+          node test-staff-succession.mjs
           node test-staff-registration-notifications.mjs
           node test-push-encryption.mjs
           node test-object-count.cjs
