@@ -529,3 +529,5 @@ jobs:
 # Homologar consulta inteligente com quantidades físicas de caixas e embalagens sem alteração de estoque.
 
 # Revalidar consulta de caixas mantendo ordem anterior do resumo e testes obrigatórios.
+
+# Homologar apresentação vertical das quantidades na consulta inteligente, preservando cálculos e exportações.
