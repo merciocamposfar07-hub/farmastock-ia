@@ -531,3 +531,5 @@ jobs:
 # Revalidar consulta de caixas mantendo ordem anterior do resumo e testes obrigatórios.
 
 # Homologar apresentação vertical das quantidades na consulta inteligente, preservando cálculos e exportações.
+
+# Homologar consolidado por medicamento consultado e PDF vertical com totais físicos, sem alteração de estoque.
