@@ -527,3 +527,5 @@ jobs:
 # Validar paridade dos motores de estoque do servidor e navegador antes da implantação.
 
 # Homologar consulta inteligente com quantidades físicas de caixas e embalagens sem alteração de estoque.
+
+# Revalidar consulta de caixas mantendo ordem anterior do resumo e testes obrigatórios.
