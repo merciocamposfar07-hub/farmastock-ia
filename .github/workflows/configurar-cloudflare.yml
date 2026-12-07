@@ -517,3 +517,5 @@ jobs:
 # Validar identificação individual de caixas pela etiqueta da distribuidora Acripel PE.
 
 # Confirmar persistência da conciliação no recebimento e atualização do sino.
+
+# Homologar recebimento avulso SHA-256 e saldo de caixas abertas; API e regressões em D1 isolado.
