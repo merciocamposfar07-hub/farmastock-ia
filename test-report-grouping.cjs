@@ -40,3 +40,13 @@ assert.ok(long.length>3);assert.ok(long.at(-1).includes('TOTAL GERAL CONFIRMADO'
 assert.ok(long.slice(1).every(p=>p.includes('CONSOLIDADO GERAL DE RECEBIMENTOS')));
 assert.equal(fn.reportReceiptConsolidated([]).at(-1).packs,'0');
 console.log('REPORT_FINAL_CONSOLIDATED=true; independent appendix, unchanged detail pages, quantities, pending separation, multipage and empty report.');
+
+// Caixa aberta: capacidade nominal não é quantidade recebida.
+const openFixture=[met('METFORMINA 500MG',1,50),met('METFORMINA 500MG',18,50,{unit:'open'}),met('METFORMINA 500MG',3,1,{unit:'pack'})];
+assert.equal(fn.receiptReportValue(openFixture[0],'unit'),'Caixa grande');
+assert.equal(fn.receiptReportValue(openFixture[1],'unit'),'Embalagens restantes em caixa aberta');
+assert.equal(fn.receiptReportValue(openFixture[1],'totalReceivedPacks'),18);
+assert.equal(fn.reportReceiptTotals(openFixture).boxes,1);
+assert.equal(fn.reportReceiptTotals(openFixture).packs,71);
+assert.equal(fn.reportReceiptConsolidated(openFixture).at(-1).packs,'71');
+console.log('OPEN_BOX_REPORT_COMPATIBILITY=true');
