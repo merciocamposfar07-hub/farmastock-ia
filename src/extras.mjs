@@ -1,3 +1,4 @@
+import {allowPush} from './staff-registration-notifications.mjs';
 import {readCountDemand,summarizeCounts} from './count-demand.mjs';
 import {pendingDemandAvailable} from './sale-reconciliation.mjs';
 import {stockWarnings} from './stock-warnings.mjs';
@@ -20,13 +21,13 @@ export async function extras(req,env,s,h){const {allow,body,result,fail,stmt,tex
  if(path==='/api/promotion-review'&&req.method==='GET'){allow(s,'stock.read');return result({review:await latestPromotionReview(env.DB)});}
  if(path==='/api/push/confirm-receipt')return await confirmDeviceCheck(req,env,s,h);
  if(path==='/api/push/status'&&req.method==='POST'){
-  allow(s,'stock.read');const b=await body(req);let endpoint;try{endpoint=pushEndpoint(b.endpoint)}catch{fail(400,'Inscrição Push incompatível.')}
+  allowPush(s,allow);const b=await body(req);let endpoint;try{endpoint=pushEndpoint(b.endpoint)}catch{fail(400,'Inscrição Push incompatível.')}
   const owner=await h.one(env,'SELECT staff_id FROM push_subscriptions WHERE endpoint=?',endpoint);
   if(owner?.staff_id!==s.id)return result({registered:false,lastTest:null});
   const last=await h.one(env,"SELECT alert_key,attempted_at FROM push_deliveries WHERE endpoint=? AND alert_key LIKE 'test:%:result:%' ORDER BY attempted_at DESC LIMIT 1",endpoint);
   return result({registered:true,check:await deviceCheck(env.DB,endpoint,s.id),lastTest:last?{date:last.attempted_at,status:last.alert_key.split(':result:')[1]}:null});
  }
- if(path==='/api/push/subscribe'&&req.method==='POST'){allow(s,'stock.read');if(!env.VAPID_PUBLIC_KEY||!env.VAPID_PRIVATE_JWK||!env.VAPID_SUBJECT)fail(503,'Push ainda não configurado.');const b=await body(req);let endpoint;try{endpoint=pushEndpoint(b.endpoint)}catch{fail(400,'Endereço Push incompatível.')}let keys=null;if(b.keys){try{keys=await validateSubscriptionKeys(b.keys)}catch{fail(400,'Chaves da inscrição Push inválidas.')}}await stmt(env,'INSERT INTO push_subscriptions(endpoint,staff_id,created_at,p256dh,auth) VALUES(?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET staff_id=excluded.staff_id,created_at=excluded.created_at,p256dh=COALESCE(excluded.p256dh,push_subscriptions.p256dh),auth=COALESCE(excluded.auth,push_subscriptions.auth)',endpoint,s.id,now(),keys?.p256dh||null,keys?.auth||null).run();return result({ok:true});}
+ if(path==='/api/push/subscribe'&&req.method==='POST'){allowPush(s,allow);if(!env.VAPID_PUBLIC_KEY||!env.VAPID_PRIVATE_JWK||!env.VAPID_SUBJECT)fail(503,'Push ainda não configurado.');const b=await body(req);let endpoint;try{endpoint=pushEndpoint(b.endpoint)}catch{fail(400,'Endereço Push incompatível.')}let keys=null;if(b.keys){try{keys=await validateSubscriptionKeys(b.keys)}catch{fail(400,'Chaves da inscrição Push inválidas.')}}await stmt(env,'INSERT INTO push_subscriptions(endpoint,staff_id,created_at,p256dh,auth) VALUES(?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET staff_id=excluded.staff_id,created_at=excluded.created_at,p256dh=COALESCE(excluded.p256dh,push_subscriptions.p256dh),auth=COALESCE(excluded.auth,push_subscriptions.auth)',endpoint,s.id,now(),keys?.p256dh||null,keys?.auth||null).run();return result({ok:true});}
  if(path==='/api/push/unsubscribe'&&req.method==='POST'){const b=await body(req);await stmt(env,'DELETE FROM push_subscriptions WHERE endpoint=? AND staff_id=?',b.endpoint,s.id).run();return result({ok:true});}
  return null;}
 // Generic alert without patient or product identifiers, sent at most once per device/day; no payload encryption needed.
