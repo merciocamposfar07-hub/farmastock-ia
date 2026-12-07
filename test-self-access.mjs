@@ -41,15 +41,26 @@ cookies={...adminCookies};assert.equal((await call('staff/pin/recovery-profile')
 const profileCookies={...cookies};cookies={};assert.equal((await call('pin/login-new-device','POST',{name:'Administrador Teste',birthDate:'1980-01-01',pin:'0471'})).status,401);cookies={...profileCookies};assert.equal((await call('me')).body.id,admin.body.id);
 // A manager can conclude a registration but cannot delegate permissions they do not hold.
 cookies={...profileCookies};
-const manager=await call('staff/pin/create','POST',{name:'Gerente Teste',roles:['Balconista'],permissions:['staff.enroll','stock.read'],pin:'0920',birthDate:'1985-01-01'});assert.equal(manager.status,201);
+const manager=await call('staff/pin/create','POST',{name:'Gerente Teste',roles:['Gerente'],permissions:['staff.enroll','stock.read'],pin:'0920',birthDate:'1985-01-01'});assert.equal(manager.status,201);
 const managerInvite=await call('staff/pin/invite','POST',{staffId:manager.body.id});assert.equal(managerInvite.status,200);
 cookies={};assert.equal((await call('pin/redeem','POST',{token:managerInvite.body.token,pin:'0920'})).status,200);const managerCookies={...cookies};
 db.prepare('DELETE FROM login_attempts').run(); // reset simulated request windows for a second independent enrollment
 cookies={};const other=await call('pin/register','POST',{name:'Segundo Funcionário',birthDate:'1990-08-05',pin:'0930',confirmPin:'0930'});assert.equal(other.status,200);const otherCookies={...cookies};
-cookies={...managerCookies};assert.equal((await call('staff/pin/pending')).body[0].id,other.body.id);assert.equal((await call('staff')).status,403);
+cookies={...managerCookies};assert.equal((await call('staff/pin/pending')).body[0].id,other.body.id);const managerList=await call('staff');assert.equal(managerList.status,200);assert(managerList.body.some(x=>x.id===other.body.id));assert(!managerList.body.some(x=>x.id===admin.body.id));
 const managerComplete=(permissions)=>call('staff/pin/complete','POST',{id:other.body.id,roles:['Balconista'],permissions,supervisorPin:'0920'});
 assert.equal((await managerComplete(['stock.sell'])).status,403);assert.equal((await managerComplete(['staff.enroll'])).status,400);assert.equal((await managerComplete(['stock.read'])).status,200);
 cookies={...otherCookies};assert.deepEqual((await call('me')).body.permissions,['stock.read']);
+cookies={...managerCookies};
+assert.equal((await call('staff/edit','POST',{id:other.body.id,name:'Segundo Funcionário Editado',roles:['Farmacêutico'],permissions:['stock.read'],active:true})).status,200);
+assert.equal((await call('staff/edit','POST',{id:other.body.id,name:'Segundo Funcionário Editado',roles:['Administrador'],permissions:['stock.read'],active:true})).status,403);
+assert.equal((await call('staff/delete','POST',{id:admin.body.id,confirmed:true})).status,403);
+assert.equal((await call('staff/delete','POST',{id:other.body.id,confirmed:true})).status,200);
+assert(!((await call('staff')).body.some(x=>x.id===other.body.id)));
+cookies={...otherCookies};assert.equal((await call('me')).status,401);
+cookies={...profileCookies};assert.equal((await call('staff/edit','POST',{id:manager.body.id,name:'Gerente Teste',roles:['Gerente'],permissions:['stock.read','staff.enroll'],active:true})).status,200);
+assert.equal((await call('staff/delete','POST',{id:manager.body.id,confirmed:true})).status,200);
+assert.equal((await call('staff/delete','POST',{id:admin.body.id,confirmed:true})).status,400);
+
 assert.deepEqual(db.prepare('SELECT * FROM staff WHERE id=?').get(admin.body.id),adminBefore);assert.equal(db.prepare('SELECT pin_tag FROM staff_pins WHERE staff_id=?').get(admin.body.id).pin_tag,adminTag);
 assert.equal(db.prepare('SELECT count(*) n FROM products').get().n,0);assert.equal(db.prepare('SELECT count(*) n FROM movements').get().n,0);
 assert(!JSON.stringify(db.prepare('SELECT * FROM staff_self_access').all()).includes(born));assert.equal(db.prepare("SELECT count(*) n FROM staff_audit WHERE action='self_pin_reset' AND target_id=?").get(id).n,1);
