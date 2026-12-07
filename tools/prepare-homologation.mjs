@@ -7,6 +7,6 @@ conf=conf.replace(/^name = "farmastock-ia"$/m,'name = "farmastock-ia-homologacao
 if([real,test].some(x=>!/^[0-9a-f-]{36}$/i.test(x))||new Set([id,real,test]).size!==3)throw Error('Três bancos distintos são obrigatórios.');
 conf=conf.replace('[assets]','[vars]\nFARMA_SPLIT_MODE = "1"\nANVISA_PUBLIC_PDF_ENABLED = "1"\n[assets]');conf=conf.replace('[triggers]',`[[d1_databases]]\nbinding = "REAL_DB"\ndatabase_name = "farmastock-ia-real"\ndatabase_id = "${real}"\nmigrations_dir = "migrations"\n[[d1_databases]]\nbinding = "TEST_DB"\ndatabase_name = "farmastock-ia-teste-isolado"\ndatabase_id = "${test}"\nmigrations_dir = "migrations"\n[triggers]`);
 // Scheduled monitoring uses REAL_DB, never TEST_DB. Keep two daily checks; Sheets remains optional.
-conf=conf.replace(/\[triggers\]\s*crons\s*=\s*\[[^\]]*\]/,'[triggers]\ncrons = ["0 11 * * *", "0 17 * * *"]');
+conf=conf.replace(/\[triggers\]\s*crons\s*=\s*\[[^\]]*\]/,'[triggers]\ncrons = ["0 11 * * *", "0 17 * * *", "*/15 * * * *"]');
 writeFileSync('wrangler.homologacao.toml',conf);
 console.log('Configuração isolada criada; confira no painel que o ID é do banco de homologação.');
