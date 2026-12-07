@@ -54,10 +54,6 @@ await ok('movements','POST',brainReceipt('brain-confirm-005',''));let possiblePa
 const keepPair=possiblePairs[0];await ok('receipts/inconsistencies/review','POST',{pair:keepPair.pair,decision:'distinct',confirmed:true});assert.equal((await ok('receipts/count')).inconsistencies,2);assert.equal((await ok('products')).find(x=>x.id===brain.id).closed,4);
 await ok('receipts/inconsistencies/review','POST',{pair:keepPair.pair,decision:'distinct',confirmed:true});assert.equal((await ok('receipts/count')).inconsistencies,2);
 console.log('RECEIPT_DISTINCT_CONFIRMATION=true; confirmation persists with receipt, bell count updated, no change to stock on keep-both review.');
-const staff=await ok('staff','POST',{login:'balcao',name:'Balconista teste',role:'Balconista',password:'senha-teste-456',permissions:['stock.read','stock.receive']});const u=await call('login','POST',{login:'balcao',password:'senha-teste-456'});assert.equal(u.status,200);cookie=u.cookie.split(';')[0];assert.equal((await call('receipts/serial/edit','POST',{...edit,previous:a})).status,403);
-console.log('RECEIPT_RECONCILIATION=true; legacy barcode edit, immutable original, exact and distinct checks, stale edit and permission guards, selected cancellation and balance.');
-sqlite.close();
-
 // Regression: photo fingerprint accepted, duplicate protected, open box balance distinct.
 {
  const product=await ok('products','POST',{name:'Caixa aberta teste',lab:'Teste',code:'',lot:'R34OPEN',expiry:'2030-12-31',popular:'unknown',classification:'Genérico',strength:'500 mg',form:'Comprimido',fraction:false,closed:0,open:0,loose:0,shelf:0,strips:0,perBox:50,stripsPerPack:1,pillsPerStrip:1,min:0,target:0,reason:'Fixture'});
@@ -77,3 +73,6 @@ sqlite.close();
  const restored=(await ok('products')).find(x=>x.id===product.id);assert.equal(restored.open,0);assert.equal(restored.loose,3);
  console.log('OPEN_BOX_AND_LOOSE_PHOTO_API=true');
 }
+const staff=await ok('staff','POST',{login:'balcao',name:'Balconista teste',role:'Balconista',password:'senha-teste-456',permissions:['stock.read','stock.receive']});const u=await call('login','POST',{login:'balcao',password:'senha-teste-456'});assert.equal(u.status,200);cookie=u.cookie.split(';')[0];assert.equal((await call('receipts/serial/edit','POST',{...edit,previous:a})).status,403);
+console.log('RECEIPT_RECONCILIATION=true; legacy barcode edit, immutable original, exact and distinct checks, stale edit and permission guards, selected cancellation and balance.');
+sqlite.close();
