@@ -57,3 +57,23 @@ console.log('RECEIPT_DISTINCT_CONFIRMATION=true; confirmation persists with rece
 const staff=await ok('staff','POST',{login:'balcao',name:'Balconista teste',role:'Balconista',password:'senha-teste-456',permissions:['stock.read','stock.receive']});const u=await call('login','POST',{login:'balcao',password:'senha-teste-456'});assert.equal(u.status,200);cookie=u.cookie.split(';')[0];assert.equal((await call('receipts/serial/edit','POST',{...edit,previous:a})).status,403);
 console.log('RECEIPT_RECONCILIATION=true; legacy barcode edit, immutable original, exact and distinct checks, stale edit and permission guards, selected cancellation and balance.');
 sqlite.close();
+
+// Regression: photo fingerprint accepted, duplicate protected, open box balance distinct.
+{
+ const product=await ok('products','POST',{name:'Caixa aberta teste',lab:'Teste',code:'',lot:'R34OPEN',expiry:'2030-12-31',popular:'unknown',classification:'Genérico',strength:'500 mg',form:'Comprimido',fraction:false,closed:0,open:0,loose:0,shelf:0,strips:0,perBox:50,stripsPerPack:1,pillsPerStrip:1,min:0,target:0,reason:'Fixture'});
+ const fingerprint='label-loose-photo:'+'a'.repeat(64);
+ assert.equal((await ok('label-duplicate-check','POST',{keys:[fingerprint],lot:''})).exact.length,0);
+ assert.equal((await call('label-duplicate-check','POST',{keys:['label-loose-photo:invalid'],lot:''})).status,400);
+ const receipt=(id,qty,unit,volumeKeys=[])=>({batchId:id,labelReceipt:true,volumeKeys,items:[{productId:product.id,type:'receive',qty,unit,receiptChannel:'commercial',reason:'Fixture'}]});
+ await ok('movements','POST',receipt('fixture-open-r34',18,'open'));
+ await ok('movements','POST',{...receipt('fixture-loose-r34',3,'pack',[fingerprint]),looseReceipt:true});
+ assert.equal((await ok('label-duplicate-check','POST',{keys:[fingerprint],lot:''})).exact.length,1);
+ assert.equal((await call('movements','POST',{...receipt('fixture-loose-repeat-r34',3,'pack',[fingerprint]),looseReceipt:true})).status,409);
+ assert.ok((await call('movements','POST',receipt('fixture-open-invalid-r34',51,'open'))).status>=400);
+ const stock=(await ok('products')).find(x=>x.id===product.id);
+ assert.equal(stock.perBox,50);assert.equal(stock.open,18);assert.equal(stock.closed,0);assert.equal(stock.loose,3);assert.deepEqual(stock.openBoxes,[18]);
+ const history=await ok('label-receipts');assert.ok(history.some(x=>x.batch_id==='fixture-open-r34'&&x.unit==='open'&&Number(x.quantity)===18));
+ await ok('purchases/cancel','POST',{batchId:'fixture-open-r34',reason:'Teste de estorno',confirmed:true});
+ const restored=(await ok('products')).find(x=>x.id===product.id);assert.equal(restored.open,0);assert.equal(restored.loose,3);
+ console.log('OPEN_BOX_AND_LOOSE_PHOTO_API=true');
+}
