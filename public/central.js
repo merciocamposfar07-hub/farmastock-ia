@@ -580,7 +580,7 @@ function smartStockView(){
  const source='Fornecedor: '+(g.supplier||'não identificado')+' | Distribuidora: '+(g.distributor||'não identificada');
  const classLabel=g.classification==='Classificações diferentes — conferir por lote'?g.classification:reportClassStyle(g.classification)[0];const cls='Classificação: '+classLabel;
  const dates=g.lots.map(l=>'Lote '+l.lot+' · Validade '+l.expiry+' · '+reportClassStyle(l.classification)[0]+(l.valid?'':' (vencido)')+(l.closed==null?'':' | Caixas fechadas: '+l.closed+' × '+l.perBox+' | Caixas abertas: '+(l.openBoxCount==null?'a conferir':l.openBoxCount)+' | Embalagens em caixas abertas: '+l.open+' | Avulsas: '+l.loose));
- lines.push(name,cls,boxInfo,desc,note,buy,source,...dates);
+ lines.push(name,cls,desc,boxInfo,note,buy,source,...dates);
  return '<div class="item"><b>'+e(name)+'</b><p><strong>'+e(cls)+'</strong></p><p><strong>'+e(boxInfo)+'</strong></p><p>'+e(desc)+'</p><p>'+e(note)+' '+e(buy)+'</p><p>'+e(source)+'</p><details><summary>Lotes e validades</summary>'+dates.map(x=>'<p>'+e(x)+'</p>').join('')+'</details></div>';
  }).join('')+'</section>';}).join('');
  $('smartResults').innerHTML='<h3>Resultado atualizado</h3><p>Quantidades registradas no momento da consulta. Confira apresentações e itens ainda não inventariados.</p>'+(!result.historySaved&&result.rows.some(r=>r.variants.length)?'<p>Não foi possível registrar o histórico desta consulta. O resultado continua disponível.</p>':result.historyTruncated?'<p>Histórico limitado aos primeiros 200 lotes localizados.</p>':'')+'<div class="actions"><button id="smartShare">Compartilhar WhatsApp</button>'+(has('reports.read')?'<button id="smartPDF">Baixar PDF</button><button id="smartExcel">Baixar Excel</button>':'')+'</div>'+display;
