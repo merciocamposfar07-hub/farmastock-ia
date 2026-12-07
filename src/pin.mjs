@@ -34,7 +34,7 @@ export async function pinRoutes(req,env,s,h){
   const id=crypto.randomUUID(),salt=random(),stamp=now(),token=random();
   // A public self-registration creates an active account, never access to private stock or administrative operations.
   try{await env.DB.batch([stmt(env,'INSERT INTO staff VALUES(?,?,?,?,?,?,?,?,?)',id,'fs-'+id,name,'Balconista',1,'[]',await pwHash(random(),salt),salt,stamp),stmt(env,'INSERT INTO staff_pins VALUES(?,?)',id,pinTag),stmt(env,'INSERT INTO staff_self_access VALUES(?,?,?,?)',id,nk,birth,stamp),stmt(env,'INSERT INTO staff_registration_pending VALUES(?,?)',id,stamp),stmt(env,'INSERT INTO pin_devices(token_hash,expires_at,staff_id) VALUES(?,?,?)',await hash(token),Date.now()+DEVICE_LIFE,id),stmt(env,'INSERT INTO staff_audit VALUES(?,?,?,?,?,?,?)',crypto.randomUUID(),id,id,'self_register',null,null,stamp)]);}catch{fail(409,'Não foi possível concluir o cadastro. Confira os dados ou escolha outro PIN.');}
-  return session(await one(env,'SELECT * FROM staff WHERE id=?',id),token);
+  const response=await session(await one(env,'SELECT * FROM staff WHERE id=?',id),token);h.onRegistration?.(id);return response;
  }
  if(path==='/api/pin/login-new-device'&&method==='POST'){
   await throttle(await hash('new-device|'+ip));const b=await body(req);validate(b.pin);const {nk,birth}=await identity(b);
