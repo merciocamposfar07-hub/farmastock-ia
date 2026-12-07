@@ -16,20 +16,21 @@ export async function archiveInbox(db,staffId,date,jobs,{sent=false,stamp=new Da
 export async function inboxRoutes(req,env,s,h){
  const url=new URL(req.url),path=url.pathname,method=req.method,{allow,body,result,fail,stmt,one,now}=h;
  if(!['/api/notifications','/api/notifications/count','/api/notifications/read'].includes(path))return null;
- allow(s,'stock.read');
- const count=async()=>Number((await one(env,'SELECT count(*) n FROM notification_inbox WHERE staff_id=? AND read_at IS NULL',s.id)).n);
+ let stock=false,registration=false;try{allow(s,'stock.read');stock=true}catch{}try{allow(s,'staff.enroll');registration=true}catch{}if(!stock&&!registration)allow(s,'stock.read');
+ const scope=stock&&registration?'':stock?" AND category<>'staffRegistration'":" AND category='staffRegistration'";
+ const count=async()=>Number((await one(env,'SELECT count(*) n FROM notification_inbox WHERE staff_id=? AND read_at IS NULL'+scope,s.id)).n);
  if(path==='/api/notifications/count'&&method==='GET')return result({unread:await count()});
  if(path==='/api/notifications'&&method==='GET'){
   const filter=url.searchParams.get('filter')||'all',offset=Number(url.searchParams.get('offset')||0);
   if(!['all','unread','read'].includes(filter)||!Number.isSafeInteger(offset)||offset<0)fail(400,'Consulta inválida.');
   const where=filter==='unread'?' AND read_at IS NULL':filter==='read'?' AND read_at IS NOT NULL':'';
-  const rows=(await stmt(env,'SELECT id,category,title,body,detail,created_at,read_at FROM notification_inbox WHERE staff_id=?'+where+' ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET ?',s.id,offset).all()).results;
+  const rows=(await stmt(env,'SELECT id,category,title,body,detail,created_at,read_at FROM notification_inbox WHERE staff_id=?'+scope+where+' ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET ?',s.id,offset).all()).results;
   return result({rows:rows.slice(0,50).map(r=>({...r,detail:JSON.parse(r.detail)})),more:rows.length>50,unread:await count()});
  }
  if(path==='/api/notifications/read'&&method==='POST'){
   const b=await body(req);
-  if(b.all===true)await stmt(env,'UPDATE notification_inbox SET read_at=? WHERE staff_id=? AND read_at IS NULL',now(),s.id).run();
-  else{if(typeof b.id!=='string'||!/^\d{4}-\d{2}-\d{2}(?::(?:nextPurchase|forecast|highTurn|lowTurn|noTurn|weeklyStock|periodicStock))?$/.test(b.id))fail(400,'Notificação inválida.');await stmt(env,'UPDATE notification_inbox SET read_at=? WHERE staff_id=? AND id=? AND read_at IS NULL',now(),s.id,b.id).run();}
+  if(b.all===true)await stmt(env,'UPDATE notification_inbox SET read_at=? WHERE staff_id=? AND read_at IS NULL'+scope,now(),s.id).run();
+  else{if(typeof b.id!=='string'||!(/^(?:\d{4}-\d{2}-\d{2}(?::(?:nextPurchase|forecast|highTurn|lowTurn|noTurn|weeklyStock|periodicStock))?|staffRegistration:[a-f0-9-]{36})$/.test(b.id)))fail(400,'Notificação inválida.');await stmt(env,'UPDATE notification_inbox SET read_at=? WHERE staff_id=? AND id=? AND read_at IS NULL'+scope,now(),s.id,b.id).run();}
   return result({unread:await count()});
  }
  fail(405,'Método inválido.');
