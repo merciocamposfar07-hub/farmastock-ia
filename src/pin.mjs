@@ -33,14 +33,14 @@ export async function pinRoutes(req,env,s,h){
   const pinTag=await tag(env,b.pin);if(await one(env,'SELECT staff_id FROM staff_pins WHERE pin_tag=?',pinTag))fail(409,'PIN indisponível. Escolha outro.');
   const id=crypto.randomUUID(),salt=random(),stamp=now(),token=random();
   // A public self-registration creates an active account, never access to private stock or administrative operations.
-  try{await env.DB.batch([stmt(env,'INSERT INTO staff VALUES(?,?,?,?,?,?,?,?,?)',id,'fs-'+id,name,'Balconista',1,'[]',await pwHash(random(),salt),salt,stamp),stmt(env,'INSERT INTO staff_pins VALUES(?,?)',id,pinTag),stmt(env,'INSERT INTO staff_self_access VALUES(?,?,?,?)',id,nk,birth,stamp),stmt(env,'INSERT INTO pin_devices(token_hash,expires_at,staff_id) VALUES(?,?,?)',await hash(token),Date.now()+DEVICE_LIFE,id),stmt(env,'INSERT INTO staff_audit VALUES(?,?,?,?,?,?,?)',crypto.randomUUID(),id,id,'self_register',null,null,stamp)]);}catch{fail(409,'Não foi possível concluir o cadastro. Confira os dados ou escolha outro PIN.');}
+  try{await env.DB.batch([stmt(env,'INSERT INTO staff VALUES(?,?,?,?,?,?,?,?,?)',id,'fs-'+id,name,'Balconista',1,'[]',await pwHash(random(),salt),salt,stamp),stmt(env,'INSERT INTO staff_pins VALUES(?,?)',id,pinTag),stmt(env,'INSERT INTO staff_self_access VALUES(?,?,?,?)',id,nk,birth,stamp),stmt(env,'INSERT INTO staff_registration_pending VALUES(?,?)',id,stamp),stmt(env,'INSERT INTO pin_devices(token_hash,expires_at,staff_id) VALUES(?,?,?)',await hash(token),Date.now()+DEVICE_LIFE,id),stmt(env,'INSERT INTO staff_audit VALUES(?,?,?,?,?,?,?)',crypto.randomUUID(),id,id,'self_register',null,null,stamp)]);}catch{fail(409,'Não foi possível concluir o cadastro. Confira os dados ou escolha outro PIN.');}
   return session(await one(env,'SELECT * FROM staff WHERE id=?',id),token);
  }
  if(path==='/api/pin/login-new-device'&&method==='POST'){
   await throttle(await hash('new-device|'+ip));const b=await body(req);validate(b.pin);const {nk,birth}=await identity(b);
   const profile=await one(env,'SELECT staff_id FROM staff_self_access WHERE name_key=? AND birth_date=?',nk,birth);
   const key=await hash('new-device-identity|'+nk);await throttle(key);const user=await find(b.pin);
-  if(!user||user.id!==profile?.staff_id||JSON.parse(user.permissions).some(p=>p==='staff.manage'||p==='stock.reminder.manage')||String(user.role).split(' / ').includes('Administrador'))fail(401,'Dados inválidos ou acesso protegido. Use um aparelho já vinculado ou procure a administração.');
+  if(!user||user.id!==profile?.staff_id||JSON.parse(user.permissions).some(p=>p==='staff.manage'||p==='stock.reminder.manage'||p==='staff.enroll')||String(user.role).split(' / ').includes('Administrador'))fail(401,'Dados inválidos ou acesso protegido. Use um aparelho já vinculado ou procure a administração.');
   await stmt(env,'DELETE FROM login_attempts WHERE key=?',key).run();return issueDevice(user);
  }
  if(path==='/api/pin/recover'&&method==='POST'){
@@ -52,6 +52,21 @@ export async function pinRoutes(req,env,s,h){
   const pinTag=await tag(env,b.pin),owner=await one(env,'SELECT staff_id FROM staff_pins WHERE pin_tag=?',pinTag);if(owner&&owner.staff_id!==user.id)fail(409,'PIN indisponível. Escolha outro.');
   const token=random();await env.DB.batch([stmt(env,'UPDATE staff_pins SET pin_tag=? WHERE staff_id=?',pinTag,user.id),stmt(env,'DELETE FROM sessions WHERE staff_id=?',user.id),stmt(env,'DELETE FROM pin_devices WHERE staff_id=?',user.id),stmt(env,'DELETE FROM device_invites WHERE staff_id=?',user.id),stmt(env,'INSERT INTO pin_devices(token_hash,expires_at,staff_id) VALUES(?,?,?)',await hash(token),Date.now()+DEVICE_LIFE,user.id),stmt(env,'INSERT INTO staff_audit VALUES(?,?,?,?,?,?,?)',crypto.randomUUID(),user.id,user.id,'self_pin_reset',null,null,now())]);
   return session(user,token);
+ }
+ if(path==='/api/staff/pin/pending'&&method==='GET'){
+  allow(s,'staff.enroll');const rows=(await stmt(env,"SELECT s.id,s.name,p.created_at FROM staff_registration_pending p JOIN staff s ON s.id=p.staff_id WHERE s.active=1 AND s.permissions='[]' ORDER BY p.created_at DESC").all()).results;return result(rows);
+ }
+ if(path==='/api/staff/pin/complete'&&method==='POST'){
+  allow(s,'staff.enroll');const b=await body(req);const enrolled=await device();if(!enrolled||(enrolled.staff_id&&enrolled.staff_id!==s.id))fail(403,'Use seu aparelho já vinculado.');
+  const key=await hash('staff-complete|'+s.id);await throttle(key);if((await find(b.supervisorPin))?.id!==s.id)fail(403,'PIN do responsável incorreto.');
+  const target=await one(env,"SELECT s.* FROM staff s JOIN staff_registration_pending p ON p.staff_id=s.id WHERE s.id=? AND s.active=1 AND s.permissions='[]'",b.id);
+  if(!target||target.id===s.id)fail(409,'Cadastro não está aguardando conclusão.');
+  const operational=['stock.read','stock.receive','stock.sell','stock.replenish','stock.adjust','audit.read','reports.read','pharma.read','pharma.manage'];
+  if(!Array.isArray(b.roles)||!b.roles.length||b.roles.some(x=>!['Farmacêutico','Balconista'].includes(x))||!Array.isArray(b.permissions)||!b.permissions.length||b.permissions.some(p=>!operational.includes(p)))fail(400,'Selecione função e permissões de trabalho válidas.');
+  const v=checkStaff({...authView(target),roles:b.roles,permissions:b.permissions});checkDelegation(s,v.permissions);
+  const changes=await env.DB.batch([stmt(env,"INSERT INTO staff_audit SELECT ?,?,id,'complete_registration',NULL,?,? FROM staff WHERE id=? AND active=1 AND permissions='[]' AND EXISTS(SELECT 1 FROM staff_registration_pending p WHERE p.staff_id=staff.id)",crypto.randomUUID(),s.id,JSON.stringify({role:v.role,permissions:v.permissions}),now(),target.id),stmt(env,"UPDATE staff SET role=?,permissions=? WHERE id=? AND active=1 AND permissions='[]' AND EXISTS(SELECT 1 FROM staff_registration_pending p WHERE p.staff_id=staff.id)",v.role,JSON.stringify(v.permissions),target.id)]);
+  if(!changes[1].meta.changes)fail(409,'Cadastro já concluído ou desativado.');
+  await stmt(env,'DELETE FROM login_attempts WHERE key=?',key).run();return result({ok:true,id:target.id,permissions:v.permissions});
  }
  if(path==='/api/staff/pin/recovery-seed'&&method==='POST'){
   allow(s,'staff.manage');const b=await body(req);const target=await one(env,"SELECT * FROM staff WHERE id=? AND password_hash<>'deleted-account'",b.id);if(!target||target.id===s.id)fail(404,'Cadastro não encontrado.');checkDelegation(s,JSON.parse(target.permissions));
