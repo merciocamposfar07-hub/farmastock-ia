@@ -9,15 +9,16 @@ export function weeklyStockClock(stamp){
  d.setUTCDate(d.getUTCDate()-((weekday+6)%7));
  return {date,weekday,minute:Number(p.hour)*60+Number(p.minute),week:d.toISOString().slice(0,10)};
 }
-export const stockReviewDefault=Object.freeze({period:'sat',minute:1020,startDate:null,updatedAt:null});
-const periods=['wed','sat','both','15','20','off'];
-export function validStockReview(p){return p&&periods.includes(p.period)&&Number.isInteger(p.minute)&&p.minute>=0&&p.minute<=1425&&p.minute%15===0;}
+export const stockReviewDefault=Object.freeze({period:'weekly',days:[6],minute:1020,startDate:null,updatedAt:null});
+const periods=['weekly','15','20','off'];
+const validDays=days=>Array.isArray(days)&&days.length>=1&&days.length<=6&&new Set(days).size===days.length&&days.every(d=>Number.isInteger(d)&&d>=1&&d<=6);
+const daysMask=days=>days.reduce((n,d)=>n|(1<<(d-1)),0);
+const maskDays=mask=>[1,2,3,4,5,6].filter(d=>mask&(1<<(d-1)));
+export function validStockReview(p){return p&&periods.includes(p.period)&&validDays(p.days)&&Number.isInteger(p.minute)&&p.minute>=0&&p.minute<=1425&&p.minute%15===0;}
 const dateAdd=(date,days)=>new Date(Date.parse(date+'T00:00:00Z')+days*86400000).toISOString().slice(0,10);
 export function stockReviewDue(p,clock){
  if(p.period==='off'||clock.minute<p.minute||(p.startDate&&clock.date<p.startDate))return false;
- if(p.period==='wed')return clock.weekday===3;
- if(p.period==='sat')return clock.weekday===6;
- if(p.period==='both')return [3,6].includes(clock.weekday);
+ if(p.period==='weekly')return p.days.includes(clock.weekday);
  const days=(Date.parse(clock.date+'T00:00:00Z')-Date.parse(p.startDate+'T00:00:00Z'))/86400000;
  return ['15','20'].includes(p.period)&&Number.isInteger(days)&&days>=0&&days%Number(p.period)===0;
 }
@@ -27,8 +28,8 @@ export function nextStockReview(p,clock){
  return null;
 }
 export async function loadStockReview(db){
- const p=await db.prepare('SELECT period,minute,start_date,updated_at FROM stock_review_policy WHERE id=1').bind().first();
- return p?{period:p.period,minute:p.minute,startDate:p.start_date,updatedAt:p.updated_at}:{...stockReviewDefault};
+ const p=await db.prepare('SELECT period,days_mask,minute,start_date,updated_at FROM stock_review_schedule WHERE id=1').bind().first();
+ return p?{period:p.period,days:maskDays(p.days_mask),minute:p.minute,startDate:p.start_date,updatedAt:p.updated_at}:{...stockReviewDefault};
 }
 export async function weeklyStockPreference(req,env,s,h){
  const {allow,body,result,fail,stmt,now}=h;
@@ -37,11 +38,11 @@ export async function weeklyStockPreference(req,env,s,h){
  if(req.method==='POST'){
   allow(s,'stock.reminder.manage');const p=await body(req);if(!validStockReview(p))fail(400,'Periodicidade ou horário inválido. Use intervalos de 15 minutos.');
   const previous=await loadStockReview(env.DB),stamp=now(),clock=weeklyStockClock(stamp);
-  if(previous.period===p.period&&previous.minute===p.minute)return result({ok:true,...previous,nextDate:nextStockReview(previous,clock)});
+  if(previous.period===p.period&&daysMask(previous.days)===daysMask(p.days)&&previous.minute===p.minute)return result({ok:true,...previous,nextDate:nextStockReview(previous,clock)});
   // A changed interval starts counting from the local date of configuration. A time-only change preserves the existing cycle.
   const startDate=previous.period===p.period&&previous.startDate?previous.startDate:['15','20'].includes(p.period)?dateAdd(clock.date,Number(p.period)):dateAdd(clock.date,clock.minute>=p.minute?1:0);
-  await stmt(env,'INSERT INTO stock_review_policy(id,period,minute,start_date,updated_at,updated_by) VALUES(1,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET period=excluded.period,minute=excluded.minute,start_date=excluded.start_date,updated_at=excluded.updated_at,updated_by=excluded.updated_by',p.period,p.minute,startDate,stamp,s.id).run();
-  const current={period:p.period,minute:p.minute,startDate,updatedAt:stamp};return result({ok:true,...current,nextDate:nextStockReview(current,clock)});
+  await stmt(env,'INSERT INTO stock_review_schedule(id,period,days_mask,minute,start_date,updated_at,updated_by) VALUES(1,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET period=excluded.period,days_mask=excluded.days_mask,minute=excluded.minute,start_date=excluded.start_date,updated_at=excluded.updated_at,updated_by=excluded.updated_by',p.period,daysMask(p.days),p.minute,startDate,stamp,s.id).run();
+  const current={period:p.period,days:maskDays(daysMask(p.days)),minute:p.minute,startDate,updatedAt:stamp};return result({ok:true,...current,nextDate:nextStockReview(current,clock)});
  }
  fail(405,'Método inválido.');
 }
