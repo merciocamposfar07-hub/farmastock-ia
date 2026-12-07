@@ -539,3 +539,5 @@ jobs:
 # Revalidar formulário do lembrete semanal; manter todos os testes obrigatórios.
 
 # Revalidar confirmação Push incluindo migração no teste histórico de API e a confirmação pela rota autenticada.
+
+# Homologação da conferência periódica administrativa, mantendo testes de Push e estoque.
