@@ -48,6 +48,7 @@ jobs:
           node test-practical-stock.mjs
           node test-photo-inventory.mjs
           node test-video-inventory.mjs
+          node test-pharma-inventory.mjs
           node test-gemini-vision.mjs
           node test-gemini-sale.mjs
           node test-loose-receipt.mjs
