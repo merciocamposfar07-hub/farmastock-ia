@@ -26,9 +26,9 @@ export async function photoInventory(req,env,s,h){
    p=JSON.parse(row.data);
   }else{
    allow(s,'stock.receive');
-   const n=x.newProduct;if(!n||!text(n.name)||!text(n.lab)||!text(n.lot)||!text(n.classification)||!['commercial','popular','both'].includes(n.salesUse)||n.code&&!validGTIN(n.code))fail(400,'Confirme nome, laboratório, lote, validade, classificação e modalidade do novo produto.');
+   const n=x.newProduct;if(!n||!text(n.name)||!text(n.lab)||!text(n.lot)||!['commercial','popular','both'].includes(n.salesUse)||n.code&&!validGTIN(n.code))fail(400,'Confirme nome, laboratório, lote, validade e modalidade do novo produto.');
    const id=crypto.randomUUID();
-   p=product({...n,shelfCountedAt:undefined,stripsCountedAt:undefined,depotBulkCountedAt:undefined,depotLooseCountedAt:undefined,shelfConfirmedAt:undefined,shelfProfile:undefined,popular:'unknown',closed:0,open:0,openBoxes:[],loose:0,shelf:0,strips:0,min:0,target:0},id);
+   p=product({...n,classification:text(n.classification)||'Medicamento (categoria a confirmar)',shelfCountedAt:undefined,stripsCountedAt:undefined,depotBulkCountedAt:undefined,depotLooseCountedAt:undefined,shelfConfirmedAt:undefined,shelfProfile:undefined,popular:'unknown',closed:0,open:0,openBoxes:[],loose:0,shelf:0,strips:0,min:0,target:0},id);
    p.popular=await classification(env,p.code,p.popular);
    const z=JSON.stringify(p);
    // The conditional insertion plus movement_revision trigger prevents a concurrent duplicate.
