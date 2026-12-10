@@ -12,12 +12,16 @@ export function reviewVideoItems(items){
   if(x.perBox===0)x.perBox=null;
   if(x.shelfCapacity===0||x.visiblePacks===null||x.shelfCapacity<x.visiblePacks)x.shelfCapacity=null;
   x.uncertain=v.uncertain!==false||!x.lot||!x.expiry;
-  const k=[norm(x.name),x.ean||'',norm(x.strength),norm(x.presentation),norm(x.lab),norm(x.lot)].join('|');
+  const base=[norm(x.name),norm(x.strength),norm(x.presentation),norm(x.lab),norm(x.lot)].join('|');
+  const related=[...groups.entries()].filter(([key])=>key.startsWith(base+'|EAN:'));const compatible=related.filter(([,p])=>!p.ean||!x.ean||p.ean===x.ean);
+  if(compatible.length>1){for(const [,p] of compatible){p.uncertain=true;p.evidence='Observação sem EAN inequívoco; confira a contagem.';}warnings.push('Observação ambígua de '+x.name+' não foi somada.');continue;}
+  const k=compatible[0]?.[0]||base+'|EAN:'+x.ean;
   if(groups.has(k)){
    const old=groups.get(k);
    // Never add repeated observations from different timestamps.
    for(const f of ['visiblePacks','shelfCapacity','closedBoxes','openPacks','loosePacks','perBox'])if(old[f]!==x[f])old[f]=null;
-   for(const f of ['expiry','manufacture','ean','active','classification'])if(old[f]!==x[f])old[f]='';
+   for(const f of ['expiry','manufacture','active','classification'])if(old[f]!==x[f])old[f]='';
+   old.ean=old.ean||x.ean;
    old.uncertain=true;old.evidence='Observações repetidas; confira a quantidade total e as datas.';
    warnings.push('Observação repetida de '+x.name+'; não foi somada.');
   }else groups.set(k,x);
