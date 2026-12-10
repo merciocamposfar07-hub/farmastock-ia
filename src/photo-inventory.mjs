@@ -26,10 +26,10 @@ export async function photoInventory(req,env,s,h){
    p=JSON.parse(row.data);
   }else{
    allow(s,'stock.receive');
-   const n=x.newProduct;if(!n||!text(n.name)||!text(n.lab)||!text(n.lot)||!['commercial','popular','both'].includes(n.salesUse)||n.code&&!validGTIN(n.code))fail(400,'Confirme nome, laboratório, lote, validade e modalidade do novo produto.');
+   const n=x.newProduct;if(!n||!text(n.name)||!text(n.lot)||!['commercial','popular','both'].includes(n.salesUse)||n.code&&!validGTIN(n.code))fail(400,'Confirme nome, lote, validade e modalidade do novo produto.');
    const id=crypto.randomUUID();
    p=product({...n,classification:text(n.classification)||'Medicamento (categoria a confirmar)',shelfCountedAt:undefined,stripsCountedAt:undefined,depotBulkCountedAt:undefined,depotLooseCountedAt:undefined,shelfConfirmedAt:undefined,shelfProfile:undefined,popular:'unknown',closed:0,open:0,openBoxes:[],loose:0,shelf:0,strips:0,min:0,target:0},id);
-   p.popular=await classification(env,p.code,p.popular);
+   try{p.popular=await classification(env,p.code,p.popular);}catch{p.popular='unknown';}
    const z=JSON.stringify(p);
    // The conditional insertion plus movement_revision trigger prevents a concurrent duplicate.
    q.push(stmt(env,"INSERT INTO products(id,data,revision,code,lot,updated_at) SELECT ?,?,0,?,?,? WHERE NOT EXISTS(SELECT 1 FROM products WHERE upper(lot)=upper(?) AND ((?<>'' AND code=?) OR (upper(json_extract(data,'$.name'))=upper(?) AND upper(json_extract(data,'$.lab'))=upper(?) AND upper(coalesce(json_extract(data,'$.strength'),''))=upper(?) AND upper(coalesce(json_extract(data,'$.form'),''))=upper(?))))",p.id,z,p.code,p.lot,date,p.lot,p.code,p.code,p.name,p.lab,p.strength,p.form));
