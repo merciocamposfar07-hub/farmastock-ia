@@ -1,7 +1,7 @@
 (function(root){
  const norm=x=>String(x??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
  const categories=['Medicamento de referência','Genérico','Similar','Medicamento (categoria a confirmar)','Perfumaria / cosméticos','Higiene pessoal','Suplemento alimentar','Fralda geriátrica','Fralda infantil','Absorvente','Produto para saúde','Outro não medicamento'];
- const aliases={'medicamento referencia':categories[0],'referencia':categories[0],'medicamento generico':categories[1],'medicamento similar':categories[2],'perfumaria':categories[4],'cosmeticos':categories[4],'fraldas geriatricas':categories[7],'fraldas infantis':categories[8],'absorventes':categories[9]};
+ const aliases={'medicamento referencia':categories[0],'referencia':categories[0],'etico':categories[0],'medicamento etico':categories[0],'original':categories[0],'medicamento generico':categories[1],'medicamento similar':categories[2],'perfumaria':categories[4],'cosmeticos':categories[4],'fraldas geriatricas':categories[7],'fraldas infantis':categories[8],'absorventes':categories[9]};
  function explicit(x){const q=norm(x);return categories.find(c=>norm(c)===q)||aliases[q]||''}
  function suggest(name){const n=norm(name);if(!n)return '';
  if(/\bfraldas?\b/.test(n)){if(/\b(geriatrica[s]?|adulto[s]?|adultas?)\b/.test(n))return categories[7];if(/\b(infantil|infantis|bebe[s]?|recem nascido)\b/.test(n))return categories[8];return ''}
