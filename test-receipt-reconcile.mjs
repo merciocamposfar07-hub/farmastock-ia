@@ -72,10 +72,12 @@ console.log('RECEIPT_DISTINCT_CONFIRMATION=true; confirmation persists with rece
  await ok('movements','POST',{...receipt('fixture-loose-r34',3,'pack',[fingerprint]),looseReceipt:true});
  assert.equal((await ok('label-duplicate-check','POST',{keys:[fingerprint],lot:''})).exact.length,1);
  assert.equal((await call('movements','POST',{...receipt('fixture-loose-repeat-r34',3,'pack',[fingerprint]),looseReceipt:true})).status,409);
- assert.ok((await call('movements','POST',receipt('fixture-open-invalid-r34',51,'open'))).status>=400);
+ await ok('movements','POST',receipt('fixture-open-excess-r35',51,'open'));
  const stock=(await ok('products')).find(x=>x.id===product.id);
- assert.equal(stock.perBox,50);assert.equal(stock.open,18);assert.equal(stock.closed,0);assert.equal(stock.loose,3);assert.deepEqual(stock.openBoxes,[18]);
+ assert.equal(stock.perBox,50);assert.equal(stock.open,69);assert.equal(stock.closed,0);assert.equal(stock.loose,3);assert.deepEqual(stock.openBoxes,[18,51]);
  const history=await ok('label-receipts');assert.ok(history.some(x=>x.batch_id==='fixture-open-r34'&&x.unit==='open'&&Number(x.quantity)===18));
+ await ok('purchases/cancel','POST',{batchId:'fixture-open-excess-r35',reason:'Teste de estorno do excedente',confirmed:true});
+ const beforeCancel=(await ok('products')).find(x=>x.id===product.id);assert.deepEqual(beforeCancel.openBoxes,[18]);assert.equal(beforeCancel.open,18);assert.equal(beforeCancel.perBox,50);
  await ok('purchases/cancel','POST',{batchId:'fixture-open-r34',reason:'Teste de estorno',confirmed:true});
  const restored=(await ok('products')).find(x=>x.id===product.id);assert.equal(restored.open,0);assert.equal(restored.loose,3);
  console.log('OPEN_BOX_AND_LOOSE_PHOTO_API=true');
