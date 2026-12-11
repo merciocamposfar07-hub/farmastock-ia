@@ -22,3 +22,15 @@ const products=(await call('products')).body;assert.equal(products.length,3);con
 const next=(await call('inventory/photo-count')).body;const recount=await call('inventory/photo-count','POST',{batchId:crypto.randomUUID(),capturedAt:next.capturedAt,confirmed:true,source:'video',location:'shelf',rows:[{productId:a.id,expectedRevision:a.revision,quantity:4,capacity:5}]});assert.equal(recount.status,201,JSON.stringify(recount.body));const updated=(await call('products')).body.find(x=>x.id===a.id);assert.equal(updated.shelf,4);assert.equal(updated.loose,5);assert.equal(updated.active,'paracetamol');assert.equal(updated.classification,'Similar');
 const ui=readFileSync('public/central.js','utf8');assert.ok(ui.includes("active:val('na'+i).trim()")&&ui.includes("classification:val('nk'+i)||pendingClass")&&ui.includes("FarmaProductClass.identify(receiptCommercialOrBlank(c)")&&ui.includes("filter(p=>sameName(x,p))"));
 console.log('PHARMA_INVENTORY_OK: brand/active separation, classification, repeated frames, distinct lots, pending metadata registered in actual stock, location isolation and optional catalog.');
+
+// Missing manufacturer lot: preserve blank, never infer a known lot, stock counts by location.
+const unknown={...base,code:'7898148291267',lot:'',name:'Produto sem lote'};
+const capture=(await call('inventory/photo-count')).body.capturedAt;
+const blankSave=await call('inventory/photo-count','POST',{batchId:crypto.randomUUID(),capturedAt:capture,confirmed:true,source:'video',location:'shelf',rows:[{newProduct:unknown,quantity:7},{newProduct:{...unknown,lot:'REAL-A'},quantity:3},{newProduct:{...unknown,expiry:'2031-01-31'},quantity:2}]});
+assert.equal(blankSave.status,201,JSON.stringify(blankSave.body));
+let unknownRows=(await call('products')).body.filter(p=>p.code===unknown.code);assert.equal(unknownRows.length,3);assert.equal(unknownRows.filter(p=>!p.lot).reduce((n,p)=>n+p.shelf,0),9);assert.equal(unknownRows.find(p=>p.lot==='REAL-A').shelf,3);
+const u=unknownRows.find(p=>!p.lot&&p.expiry===unknown.expiry);const counted=(await call('inventory/photo-count')).body.capturedAt;
+const redo=await call('inventory/photo-count','POST',{batchId:crypto.randomUUID(),capturedAt:counted,confirmed:true,source:'photo',location:'shelf',rows:[{productId:u.id,expectedRevision:u.revision,quantity:8}]});assert.equal(redo.status,201,JSON.stringify(redo.body));
+unknownRows=(await call('products')).body.filter(p=>p.code===unknown.code);assert.equal(unknownRows.find(p=>p.id===u.id).shelf,8);assert.equal(unknownRows.find(p=>p.lot==='REAL-A').shelf,3);
+const manual=await call('products','POST',{...base,name:'Produto manual sem lote',lot:'',popular:'unknown',closed:0,open:0,loose:4,shelf:0,strips:0,min:0,target:0,reason:'Teste cadastro sem lote'});assert.equal(manual.status,201,JSON.stringify(manual.body));assert.equal(manual.body.lot,'');assert.equal(manual.body.loose,4);
+console.log('OPTIONAL_LOT_OK: blank lot saved, known lot and different expiry separate, recount and manual entry.');
