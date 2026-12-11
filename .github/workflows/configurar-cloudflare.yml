@@ -49,7 +49,7 @@ jobs:
           node test-photo-inventory.mjs
           node test-video-inventory.mjs
           node test-pharma-inventory.mjs
-          # Revisao de excedentes em caixas abertas: testes de core e recebimento acima.
+          # Revisao do lote opcional e excedentes: testes de inventario e recebimento acima.
           node test-gemini-vision.mjs
           node test-gemini-sale.mjs
           node test-loose-receipt.mjs
