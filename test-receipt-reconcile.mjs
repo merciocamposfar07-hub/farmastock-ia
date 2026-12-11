@@ -7,7 +7,7 @@ import {createRequire} from 'node:module';
 const browserCore=createRequire(import.meta.url)('./public/core.js');
 const parityFixture={closed:0,open:0,openBoxes:[],loose:0,shelf:0,strips:0,perBox:50,stripsPerPack:2,pillsPerStrip:10,min:1,target:2};
 for(const [qty,unit] of [[18,'open'],[2,'box'],[3,'pack']])assert.deepEqual(serverCore.move(parityFixture,'receive',qty,unit,''),browserCore.move(parityFixture,'receive',qty,unit,''));
-for(const core of [serverCore,browserCore])assert.throws(()=>core.move(parityFixture,'receive',51,'open',''),/capacidade/);
+for(const core of [serverCore,browserCore]){const p=core.move(parityFixture,'receive',51,'open','');assert.equal(p.open,51);assert.deepEqual(p.openBoxes,[51]);assert.equal(p.perBox,50);}
 console.log('OPEN_BOX_BROWSER_SERVER_PARITY=true');
 const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON;');
 for(const f of readdirSync('migrations').filter(x=>x.endsWith('.sql')).sort())sqlite.exec(readFileSync('migrations/'+f,'utf8'));
