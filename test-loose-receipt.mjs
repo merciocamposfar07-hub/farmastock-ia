@@ -7,7 +7,7 @@ const plan=new Function('receiptCommercialOrBlank','geminiExpiryDate','receiptCl
 const a={id:'a1',name:'Metformina',lab:'Prati',strength:'500 mg',presentation:'30 comprimidos',category:'Genérico',lot:'A',expiry:'2030-01-01',unitsPerPack:30,unit:'pack',quantity:4};
 const b={...a,id:'b1',name:'Losartana',lab:'Teuto',strength:'50 mg',lot:'B',quantity:2};
 const p=plan([a,b,{...b,id:'c1',lot:'',quantity:3}],[],'loose-test',['label-loose-photo:hash']);
-assert.equal(p.items.length,2);assert.equal(p.items.reduce((n,x)=>n+x.qty,0),6);assert.ok(p.items.every(x=>x.unit==='pack'));assert.equal(p.labelReadings[0].qty,3);assert.equal(p.labelReadings[0].unit,'pack');assert.equal(p.newProducts[0].pillsPerStrip,30);
+assert.equal(p.items.length,3);assert.equal(p.items.reduce((n,x)=>n+x.qty,0),9);assert.ok(p.items.every(x=>x.unit==='pack'));assert.equal(p.labelReadings.length,0);assert.equal(p.newProducts[2].lot,'');assert.equal(p.newProducts[0].pillsPerStrip,30);
 const again=plan([{...a,id:'new'}],p.newProducts,'loose-test2',['label-loose-photo:hash2']);assert.equal(again.newProducts.length,0);assert.equal(again.items[0].productId,'a1');
 assert.throws(()=>plan([{...a,unit:'strip'}],[],'x',[]),/embalagens/);
 const result=await geminiSalePhoto({GEMINI_API_KEY:'test'},{nonConfidential:true,image:{mimeType:'image/jpeg',data:'YWJj'}},async(url,req)=>{assert.match(JSON.parse(req.body).contents[0].parts[0].text,/Recebimento físico/);return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({items:[a,b],unidentified:[],warnings:[]})}]}}]})},undefined,'loose-receipt');
