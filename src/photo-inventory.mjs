@@ -10,8 +10,9 @@ export async function photoInventory(req,env,s,h){
  if(req.method==='GET')return result({capturedAt:now()});
  if(req.method!=='POST')fail(405,'Método inválido.');
  const b=await body(req);
- if(!uid(b.batchId)||b.confirmed!==true||!['shelf','depot'].includes(b.location)||!Array.isArray(b.rows)||!b.rows.length||b.rows.length>20||typeof b.capturedAt!=='string')fail(400,'Conferência inválida; até 20 lotes por vez.');
- const source=b.source??'photo',scope=b.scope??'all';if(!['photo','video','manual'].includes(source)||!['all','loose','bulk'].includes(scope)||b.location==='shelf'&&scope!=='all')fail(400,'Origem ou área inválida.');
+ if(!uid(b.batchId)||b.confirmed!==true||!['shelf','depot','both'].includes(b.location)||!Array.isArray(b.rows)||!b.rows.length||b.rows.length>20||typeof b.capturedAt!=='string')fail(400,'Conferência inválida; até 20 lotes por vez.');
+ const source=b.source??'photo',scope=b.scope??'all';if(!['photo','video','manual'].includes(source)||!['all','loose','bulk'].includes(scope)||b.location==='shelf'&&scope!=='all'||b.location==='both'&&(source!=='manual'||scope!=='all'))fail(400,'Origem ou área inválida.');
+ const joint=b.location==='both';
  const payload=JSON.stringify({kind:'photo-count',location:b.location,capturedAt:b.capturedAt,rows:b.rows,...(b.source?{source}:{}),...(b.scope?{scope}:{})});
  const prior=await one(env,'SELECT * FROM batches WHERE id=?',b.batchId);
  if(prior){if(prior.actor_id!==s.id||prior.payload!==payload)fail(409,'Identificador já utilizado.');return result({ok:true,replayed:true});}
@@ -21,6 +22,7 @@ export async function photoInventory(req,env,s,h){
  const count=(x,max=100000)=>{if(!Number.isSafeInteger(x)||x<0||x>max)fail(400,'Quantidade física inválida.');return x;};
  for(let i=0;i<b.rows.length;i++){
   const x=b.rows[i];if(!x||typeof x!=='object')fail(400,'Linha inválida.');
+  if(joint&&(!x.productId||!['quantity','strips','closed','open','loose'].some(k=>x[k]!=null)))fail(400,'Selecione um cadastro e informe pelo menos uma quantidade.');
   let p,row;
   if(x.productId){
    if(!uid(x.productId)||ids.has(x.productId))fail(400,'Consolide o mesmo lote em uma única linha.');
@@ -48,8 +50,8 @@ export async function photoInventory(req,env,s,h){
   if(x.metadata!==undefined){if(!x.productId||!x.metadata||typeof x.metadata!=='object'||Object.keys(x.metadata).some(k=>!['expiry','classification','salesUse'].includes(k))||!['commercial','popular','both'].includes(x.metadata.salesUse)||!text(x.metadata.expiry))fail(400,'Confirme os dados editados.');after=product({...after,expiry:text(x.metadata.expiry),classification:text(x.metadata.classification)||'Medicamento (categoria a confirmar)',salesUse:x.metadata.salesUse},p.id);}
   if(x.transferSource!==undefined&&b.location!=='shelf')fail(400,'Transferência para exposição requer localização comercial.');
   if(x.transferFromDepot!==undefined&&(x.transferFromDepot!==true||b.location!=='shelf'||!x.productId))fail(400,'Transferência requer um produto já cadastrado na prateleira comercial.');
-  if(b.location==='shelf'){
-   const target=count(x.quantity);
+  if(b.location==='shelf'||joint){
+   const target=joint&&x.quantity==null?p.shelf:count(x.quantity);
    if(x.transferFromDepot===true){const delta=target-p.shelf;if(delta<0)fail(400,'Para redução de saldo use conferência física ou registre a saída; transferência não é venda.');if(delta>p.closed*p.perBox+p.open+p.loose)fail(400,'O depósito não possui saldo suficiente para essa transferência. Confira o saldo ou registre apenas os produtos ainda não inventariados.');if(delta){const beforeBalance=balance(after);after=move(after,'replenish',delta,'pack','');if(balance(after)!==beforeBalance)fail(409,'Transferência não preservou o estoque geral.');}}
    if(x.transferSource!==undefined){
     if(x.transferFromDepot||p.lot||!x.transferSource||!uid(x.transferSource.id)||ids.has(x.transferSource.id))fail(400,'Selecione um registro de origem distinto para a transferência sem lote identificado.');
@@ -65,25 +67,28 @@ export async function photoInventory(req,env,s,h){
      q.push(stmt(env,'INSERT INTO movements VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',b.batchId+'-transfer-'+i,b.batchId,src.id,s.id,s.name,'adjust','base',qty,'','Transferência interna para exposição — registro sem lote físico identificado; destino '+p.id,srcRow.revision,srcRow.data,JSON.stringify(reduced),date));
     }
    }
+   if(!joint||x.quantity!=null){
    after.shelf=target;
    after.shelfConfirmedAt=date; // Explicitly confirmed, including zero; depot counts never set this field.
    after.shelfCountedAt=b.capturedAt;
-   if(x.strips!=null){after.strips=count(x.strips);if(after.strips&&!p.fraction)fail(400,'Confirme apresentação fracionável para contar cartelas.');after.stripsCountedAt=b.capturedAt;}
    if(after.shelf>0||x.capacity!=null){
     const cap=x.capacity==null?after.shelf:count(x.capacity,10000);
     if(cap<after.shelf||cap<1)fail(400,'Capacidade não pode ser menor que o saldo confirmado.');
     // Keep a prior confirmed layout when only recounting a lower balance.
     if(x.capacity!=null||!p.shelfProfile||after.shelf>p.shelfProfile.capacity)after.shelfProfile={capacity:cap,source:x.capacity!=null?'visible-space':'observed-count',observedAt:date};
    }
-  }else{
-   if(scope!=='loose'){after.closed=count(x.closed);after.open=count(x.open);after.openBoxes=after.open?null:[];after.depotBulkCountedAt=b.capturedAt;}
-   if(scope!=='bulk'){after.loose=count(x.loose);after.depotLooseCountedAt=b.capturedAt;}
+   }
+   if(x.strips!=null){after.strips=count(x.strips);if(after.strips&&!p.fraction)fail(400,'Confirme apresentação fracionável para contar cartelas.');after.stripsCountedAt=b.capturedAt;}
+  }
+  if(b.location==='depot'||joint){
+   if(scope!=='loose'){if(!joint||x.closed!=null)after.closed=count(x.closed);if(!joint||x.open!=null){after.open=count(x.open);after.openBoxes=after.open?null:[];}if(!joint||x.closed!=null&&x.open!=null)after.depotBulkCountedAt=b.capturedAt;}
+   if(scope!=='bulk'&&(!joint||x.loose!=null)){after.loose=count(x.loose);after.depotLooseCountedAt=b.capturedAt;}
   }
   after=product(after,p.id);
   const a=JSON.stringify(after);
-  q.push(stmt(env,'INSERT INTO movements VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',b.batchId+'-'+i,b.batchId,p.id,s.id,s.name,x.productId?'adjust':'create','base',Math.abs(balance(after)-balance(p)),'','Inventário físico por '+(b.location==='shelf'?'prateleira':'depósito')+' — '+(source==='video'?'vídeo':source==='manual'?'manual':'fotografia')+' — contagem confirmada'+(x.transferFromDepot||x.transferSource?' — transferência interna do depósito para exposição':'')+(x.metadata?' — dados cadastrais conferidos':''),row.revision,row.data,a,date));
+  q.push(stmt(env,'INSERT INTO movements VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',b.batchId+'-'+i,b.batchId,p.id,s.id,s.name,x.productId?'adjust':'create','base',Math.abs(balance(after)-balance(p)),'','Inventário físico por '+(joint?'prateleira comercial e estoque':b.location==='shelf'?'prateleira':'depósito')+' — '+(source==='video'?'vídeo':source==='manual'?'manual':'fotografia')+' — contagem confirmada'+(x.transferFromDepot||x.transferSource?' — transferência interna do depósito para exposição':'')+(x.metadata?' — dados cadastrais conferidos':''),row.revision,row.data,a,date));
  }
- const reconcileIndex=b.location==='shelf'?q.length:-1;if(reconcileIndex>=0)q.push(reconcileCountStatement(env,stmt,b.batchId,date));
+ const reconcileIndex=(b.location==='shelf'||joint&&b.rows.some(x=>x.quantity!=null||x.strips!=null))?q.length:-1;if(reconcileIndex>=0)q.push(reconcileCountStatement(env,stmt,b.batchId,date));
  q.push(stmt(env,'DELETE FROM operational_reset_guard'));
  let results;try{results=await env.DB.batch(q)}catch(err){const previous=await one(env,'SELECT * FROM batches WHERE id=?',b.batchId);if(previous?.actor_id===s.id&&previous.payload===payload)return result({ok:true,replayed:true});fail(409,'O estoque ou uma venda mudou durante a contagem, ou o lote já existe. Nenhum item deste grupo foi alterado; atualize e reconte.');}
  return result({ok:true,count:b.rows.length,reconciled:reconcileIndex<0?0:Number(results?.[reconcileIndex]?.meta?.changes||0)},201);

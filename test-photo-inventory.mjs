@@ -45,6 +45,22 @@ assert.equal(buildPurchasePlan([never],[],[],[],[],'2026-12-02')[0].replenish,nu
 assert.equal(buildPurchasePlan([zero],[],[],[],[],'2026-12-02')[0].replenish,2);
 assert.equal(buildPurchasePlan([zero,partial],[],[],[],[],'2026-12-02')[0].shelfConfirmed,false);
 const photo=readFileSync('src/photo-inventory.mjs','utf8'),worker=readFileSync('src/worker.mjs','utf8');
-assert.ok(photo.includes('after.shelf=count(x.quantity);\n   after.shelfConfirmedAt=date;'));
+assert.match(photo,/const target=joint&&x\.quantity==null\?p\.shelf:count\(x\.quantity\);/);
+assert.match(photo,/after\.shelf=target;\s*after\.shelfConfirmedAt=date;/);
 assert.ok(worker.includes('p.shelfConfirmedAt=b.shelfConfirmedAt;'));
 console.log('SHELF_CONFIRMATION=true; unknown vs counted zero, partial lot coverage, expired lots excluded, same total stock, server/browser/purchase parity.');
+
+const {photoInventory}=await import('./src/photo-inventory.mjs');
+const nowDate=new Date().toISOString(), previous={...p,fraction:true,shelf:8,strips:5,closed:2,open:3,loose:4,openBoxes:[3]};
+async function manualCount(values){
+ let statements=[];
+ const body={batchId:'batch-manual',confirmed:true,location:'both',scope:'all',source:'manual',capturedAt:nowDate,rows:[{productId:previous.id,expectedRevision:4,...values}]};
+ const h={allow(){},body:async()=>body,result:v=>v,fail:(status,message)=>{throw Error(message)},stmt:(env,sql,...args)=>({sql,args}),one:async(env,sql)=>sql.includes('FROM products')?{revision:4,updated_at:nowDate,data:JSON.stringify(previous)}:null,text:x=>String(x??''),now:()=>nowDate,product:x=>x,classification:async()=> 'unknown',validGTIN:()=>true,uid:()=>true};
+ await photoInventory({method:'POST'},{DB:{batch:async q=>{statements=q;return q.map(()=>({meta:{changes:0}}));}}},{id:'staff',name:'Teste'},h);
+ return JSON.parse(statements.find(x=>x.sql.startsWith('INSERT INTO movements')).args[12]);
+}
+const jointCount=await manualCount({quantity:0,strips:7,loose:9});
+assert.equal(jointCount.shelf,0);assert.equal(jointCount.strips,7);assert.equal(jointCount.loose,9);assert.equal(jointCount.closed,2);assert.equal(jointCount.open,3);assert.equal(jointCount.shelfConfirmedAt,nowDate);
+const depotOnly=await manualCount({closed:0});assert.equal(depotOnly.closed,0);assert.equal(depotOnly.shelf,8);assert.equal(depotOnly.strips,5);assert.equal(depotOnly.shelfConfirmedAt,undefined);
+await assert.rejects(()=>manualCount({}),/pelo menos uma quantidade/);
+console.log('MANUAL_JOINT_COUNT=true; two areas, omitted values preserved, explicit zero, audit movement.');

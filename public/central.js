@@ -508,12 +508,49 @@ async function inventoryVideoFile(file){
  const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('Falha ao ler vídeo.'));reader.readAsDataURL(file);});
  return {mimeType,data};
 }
+
+async function manualInventoryView(){
+ if(!has('stock.adjust')||!has('stock.read'))throw Error('Sem permissão.');
+ render('<h2>Conferência manual</h2>'+field('manualSearch','Pesquisar medicamento','','search','autocomplete="off"')+'<div id="manualMatches">Digite o nome do produto.</div>');
+ const v=viewVersion;await refresh();if(v!==viewVersion)return;
+ const norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+ function draw(){
+  const query=norm(val('manualSearch')),items=query?db.products.filter(p=>norm([p.name,p.active,p.strength,p.lab,p.form,p.code].join(' ')).includes(query)).slice(0,40):[];
+  $('manualMatches').innerHTML=items.map((p,i)=>'<section><b>'+e([p.name,p.strength,p.lab,p.form].filter(Boolean).join(' · '))+'</b><p>'+e('Lote: '+(p.lot||'A conferir')+' · Validade: '+(p.expiry||'A conferir'))+'</p><button class="wide" data-manual-item="'+i+'">Conferir quantidades</button></section>').join('')+(query&&!items.length?'<p>Nenhum cadastro localizado.</p>':'')+(query&&has('stock.receive')?'<button class="secondary wide" id="manualNew">Adicionar novo produto</button>':'');
+  $('manualMatches').querySelectorAll('[data-manual-item]').forEach(el=>el.onclick=run(()=>navOpen(()=>manualInventoryProduct(items[Number(el.dataset.manualItem)].id))));
+  if($('manualNew'))bind('manualNew',async()=>{const name=val('manualSearch').trim();await navOpen(()=>manualInventoryNew(name));});
+ }
+ $('manualSearch').oninput=draw;draw();
+}
+function manualInventoryNew(name){
+ render('<h2>Adicionar produto</h2><p>'+e(name)+'</p><p>Onde o produto foi encontrado?</p><button id="manualNewShelf" class="wide">Prateleira comercial</button><button id="manualNewDepot" class="wide">Prateleira de estoque</button>');
+ const start=async location=>{const {capturedAt}=await api('inventory/photo-count');await refresh();await navOpen(()=>photoInventoryReview(location,capturedAt,structuredClone(db.products),[{name}], 'manual','all'));};
+ bind('manualNewShelf',()=>start('shelf'));bind('manualNewDepot',()=>start('depot'));
+}
+async function manualInventoryProduct(id){
+ const {capturedAt}=await api('inventory/photo-count');await refresh();const p=db.products.find(x=>x.id===id);if(!p)throw Error('Produto não localizado; pesquise novamente.');
+ const numberField=(k,label,current)=>field(k,label,'','number','min="0" max="100000" step="1" inputmode="numeric" placeholder="'+e(String(current))+'"')+'<p class="muted">Registrado: '+e(String(current))+'</p>';
+ render('<h2>'+e(p.name)+'</h2><p>'+e([p.strength,p.lab,p.form,p.lot?'Lote '+p.lot:'Lote a conferir','Val. '+(p.expiry||'a conferir')].filter(Boolean).join(' · '))+'</p><p>Digite o total físico. Campo vazio conserva o saldo anterior; zero confirma ausência. Não conte cartelas dentro de caixas fechadas.</p><section><h3>Prateleira comercial</h3>'+numberField('mcQuantity','Caixas comerciais fechadas',p.shelf)+numberField('mcStrips','Cartelas avulsas',p.strips)+'</section><section><h3>Prateleira de estoque</h3>'+numberField('mcClosed','Caixas grandes do fornecedor',p.closed)+numberField('mcOpen','Embalagens dentro de caixas grandes abertas',p.open)+numberField('mcLoose','Caixas comerciais avulsas no depósito',p.loose)+'</section><p class="muted">Para transferir mercadorias sem alterar o saldo geral, use Repor prateleira.</p><button id="mcSave" class="wide">Salvar conferência</button>');
+ let pending=null;
+ bind('mcSave',async()=>{
+  const item={productId:p.id,expectedRevision:p.revision};
+  for(const [id,k] of [['mcQuantity','quantity'],['mcStrips','strips'],['mcClosed','closed'],['mcOpen','open'],['mcLoose','loose']]){const value=val(id);if(value==='')continue;const n=Number(value);if(!Number.isSafeInteger(n)||n<0||n>100000)throw Error('Informe uma quantidade inteira válida.');item[k]=n;}
+  if(Object.keys(item).length===2)throw Error('Informe pelo menos uma quantidade.');
+  const payload={location:'both',scope:'all',source:'manual',capturedAt,confirmed:true,rows:[item]},fingerprint=JSON.stringify(payload);
+  if(pending&&pending.fingerprint!==fingerprint)throw Error('Repita os dados da tentativa anterior ou reabra o produto.');
+  pending??={fingerprint,batchId:crypto.randomUUID()};
+  const btn=$('mcSave');btn.disabled=true;
+  try{await api('inventory/photo-count',{...payload,batchId:pending.batchId});await navBack();notify('Conferência salva. Pesquise o próximo medicamento.');void pollStock();}
+  catch(err){if([400,403,409].includes(err.status))pending=null;throw err;}finally{btn.disabled=false;}
+ });
+}
+
 async function photoInventoryView(fixedLocation=null){
  if(!has('stock.adjust')||!has('stock.read'))throw Error('Sem permissão.');
  if(fixedLocation!==null&&!['shelf','depot-loose'].includes(fixedLocation))throw Error('Localização inválida.');
  const areaTitle=fixedLocation==='shelf'?'Prateleira comercial':fixedLocation==='depot-loose'?'Prateleira do estoque':'Inventário inteligente';
  const locationControl=fixedLocation?'<p class="ok">Localização: '+e(areaTitle)+'</p><input type="hidden" id="countLocation" value="'+e(fixedLocation)+'">':sel('countLocation','Localização',[['shelf','Prateleira comercial — atendimento'],['depot-loose','Prateleira do estoque — avulsos'],['depot-bulk','Depósito — caixas e fardos'],['depot','Depósito completo']],'shelf');
- render('<h2>'+e(areaTitle)+'</h2>'+locationControl+'<p>Ambas as prateleiras fazem parte do estoque geral. Para mercadorias transferidas do depósito para exposição, use Repor prateleira antes da conferência; a transferência não altera o saldo geral. O inventário conta somente a área escolhida e não transfere automaticamente saldos de outra área.</p>'+'<p>Filme devagar de frente e de lado; aproxime lote e validade de cada grupo. Confira embalagens ocultas. Faça uma seção pequena por vez. Conte o total do lote na área selecionada, não apenas o trecho filmado. Não filme pessoas ou dados pessoais.</p><label class="check">Confirmo que as imagens e vídeos não contêm dados pessoais ou de pacientes<input id="countConsent" type="checkbox"></label><div class="grid"><button id="countCamera">Fotografar</button><button id="countVideo">Filmar</button><button id="countAttach" class="secondary">Anexar foto</button><button id="countVideoAttach" class="secondary">Anexar vídeo</button></div><input hidden id="countPhoto" type="file" accept="image/*" capture="environment"><input hidden id="countFile" type="file" accept="image/*"><input hidden id="countVideoFile" type="file" accept="video/*" capture="environment"><input hidden id="countVideoUpload" type="file" accept="video/*,.mov,.mp4,.webm"><p class="muted">Vídeos de até 45 segundos e 8 MB. Para áreas grandes, use trechos separados sem sobreposição ou fotografias.</p><button id="countManual" class="secondary wide">Conferir sem mídia</button><p id="countStatus" role="status"></p>');
+ render('<h2>'+e(areaTitle)+'</h2><button id="countManual" class="wide">Pesquisar medicamento e conferir manualmente</button><details><summary>Inventário por foto ou vídeo</summary>'+locationControl+'<p>Ambas as prateleiras fazem parte do estoque geral. Para mercadorias transferidas do depósito para exposição, use Repor prateleira antes da conferência; a transferência não altera o saldo geral. O inventário conta somente a área escolhida e não transfere automaticamente saldos de outra área.</p>'+'<p>Filme devagar de frente e de lado; aproxime lote e validade de cada grupo. Confira embalagens ocultas. Faça uma seção pequena por vez. Conte o total do lote na área selecionada, não apenas o trecho filmado. Não filme pessoas ou dados pessoais.</p><label class="check">Confirmo que as imagens e vídeos não contêm dados pessoais ou de pacientes<input id="countConsent" type="checkbox"></label><div class="grid"><button id="countCamera">Fotografar</button><button id="countVideo">Filmar</button><button id="countAttach" class="secondary">Anexar foto</button><button id="countVideoAttach" class="secondary">Anexar vídeo</button></div><input hidden id="countPhoto" type="file" accept="image/*" capture="environment"><input hidden id="countFile" type="file" accept="image/*"><input hidden id="countVideoFile" type="file" accept="video/*" capture="environment"><input hidden id="countVideoUpload" type="file" accept="video/*,.mov,.mp4,.webm"><p class="muted">Vídeos de até 45 segundos e 8 MB. Para áreas grandes, use trechos separados sem sobreposição ou fotografias.</p><p id="countStatus" role="status"></p></details>');
  const v=viewVersion;let busy=false,session=null;
  const prepare=async()=>{const {capturedAt}=await api('inventory/photo-count');await refresh();if(v!==viewVersion)return null;return {capturedAt,snapshot:structuredClone(db.products)};};
  const consent=()=>{if(!$('countConsent').checked)throw Error('Confirme a ausência de dados pessoais antes de enviar ao Gemini.');};
@@ -525,9 +562,9 @@ async function photoInventoryView(fixedLocation=null){
   await navOpen(()=>photoInventoryReview(location,capturedAt,snapshot,rows,source,scope,warnings));
  }finally{busy=false;if(v===viewVersion)$('countStatus').textContent='';}};
  const inputs=[['countCamera','countPhoto','photo'],['countAttach','countFile','photo'],['countVideo','countVideoFile','video'],['countVideoAttach','countVideoUpload','video']];
- for(const [button] of inputs)$(button).disabled=true;$('countManual').disabled=true;session=await prepare();if(v!==viewVersion||!session)return;
+ bind('countManual',()=>navOpen(manualInventoryView));for(const [button] of inputs)$(button).disabled=true;session=await prepare();if(v!==viewVersion||!session)return;
  for(const [button,id,source] of inputs){$(button).disabled=false;bind(button,()=>{consent();$(id).click();});$(id).onchange=run(async ev=>{const file=ev.target.files[0];ev.target.value='';if(file)await start(file,source)});}
- $('countManual').disabled=false;bind('countManual',()=>start(null,'manual'));
+
 }
 function photoInventoryReview(location,capturedAt,snapshot,recognized,source='photo',scope='all',warnings=[]){
  const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
