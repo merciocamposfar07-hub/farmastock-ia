@@ -48,7 +48,7 @@ jobs:
           node test-practical-stock.mjs
           node test-photo-inventory.mjs
           node test-video-inventory.mjs
-          # Acessos independentes das prateleiras e transferência sem alteração do estoque geral.
+          # Valida acessos das prateleiras, edição e transferência sem lote e baixa manual.
           node test-pharma-inventory.mjs
           # Revisao do lote opcional e excedentes: testes de inventario e recebimento acima.
           node test-gemini-vision.mjs
