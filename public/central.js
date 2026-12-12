@@ -330,7 +330,7 @@ function stockPlan(products,forecast,date){
 // Read-only reports: exact physical balance across the same commercial presentation, not the valid-only balance.
 function reportPhysicalGroups(products){
  const groups=new Map();for(const p of products){const key=p.code||JSON.stringify([p.name,p.lab,p.strength,p.form,p.perBox,p.stripsPerPack,p.pillsPerStrip]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(p);}
- return [...groups.values()].map(ps=>{const p=ps[0],base=p.stripsPerPack*p.pillsPerStrip;return {...p,physical:ps.reduce((n,q)=>n+Core.balance(q),0),base,min:Math.max(1,...ps.map(q=>Number(q.min)||0)),lots:ps};});
+ return [...groups.values()].map(ps=>{const p=ps[0],base=p.stripsPerPack*p.pillsPerStrip;return {...p,physical:ps.some(q=>Core.balance(q)===null||q.manualUncounted?.length)?null:ps.reduce((n,q)=>n+Core.balance(q),0),base,min:Math.max(1,...ps.map(q=>Number(q.min)||0)),lots:ps};});
 }
 function reportPhysicalSelection(products,kind){
  return reportPhysicalGroups(products).filter(g=>kind==='zero'?g.physical===0:g.physical>0&&g.physical<=g.min*g.base).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));

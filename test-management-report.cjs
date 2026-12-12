@@ -16,13 +16,18 @@ const active=ctx.receiptHistoryRows(posted,archivedRows);assert.equal(active.len
 const audit=ctx.receiptHistoryRows(posted,archivedRows,true);assert.equal(audit.length,4);assert.ok(audit.some(x=>x.batchId==='discarded'&&x.status==='Descartado — duplicidade confirmada'));assert.ok(!audit.some(x=>x.active));console.log('ACTIVE_RECEIPT_HISTORY=true; discarded, canceled and converted rows excluded from active list and exports, separately retained for administrative audit.');
 
 const source=src,cs=source.indexOf('function reportCurrentStock('),ce=source.indexOf('function downloadStockPdf(',cs),hs=source.indexOf('function reportPhysicalGroups('),he=source.indexOf('function reportCategoryRows(',hs);
-const helpers=new Function('Core',source.slice(cs,ce)+source.slice(hs,he)+';return {reportCurrentStock,reportPhysicalSelection};')({balance:p=>p.closed*p.perBox*p.stripsPerPack*p.pillsPerStrip+(p.open+p.loose+p.shelf)*p.stripsPerPack*p.pillsPerStrip+p.strips*p.pillsPerStrip});
+const helpers=new Function('Core',source.slice(cs,ce)+source.slice(hs,he)+';return {reportCurrentStock,reportPhysicalSelection};')(require('./public/core.js'));
 const p=(name,code,n,extra={})=>({name,code,lab:'Teste',strength:'50 mg',form:'comp',closed:0,perBox:50,open:0,loose:0,shelf:n,strips:0,stripsPerPack:2,pillsPerStrip:10,min:2,...extra});
 const stock=[p('A','1',0),p('A','1',8),p('B','2',0),p('C','3',1),p('D','4',0,{strips:1}),p('E','5',0,{expiry:'2020-01-01',closed:1})];
 assert.deepEqual(helpers.reportCurrentStock(stock).map(p=>p.name),['A','C','D','E']);
 assert.deepEqual(helpers.reportPhysicalSelection(stock,'zero').map(p=>p.name),['B']);
 assert.deepEqual(helpers.reportPhysicalSelection(stock,'low').map(p=>p.name),['C','D']);
 assert.equal(helpers.reportPhysicalSelection([...stock,p('B','2',3)],'zero').length,0);
+const pending=p('F','6',0,{manualInventory:true,perBox:null,stripsPerPack:null,pillsPerStrip:null,depotStrips:12,manualUncounted:['shelf']});
+assert.deepEqual(helpers.reportCurrentStock([pending]).map(p=>p.name),['F']);
+assert.equal(helpers.reportPhysicalSelection([pending],'zero').length,0);
+assert.equal(helpers.reportPhysicalSelection([pending],'low').length,0);
+assert.deepEqual(helpers.reportCurrentStock([p('G','7',0,{depotStrips:2})]).map(p=>p.name),['G']);
 assert.ok(source.includes('downloadStockPdf(products));'));assert.ok(source.includes('data-section-pdf'));assert.ok(source.includes('reportCategoryRows'));
 const monitor=fs.readFileSync('public/completion.js','utf8'),turn=fs.readFileSync('public/turnover.js','utf8');
 for(const token of ['highTurn','lowTurn','noTurn','monitorTurn','reportPhysicalSelection'])assert.ok(monitor.includes(token));

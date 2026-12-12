@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: conferência manual unificada — campos opcionais, cartelas por área e conversões não presumidas (2026-12-12).
+# Homologação: relatórios com saldo físico e conversões desconhecidas — regressão nº 223 (2026-12-12).
 on:
   workflow_dispatch:
   push:
