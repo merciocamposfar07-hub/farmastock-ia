@@ -21,7 +21,7 @@ export function buildIntelligentAlerts(products,plan,rotation,date,reads=new Set
   if(g.remaining!==null&&g.mean>0&&g.remaining<=7)add('forecast',p,g,{detail:purchaseDetail(g),short:'falta em '+g.remaining+'d; comprar '+g.suggested+' emb.'+(g.provisional?' (estimativa)':''),period:date,provisional:g.provisional});
  }
  const ranked=plan.filter(g=>g.days>=7&&g.mean>0).sort((a,b)=>b.mean-a.mean),upper=ranked[Math.ceil(ranked.length*.2)-1]?.mean,lower=ranked[Math.floor(ranked.length*.8)]?.mean;
- for(const r of rotation){const p=productsById.get(r.lots[0]?.id),g=p&&plans.get(key(p));if(!g)continue;
+ for(const r of rotation){const p=productsById.get(r.lots[0]?.id),g=p&&plans.get(key(p));if(!g||g.pendingData)continue;
   let type={'Alto giro':'highTurn','Baixo giro':'lowTurn','Sem vendas registradas':'noTurn','Sem giro observado':'noTurn'}[r.status],provisional=r.demandSource==='counts'||r.demandSource==='hybrid',mean=r.mean===null?null:round(r.mean/30),period=date.slice(0,7),basis=provisional?'Consumo estimado por conferências; '+Math.round(r.countDays||0)+' dias observados.':'Três meses completos; média mensal '+(r.mean??0).toFixed(2)+' emb.';
   if(!type&&r.status==='Histórico insuficiente'){
    if((g.zeroObserved||!g.demandSource&&g.days>=30)&&g.mean===0&&g.stock>0){type='noTurn';provisional=true;basis=g.zeroObserved?'Sem consumo observado nas conferências em 30 dias.':'Sem saída registrada em 30 dias.';mean=0;}

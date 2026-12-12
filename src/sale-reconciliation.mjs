@@ -6,7 +6,7 @@ export function reconcileCountStatement(env,stmt,batchId,at){
 export async function pendingDemandAvailable(env,stmt){return !!await stmt(env,"SELECT name FROM sqlite_master WHERE type='view' AND name='pending_sale_matches'").first();}
 
 import '../public/product-identity.js';
-import {move,balance} from './core.mjs';
+import {move,balance,conversionReady} from './core.mjs';
 const I=globalThis.FarmaIdentity;
 const blocked=p=>/\b(controlad[oa]s?|psicotropic[oa]s?|entorpecentes?|antimicrobian[oa]s?|antibiotic[oa]s?)\b/i.test([p.classification,p.name,p.form].join(' '));
 // Accounting allocation only: not proof of the physical lot or transfer.
@@ -16,7 +16,7 @@ export function planSaleDebit(s,rows,date){
  if(!matches.length||matches.some(blocked)||s.unit==='strip'&&matches.some(p=>!p.fraction))return {matches,allocations:[]};
  const counted=p=>Date.parse(s.unit==='strip'?p.stripsCountedAt:p.shelfCountedAt)>Date.parse(s.created_at);
  if(matches.some(counted))return {matches,allocations:[],physical:true,allCounted:matches.every(counted)};
- const eligible=matches.filter(p=>p.expiry>=date).sort((a,b)=>a.expiry.localeCompare(b.expiry)||a.lot.localeCompare(b.lot)||a.id.localeCompare(b.id));
+ const eligible=matches.filter(p=>p.expiry>=date&&conversionReady(p)).sort((a,b)=>a.expiry.localeCompare(b.expiry)||a.lot.localeCompare(b.lot)||a.id.localeCompare(b.id));
  const depotFresh=p=>Date.parse(p.depotBulkCountedAt)>Date.parse(s.created_at)||Date.parse(p.depotLooseCountedAt)>Date.parse(s.created_at);
  const available=p=>s.unit==='strip'?p.strips:p.shelf+(depotFresh(p)?0:p.loose+p.open+p.closed*p.perBox);
  if(eligible.reduce((n,p)=>n+available(p),0)<s.qty)return {matches,allocations:[]};

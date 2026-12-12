@@ -23,9 +23,9 @@ export function deriveCountDemand(rows,pending=[],now=Date.now()){
    if(m.type==='metadata'&&units(before)!==units(after)){state.anchor=null;state.positive=false;}
    continue;
   }
-  const delta=b-a,physical=['closed','open','loose','shelf','strips'].some(f=>before[f]!==after[f]);
+  const delta=b-a,physical=['closed','open','loose','shelf','strips','depotStrips'].some(f=>before[f]!==after[f]);
   if(!physical&&(before.min!==after.min||before.target!==after.target))continue;
-  if(excluded(m.reason)||units(before)!==units(after)||after.expiry<new Date(t-3*3600000).toISOString().slice(0,10)){
+  if(excluded(m.reason)||!after.expiry||['perBox','stripsPerPack','pillsPerStrip'].some(k=>before[k]!==after[k])||units(before)!==units(after)||after.expiry<new Date(t-3*3600000).toISOString().slice(0,10)){
    state.anchor=null;state.positive=false;state.rupture=false;continue;
   }
   const start=state.anchor;

@@ -22,7 +22,7 @@ export async function photoInventory(req,env,s,h){
  const count=(x,max=100000)=>{if(!Number.isSafeInteger(x)||x<0||x>max)fail(400,'Quantidade física inválida.');return x;};
  for(let i=0;i<b.rows.length;i++){
   const x=b.rows[i];if(!x||typeof x!=='object')fail(400,'Linha inválida.');
-  if(joint&&(!x.productId||!['quantity','strips','closed','open','loose'].some(k=>x[k]!=null)))fail(400,'Selecione um cadastro e informe pelo menos uma quantidade.');
+  if(joint&&!x.newProduct&&!x.metadata&&!['quantity','strips','closed','open','loose','depotStrips'].some(k=>x[k]!=null))fail(400,'Informe pelo menos uma quantidade ou alteração cadastral.');
   let p,row;
   if(x.productId){
    if(!uid(x.productId)||ids.has(x.productId))fail(400,'Consolide o mesmo lote em uma única linha.');
@@ -31,9 +31,9 @@ export async function photoInventory(req,env,s,h){
    p=JSON.parse(row.data);
   }else{
    allow(s,'stock.receive');
-   const n=x.newProduct;if(!n||!text(n.name)||!['commercial','popular','both'].includes(n.salesUse)||n.code&&!validGTIN(n.code))fail(400,'Confirme nome, validade e modalidade do novo produto.');
+   const n=x.newProduct;if(!n||!text(n.name)||(!joint&&!['commercial','popular','both'].includes(n.salesUse))||n.code&&!validGTIN(n.code))fail(400,'Informe o nome do medicamento e confira os dados preenchidos.');
    const id=crypto.randomUUID();
-   p=product({...n,classification:text(n.classification)||'Medicamento (categoria a confirmar)',shelfCountedAt:undefined,stripsCountedAt:undefined,depotBulkCountedAt:undefined,depotLooseCountedAt:undefined,shelfConfirmedAt:undefined,shelfProfile:undefined,popular:'unknown',closed:0,open:0,openBoxes:[],loose:0,shelf:0,strips:0,min:0,target:0},id);
+   p=product({...n,...(joint?{manualInventory:true,manualUncounted:['shelf','strips','closed','open','loose','depotStrips'],depotStrips:0}:{}),classification:joint?text(n.classification):text(n.classification)||'Medicamento (categoria a confirmar)',shelfCountedAt:undefined,stripsCountedAt:undefined,depotBulkCountedAt:undefined,depotLooseCountedAt:undefined,shelfConfirmedAt:undefined,shelfProfile:undefined,popular:'unknown',closed:0,open:0,openBoxes:[],loose:0,shelf:0,strips:0,min:0,target:0},id);
    try{p.popular=await classification(env,p.code,p.popular);}catch{p.popular='unknown';}
    const z=JSON.stringify(p);
    // The conditional insertion plus movement_revision trigger prevents a concurrent duplicate.
@@ -47,7 +47,12 @@ export async function photoInventory(req,env,s,h){
   // sale recorded after the start of the count, inside the same transaction.
   q.push(stmt(env,"INSERT INTO operational_reset_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM pending_sales ps WHERE ps.created_at>=? AND ((?<>'' AND ps.code=?) OR upper(ps.name)=upper(?)) AND NOT EXISTS(SELECT 1 FROM operation_cancellations c WHERE c.batch_id=ps.batch_id)) THEN 0 ELSE 1 END",b.capturedAt,p.code,p.code,p.name));
   let after={...p};
-  if(x.metadata!==undefined){if(!x.productId||!x.metadata||typeof x.metadata!=='object'||Object.keys(x.metadata).some(k=>!['expiry','classification','salesUse'].includes(k))||!['commercial','popular','both'].includes(x.metadata.salesUse)||!text(x.metadata.expiry))fail(400,'Confirme os dados editados.');after=product({...after,expiry:text(x.metadata.expiry),classification:text(x.metadata.classification)||'Medicamento (categoria a confirmar)',salesUse:x.metadata.salesUse},p.id);}
+  if(joint&&x.metadata!==undefined){
+   if(!x.productId||!x.metadata||typeof x.metadata!=='object'||Array.isArray(x.metadata)||Object.keys(x.metadata).some(k=>!['name','active','strength','lab','form','code','lot','expiry','manufacture','classification','salesUse','perBox','stripsPerPack','pillsPerStrip','fraction'].includes(k)))fail(400,'Dados cadastrais inválidos.');
+   if(x.metadata.code&&!validGTIN(x.metadata.code))fail(400,'EAN inválido; deixe em branco se desconhecido.');
+   after=product({...after,...x.metadata,manualInventory:true},p.id);
+   if(after.code!==p.code){try{after.popular=await classification(env,after.code,'unknown');}catch{after.popular='unknown';}}
+  }else if(x.metadata!==undefined){if(!x.productId||!x.metadata||typeof x.metadata!=='object'||Object.keys(x.metadata).some(k=>!['expiry','classification','salesUse'].includes(k))||!['commercial','popular','both'].includes(x.metadata.salesUse)||!text(x.metadata.expiry))fail(400,'Confirme os dados editados.');after=product({...after,expiry:text(x.metadata.expiry),classification:text(x.metadata.classification)||'Medicamento (categoria a confirmar)',salesUse:x.metadata.salesUse},p.id);}
   if(x.transferSource!==undefined&&b.location!=='shelf')fail(400,'Transferência para exposição requer localização comercial.');
   if(x.transferFromDepot!==undefined&&(x.transferFromDepot!==true||b.location!=='shelf'||!x.productId))fail(400,'Transferência requer um produto já cadastrado na prateleira comercial.');
   if(b.location==='shelf'||joint){
@@ -78,15 +83,20 @@ export async function photoInventory(req,env,s,h){
     if(x.capacity!=null||!p.shelfProfile||after.shelf>p.shelfProfile.capacity)after.shelfProfile={capacity:cap,source:x.capacity!=null?'visible-space':'observed-count',observedAt:date};
    }
    }
-   if(x.strips!=null){after.strips=count(x.strips);if(after.strips&&!p.fraction)fail(400,'Confirme apresentação fracionável para contar cartelas.');after.stripsCountedAt=b.capturedAt;}
+   if(x.strips!=null){after.strips=count(x.strips);if(after.strips&&!p.fraction&&!joint)fail(400,'Confirme apresentação fracionável para contar cartelas.');after.stripsCountedAt=b.capturedAt;}
   }
   if(b.location==='depot'||joint){
    if(scope!=='loose'){if(!joint||x.closed!=null)after.closed=count(x.closed);if(!joint||x.open!=null){after.open=count(x.open);after.openBoxes=after.open?null:[];}if(!joint||x.closed!=null&&x.open!=null)after.depotBulkCountedAt=b.capturedAt;}
    if(scope!=='bulk'&&(!joint||x.loose!=null)){after.loose=count(x.loose);after.depotLooseCountedAt=b.capturedAt;}
   }
+  if(joint&&x.depotStrips!=null)after.depotStrips=count(x.depotStrips);
+  if(after.manualUncounted){const confirmed=new Set();if(b.location==='shelf'||joint){if(x.quantity!=null)confirmed.add('shelf');if(x.strips!=null)confirmed.add('strips');}if(b.location==='depot'||joint){for(const k of ['closed','open','loose','depotStrips'])if(x[k]!=null)confirmed.add(k);}after.manualUncounted=after.manualUncounted.filter(k=>!confirmed.has(k));}
   after=product(after,p.id);
   const a=JSON.stringify(after);
-  q.push(stmt(env,'INSERT INTO movements VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',b.batchId+'-'+i,b.batchId,p.id,s.id,s.name,x.productId?'adjust':'create','base',Math.abs(balance(after)-balance(p)),'','Inventário físico por '+(joint?'prateleira comercial e estoque':b.location==='shelf'?'prateleira':'depósito')+' — '+(source==='video'?'vídeo':source==='manual'?'manual':'fotografia')+' — contagem confirmada'+(x.transferFromDepot||x.transferSource?' — transferência interna do depósito para exposição':'')+(x.metadata?' — dados cadastrais conferidos':''),row.revision,row.data,a,date));
+  const beforeBase=balance(p),afterBase=balance(after);
+  const comparable=beforeBase!==null&&afterBase!==null&&['perBox','stripsPerPack','pillsPerStrip'].every(k=>p[k]===after[k]);
+  const auditQuantity=comparable?Math.abs(afterBase-beforeBase):0;
+  q.push(stmt(env,'INSERT INTO movements VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',b.batchId+'-'+i,b.batchId,p.id,s.id,s.name,x.productId?'adjust':'create',comparable?'base':'physical',auditQuantity,'','Inventário físico por '+(joint?'prateleira comercial e estoque':b.location==='shelf'?'prateleira':'depósito')+' — '+(source==='video'?'vídeo':source==='manual'?'manual':'fotografia')+' — contagem confirmada'+(x.transferFromDepot||x.transferSource?' — transferência interna do depósito para exposição':'')+(x.metadata?' — dados cadastrais conferidos':'')+(!comparable?' — conversão a conferir; quantidades físicas no registro':''),row.revision,row.data,a,date));
  }
  const reconcileIndex=(b.location==='shelf'||joint&&b.rows.some(x=>x.quantity!=null||x.strips!=null))?q.length:-1;if(reconcileIndex>=0)q.push(reconcileCountStatement(env,stmt,b.batchId,date));
  q.push(stmt(env,'DELETE FROM operational_reset_guard'));

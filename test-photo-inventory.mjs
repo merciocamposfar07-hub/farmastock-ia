@@ -61,6 +61,24 @@ async function manualCount(values){
 }
 const jointCount=await manualCount({quantity:0,strips:7,loose:9});
 assert.equal(jointCount.shelf,0);assert.equal(jointCount.strips,7);assert.equal(jointCount.loose,9);assert.equal(jointCount.closed,2);assert.equal(jointCount.open,3);assert.equal(jointCount.shelfConfirmedAt,nowDate);
-const depotOnly=await manualCount({closed:0});assert.equal(depotOnly.closed,0);assert.equal(depotOnly.shelf,8);assert.equal(depotOnly.strips,5);assert.equal(depotOnly.shelfConfirmedAt,undefined);
+const depotOnly=await manualCount({closed:0,depotStrips:11});assert.equal(depotOnly.depotStrips,11);assert.equal(depotOnly.strips,5);assert.equal(depotOnly.closed,0);assert.equal(depotOnly.shelf,8);assert.equal(depotOnly.strips,5);assert.equal(depotOnly.shelfConfirmedAt,undefined);
 await assert.rejects(()=>manualCount({}),/pelo menos uma quantidade/);
 console.log('MANUAL_JOINT_COUNT=true; two areas, omitted values preserved, explicit zero, audit movement.');
+
+const {balance,conversionReady,physicalStock,validate}=await import('./src/core.mjs');
+const unconverted={...previous,manualInventory:true,expiry:'',perBox:null,stripsPerPack:null,pillsPerStrip:null,depotStrips:12,min:0,target:0};
+assert.equal(balance(unconverted),null);assert.equal(physicalStock(unconverted),true);assert.equal(conversionReady(unconverted),false);validate(unconverted);
+assert.equal(balance({...previous,depotStrips:12})-balance(previous),12*previous.pillsPerStrip);
+const metadataOnly=await manualCount({metadata:{lab:'Outro laboratório',expiry:''}});assert.equal(metadataOnly.lab,'Outro laboratório');assert.equal(metadataOnly.expiry,'');assert.equal(metadataOnly.shelf,8);
+assert.equal(stockWarnings([unconverted],'2026-12-02').length,0);
+const pendingPlan=buildPurchasePlan([unconverted],[],[],[],[],'2026-12-02')[0];assert.equal(pendingPlan.stock,null);assert.equal(pendingPlan.suggested,0);
+console.log('MANUAL_OPTIONAL_FIELDS=true; unknown factors, physical stock, depot strips, metadata edits and guarded planning.');
+
+const workerText=readFileSync('src/worker.mjs','utf8');
+const normalizeProduct=new Function('Core','text','fail',workerText.slice(workerText.indexOf('function product(b,id)'),workerText.indexOf('function guideRecord'))+';return product;')(Core,x=>String(x??'').trim(),(status,message)=>{throw Error(message)});
+let created;
+const minimal={batchId:'manual-new',confirmed:true,location:'both',scope:'all',source:'manual',capturedAt:nowDate,rows:[{newProduct:{name:'Losartana'},quantity:8,strips:5,closed:2,depotStrips:12}]};
+const helpers={allow(){},body:async()=>minimal,result:v=>v,fail:(status,message)=>{throw Error(message)},stmt:(env,sql,...args)=>({sql,args}),one:async()=>null,text:x=>String(x??''),now:()=>nowDate,product:normalizeProduct,classification:async()=> 'unknown',validGTIN:()=>true,uid:()=>true};
+await photoInventory({method:'POST'},{DB:{batch:async q=>{created=JSON.parse(q.find(x=>x.sql.startsWith('INSERT INTO movements')).args[12]);return q.map(()=>({meta:{changes:0}}));}}},{id:'staff',name:'Teste'},helpers);
+assert.equal(created.name,'Losartana');assert.equal(created.expiry,'');assert.equal(created.perBox,null);assert.equal(created.stripsPerPack,null);assert.equal(created.pillsPerStrip,null);assert.equal(created.shelf,8);assert.equal(created.strips,5);assert.equal(created.depotStrips,12);assert.equal(created.closed,2);assert.deepEqual(created.manualUncounted,['open','loose']);assert.equal(balance(created),null);
+console.log('MANUAL_MINIMAL_CREATE=true; actual product normalization and separate physical counts.');
