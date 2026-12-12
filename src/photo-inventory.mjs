@@ -1,4 +1,6 @@
 import {move,balance} from './core.mjs';
+import '../public/product-identity.js';
+const identity=globalThis.FarmaIdentity;
 import {reconcileCountStatement} from './sale-reconciliation.mjs';
 // Absolute physical counts, not supplier receipts. Existing movement triggers
 // enforce revision checks and preserve audit history; one batch is atomic.
@@ -44,10 +46,25 @@ export async function photoInventory(req,env,s,h){
   q.push(stmt(env,"INSERT INTO operational_reset_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM pending_sales ps WHERE ps.created_at>=? AND ((?<>'' AND ps.code=?) OR upper(ps.name)=upper(?)) AND NOT EXISTS(SELECT 1 FROM operation_cancellations c WHERE c.batch_id=ps.batch_id)) THEN 0 ELSE 1 END",b.capturedAt,p.code,p.code,p.name));
   let after={...p};
   if(x.metadata!==undefined){if(!x.productId||!x.metadata||typeof x.metadata!=='object'||Object.keys(x.metadata).some(k=>!['expiry','classification','salesUse'].includes(k))||!['commercial','popular','both'].includes(x.metadata.salesUse)||!text(x.metadata.expiry))fail(400,'Confirme os dados editados.');after=product({...after,expiry:text(x.metadata.expiry),classification:text(x.metadata.classification)||'Medicamento (categoria a confirmar)',salesUse:x.metadata.salesUse},p.id);}
+  if(x.transferSource!==undefined&&b.location!=='shelf')fail(400,'Transferência para exposição requer localização comercial.');
   if(x.transferFromDepot!==undefined&&(x.transferFromDepot!==true||b.location!=='shelf'||!x.productId))fail(400,'Transferência requer um produto já cadastrado na prateleira comercial.');
   if(b.location==='shelf'){
    const target=count(x.quantity);
    if(x.transferFromDepot===true){const delta=target-p.shelf;if(delta<0)fail(400,'Para redução de saldo use conferência física ou registre a saída; transferência não é venda.');if(delta>p.closed*p.perBox+p.open+p.loose)fail(400,'O depósito não possui saldo suficiente para essa transferência. Confira o saldo ou registre apenas os produtos ainda não inventariados.');if(delta){const beforeBalance=balance(after);after=move(after,'replenish',delta,'pack','');if(balance(after)!==beforeBalance)fail(409,'Transferência não preservou o estoque geral.');}}
+   if(x.transferSource!==undefined){
+    if(x.transferFromDepot||p.lot||!x.transferSource||!uid(x.transferSource.id)||ids.has(x.transferSource.id))fail(400,'Selecione um registro de origem distinto para a transferência sem lote identificado.');
+    const srcRow=await one(env,'SELECT * FROM products WHERE id=?',x.transferSource.id);
+    if(!srcRow||srcRow.revision!==x.transferSource.revision||Date.parse(srcRow.updated_at)>t)fail(409,'Saldo do depósito alterado; reconte antes de transferir.');
+    const src=JSON.parse(srcRow.data),delta=target-p.shelf;
+    if(identity.name(src.name)!==identity.name(p.name)||identity.key(src)!==identity.key(p)||src.expiry!==after.expiry||src.stripsPerPack!==p.stripsPerPack||src.pillsPerStrip!==p.pillsPerStrip||delta<0||delta>src.closed*src.perBox+src.open+src.loose)fail(400,'Confira a apresentação, validade e quantidade disponível no depósito. Não é necessário informar o lote físico.');
+    ids.add(src.id);
+    if(delta){
+     const shifted=move(src,'replenish',delta,'pack','');shifted.shelf=src.shelf;
+     const reduced=product(shifted,src.id),qty=delta*src.stripsPerPack*src.pillsPerStrip;
+     if(balance(src)-balance(reduced)!==qty)fail(409,'Transferência inconsistente.');
+     q.push(stmt(env,'INSERT INTO movements VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',b.batchId+'-transfer-'+i,b.batchId,src.id,s.id,s.name,'adjust','base',qty,'','Transferência interna para exposição — registro sem lote físico identificado; destino '+p.id,srcRow.revision,srcRow.data,JSON.stringify(reduced),date));
+    }
+   }
    after.shelf=target;
    after.shelfConfirmedAt=date; // Explicitly confirmed, including zero; depot counts never set this field.
    after.shelfCountedAt=b.capturedAt;
@@ -64,7 +81,7 @@ export async function photoInventory(req,env,s,h){
   }
   after=product(after,p.id);
   const a=JSON.stringify(after);
-  q.push(stmt(env,'INSERT INTO movements VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',b.batchId+'-'+i,b.batchId,p.id,s.id,s.name,x.productId?'adjust':'create','base',Math.abs(balance(after)-balance(p)),'','Inventário físico por '+(b.location==='shelf'?'prateleira':'depósito')+' — '+(source==='video'?'vídeo':source==='manual'?'manual':'fotografia')+' — contagem confirmada'+(x.transferFromDepot?' — transferência interna do depósito para exposição':'')+(x.metadata?' — dados cadastrais conferidos':''),row.revision,row.data,a,date));
+  q.push(stmt(env,'INSERT INTO movements VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',b.batchId+'-'+i,b.batchId,p.id,s.id,s.name,x.productId?'adjust':'create','base',Math.abs(balance(after)-balance(p)),'','Inventário físico por '+(b.location==='shelf'?'prateleira':'depósito')+' — '+(source==='video'?'vídeo':source==='manual'?'manual':'fotografia')+' — contagem confirmada'+(x.transferFromDepot||x.transferSource?' — transferência interna do depósito para exposição':'')+(x.metadata?' — dados cadastrais conferidos':''),row.revision,row.data,a,date));
  }
  const reconcileIndex=b.location==='shelf'?q.length:-1;if(reconcileIndex>=0)q.push(reconcileCountStatement(env,stmt,b.batchId,date));
  q.push(stmt(env,'DELETE FROM operational_reset_guard'));
