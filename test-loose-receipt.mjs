@@ -14,3 +14,5 @@ const result=await geminiSalePhoto({GEMINI_API_KEY:'test'},{nonConfidential:true
 assert.equal(result.items[0].unitsPerPack,30);assert.equal(result.items[0].quantity,4);
 assert.match(src,/id="looseReceive"/);assert.match(src,/id="looseConfirm"/);
 console.log('LOOSE_RECEIPT_UI=true; mixed items, existing lot, loose quantity, incomplete physical receipt, dedicated prompt.');
+
+const recovered=plan([{...a,id:'recovered',lot:'',lab:'',strength:'',presentation:'',unitsPerPack:'',physicalConfirmed:true}],[],'recover',[]);assert.equal(recovered.labelReadings.length,0);assert.equal(recovered.items[0].qty,4);assert.equal(recovered.newProducts[0].pillsPerStrip,1);assert.equal(recovered.newProducts[0].fraction,false);assert.equal(recovered.newProducts[0].lot,'');const unidentified=plan([{...a,name:'Caixas de medicamento parcialmente visíveis',physicalConfirmed:true}],[],'unidentified',[]);assert.equal(unidentified.items.length,0);assert.equal(unidentified.labelReadings.length,1);console.log('PENDING_PACK_RECOVERY_OK');
