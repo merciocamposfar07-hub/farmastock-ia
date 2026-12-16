@@ -48,3 +48,18 @@ const sold=await call('movements','POST',{batchId:crypto.randomUUID(),items:[{ty
 levRows=(await call('products')).body.filter(p=>p.name===lev.name);assert.equal(levRows.reduce((n,p)=>n+p.loose+p.shelf,0),15);assert.equal(levRows.find(p=>!p.lot).shelf,0);
 const at3=(await call('inventory/photo-count')).body.capturedAt;const d=levRows.find(p=>p.lot==='DEP-A');const shift=await call('inventory/photo-count','POST',{batchId:crypto.randomUUID(),capturedAt:at3,confirmed:true,source:'manual',location:'shelf',rows:[{productId:d.id,expectedRevision:d.revision,quantity:4,transferFromDepot:true}]});assert.equal(shift.status,201,JSON.stringify(shift.body));const final=(await call('products')).body.find(p=>p.id===d.id);assert.equal(final.loose,11);assert.equal(final.shelf,4);assert.equal(final.loose+final.shelf,15);
 assert.ok(ui.includes("quickSale(auto===true")&&ui.includes("Editar validade e classificação")&&ui.includes("item.transferSource={id:src.id,revision:src.revision}"));console.log('MANUAL_SHELF_FLOW_OK: no-lot transfer, optional edits, manual count, stock-preserving transfer and sale debit.');
+
+ // Actual SQLite regression: two presentations created with optional metadata in commercial shelf.
+const busBatch=crypto.randomUUID(),busCaptured=(await call('inventory/photo-count')).body.capturedAt;
+const busPayload={batchId:busBatch,capturedAt:busCaptured,confirmed:true,source:'manual',location:'both',scope:'all',rows:[{newProduct:{name:'Busonid',active:'Budesonida',strength:'50 mcg'},quantity:8},{newProduct:{name:'Busonid',active:'Budesonida',strength:'32 mcg'},quantity:5}]};
+const busSaved=await call('inventory/photo-count','POST',busPayload);assert.equal(busSaved.status,201,JSON.stringify(busSaved.body));
+const busReceipt=await call('inventory/photo-count?batchId='+busBatch);assert.equal(busReceipt.status,200);assert.equal(busReceipt.body.products.length,2);
+const busRows=(await call('products')).body.filter(p=>p.name==='Busonid');assert.equal(busRows.length,2);assert.equal(busRows.find(p=>p.strength==='50 mcg').shelf,8);assert.equal(busRows.find(p=>p.strength==='32 mcg').shelf,5);
+assert.ok(busRows.every(p=>p.expiry===''&&p.perBox===null&&p.shelfConfirmedAt));
+const sourceSearch=readFileSync('public/central.js','utf8'),fromSearch=sourceSearch.indexOf('function stockSearchTokens'),toSearch=sourceSearch.indexOf('async function verifyInventorySave',fromSearch);
+const {stockSearchResults:searchStock}=new Function(sourceSearch.slice(fromSearch,toSearch)+';return {stockSearchResults};')();
+assert.equal(searchStock(busRows,'Busonid 50').items[0].strength,'50 mcg');assert.equal(searchStock(busRows,'Busonid 32').items[0].strength,'32 mcg');assert.equal(searchStock(busRows,'Budesonida 32mcg').items.length,1);assert.equal(searchStock(busRows,'Busonida 50').near,true);assert.equal(searchStock(busRows,'Busonida 50').items.length,1);assert.equal(searchStock(busRows,'Busonid 5').items.length,0);
+const busReplay=await call('inventory/photo-count','POST',busPayload);assert.equal(busReplay.status,200);assert.equal(busReplay.body.replayed,true);assert.equal((await call('products')).body.filter(p=>p.name==='Busonid').length,2);
+const busAudit=db.prepare("SELECT * FROM movements WHERE batch_id=?").all(busBatch);assert.equal(busAudit.length,2);assert.ok(busAudit.every(m=>m.type==='create'));
+assert.equal((await call('inventory/photo-count?batchId='+crypto.randomUUID())).status,404);
+console.log('COMMERCIAL_STOCK_SEARCH=true; two actual SQLite registrations, batch read-back, exact strength, typo suggestions, audit and idempotency.');

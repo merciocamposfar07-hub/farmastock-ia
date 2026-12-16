@@ -7,7 +7,15 @@ import {reconcileCountStatement} from './sale-reconciliation.mjs';
 export async function photoInventory(req,env,s,h){
  const {allow,body,result,fail,stmt,one,text,now,product,classification,validGTIN,uid}=h;
  allow(s,'stock.read');allow(s,'stock.adjust');
- if(req.method==='GET')return result({capturedAt:now()});
+ if(req.method==='GET'){
+  const batchId=req.url?new URL(req.url).searchParams.get('batchId'):null;
+  if(!batchId)return result({capturedAt:now()});
+  if(!uid(batchId))fail(400,'Identificador de conferência inválido.');
+  const batch=await one(env,'SELECT * FROM batches WHERE id=?',batchId);
+  if(!batch||batch.actor_id!==s.id||JSON.parse(batch.payload).kind!=='photo-count')fail(404,'Conferência não localizada neste ambiente.');
+  const rows=(await stmt(env,"SELECT p.data,p.revision FROM movements m JOIN products p ON p.id=m.product_id WHERE m.batch_id=? AND m.id NOT LIKE ? ORDER BY m.id",batchId,batchId+'-transfer-%').all()).results;
+  return result({ok:true,products:rows.map(r=>({...JSON.parse(r.data),revision:r.revision}))});
+ }
  if(req.method!=='POST')fail(405,'Método inválido.');
  const b=await body(req);
  if(!uid(b.batchId)||b.confirmed!==true||!['shelf','depot','both'].includes(b.location)||!Array.isArray(b.rows)||!b.rows.length||b.rows.length>20||typeof b.capturedAt!=='string')fail(400,'Conferência inválida; até 20 lotes por vez.');
