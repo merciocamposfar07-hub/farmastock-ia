@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: confirmação de salvamento e busca por nome/dosagem nas duas prateleiras — regressão Busonid.
+# Homologação: cadastro manual sem conversões obrigatórias, busca integrada e paridade dos arquivos de instalação.
 on:
   workflow_dispatch:
   push:

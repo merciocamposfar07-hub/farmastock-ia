@@ -39,9 +39,9 @@ export async function photoInventory(req,env,s,h){
    p=JSON.parse(row.data);
   }else{
    allow(s,'stock.receive');
-   const n=x.newProduct;if(!n||!text(n.name)||(!joint&&!['commercial','popular','both'].includes(n.salesUse))||n.code&&!validGTIN(n.code))fail(400,'Informe o nome do medicamento e confira os dados preenchidos.');
-   const id=crypto.randomUUID();
-   p=product({...n,...(joint?{manualInventory:true,manualUncounted:['shelf','strips','closed','open','loose','depotStrips'],depotStrips:0}:{}),classification:joint?text(n.classification):text(n.classification)||'Medicamento (categoria a confirmar)',shelfCountedAt:undefined,stripsCountedAt:undefined,depotBulkCountedAt:undefined,depotLooseCountedAt:undefined,shelfConfirmedAt:undefined,shelfProfile:undefined,popular:'unknown',closed:0,open:0,openBoxes:[],loose:0,shelf:0,strips:0,min:0,target:0},id);
+   const n=x.newProduct;if(!n||!text(n.name)||n.code&&!validGTIN(n.code))fail(400,'Informe o nome do medicamento e confira os dados preenchidos.');
+   const id=crypto.randomUUID(),optional=joint||!text(n.expiry)||['perBox','stripsPerPack','pillsPerStrip'].some(k=>n[k]==null||n[k]==='')||!n.salesUse;
+   p=product({...n,...(optional?{manualInventory:true,manualUncounted:['shelf','strips','closed','open','loose','depotStrips'],depotStrips:0}:{}),classification:joint?text(n.classification):text(n.classification)||'Medicamento (categoria a confirmar)',shelfCountedAt:undefined,stripsCountedAt:undefined,depotBulkCountedAt:undefined,depotLooseCountedAt:undefined,shelfConfirmedAt:undefined,shelfProfile:undefined,popular:'unknown',closed:0,open:0,openBoxes:[],loose:0,shelf:0,strips:0,min:0,target:0},id);
    try{p.popular=await classification(env,p.code,p.popular);}catch{p.popular='unknown';}
    const z=JSON.stringify(p);
    // The conditional insertion plus movement_revision trigger prevents a concurrent duplicate.
@@ -60,7 +60,7 @@ export async function photoInventory(req,env,s,h){
    if(x.metadata.code&&!validGTIN(x.metadata.code))fail(400,'EAN inválido; deixe em branco se desconhecido.');
    after=product({...after,...x.metadata,manualInventory:true},p.id);
    if(after.code!==p.code){try{after.popular=await classification(env,after.code,'unknown');}catch{after.popular='unknown';}}
-  }else if(x.metadata!==undefined){if(!x.productId||!x.metadata||typeof x.metadata!=='object'||Object.keys(x.metadata).some(k=>!['expiry','classification','salesUse'].includes(k))||!['commercial','popular','both'].includes(x.metadata.salesUse)||!text(x.metadata.expiry))fail(400,'Confirme os dados editados.');after=product({...after,expiry:text(x.metadata.expiry),classification:text(x.metadata.classification)||'Medicamento (categoria a confirmar)',salesUse:x.metadata.salesUse},p.id);}
+  }else if(x.metadata!==undefined){if(!x.productId||!x.metadata||typeof x.metadata!=='object'||Object.keys(x.metadata).some(k=>!['expiry','classification','salesUse'].includes(k)) )fail(400,'Confirme os dados editados.');after=product({...after,...(!text(x.metadata.expiry)?{manualInventory:true}:{}),expiry:text(x.metadata.expiry),classification:text(x.metadata.classification)||'Medicamento (categoria a confirmar)',salesUse:x.metadata.salesUse},p.id);}
   if(x.transferSource!==undefined&&b.location!=='shelf')fail(400,'Transferência para exposição requer localização comercial.');
   if(x.transferFromDepot!==undefined&&(x.transferFromDepot!==true||b.location!=='shelf'||!x.productId))fail(400,'Transferência requer um produto já cadastrado na prateleira comercial.');
   if(b.location==='shelf'||joint){
@@ -91,7 +91,7 @@ export async function photoInventory(req,env,s,h){
     if(x.capacity!=null||!p.shelfProfile||after.shelf>p.shelfProfile.capacity)after.shelfProfile={capacity:cap,source:x.capacity!=null?'visible-space':'observed-count',observedAt:date};
    }
    }
-   if(x.strips!=null){after.strips=count(x.strips);if(after.strips&&!p.fraction&&!joint)fail(400,'Confirme apresentação fracionável para contar cartelas.');after.stripsCountedAt=b.capturedAt;}
+   if(x.strips!=null){after.strips=count(x.strips);if(after.strips&&!p.fraction&&!joint&&!after.manualInventory)fail(400,'Confirme apresentação fracionável para contar cartelas.');after.stripsCountedAt=b.capturedAt;}
   }
   if(b.location==='depot'||joint){
    if(scope!=='loose'){if(!joint||x.closed!=null)after.closed=count(x.closed);if(!joint||x.open!=null){after.open=count(x.open);after.openBoxes=after.open?null:[];}if(!joint||x.closed!=null&&x.open!=null)after.depotBulkCountedAt=b.capturedAt;}

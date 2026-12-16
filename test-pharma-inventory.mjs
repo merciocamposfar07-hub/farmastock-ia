@@ -63,3 +63,16 @@ const busReplay=await call('inventory/photo-count','POST',busPayload);assert.equ
 const busAudit=db.prepare("SELECT * FROM movements WHERE batch_id=?").all(busBatch);assert.equal(busAudit.length,2);assert.ok(busAudit.every(m=>m.type==='create'));
 assert.equal((await call('inventory/photo-count?batchId='+crypto.randomUUID())).status,404);
 console.log('COMMERCIAL_STOCK_SEARCH=true; two actual SQLite registrations, batch read-back, exact strength, typo suggestions, audit and idempotency.');
+
+const noFactorBatch=crypto.randomUUID(),noFactorAt=(await call('inventory/photo-count')).body.capturedAt;
+const noFactor=await call('inventory/photo-count','POST',{batchId:noFactorBatch,capturedAt:noFactorAt,confirmed:true,source:'manual',location:'both',scope:'all',rows:[{newProduct:{name:'Produto teste caixa sem conversão'},closed:2,quantity:6,depotStrips:4}]});
+assert.equal(noFactor.status,201,JSON.stringify(noFactor.body));
+const noFactorRead=(await call('inventory/photo-count?batchId='+noFactorBatch)).body.products[0];assert.equal(noFactorRead.closed,2);assert.equal(noFactorRead.shelf,6);assert.equal(noFactorRead.depotStrips,4);assert.equal(noFactorRead.perBox,null);assert.equal(noFactorRead.expiry,'');
+const mediaAt=(await call('inventory/photo-count')).body.capturedAt,mediaBatch=crypto.randomUUID();
+const noMediaFactors=await call('inventory/photo-count','POST',{batchId:mediaBatch,capturedAt:mediaAt,confirmed:true,source:'photo',location:'shelf',rows:[{newProduct:{name:'Produto teste foto sem conversão'},quantity:3}]});
+assert.equal(noMediaFactors.status,201,JSON.stringify(noMediaFactors.body));const mediaSaved=(await call('inventory/photo-count?batchId='+mediaBatch)).body.products[0];assert.equal(mediaSaved.shelf,3);assert.equal(mediaSaved.perBox,null);assert.equal(mediaSaved.expiry,'');
+const directPayload={name:'Produto teste manual direto',manualInventory:true,batchId:crypto.randomUUID(),popular:'unknown',closed:2,open:0,loose:0,shelf:4,strips:0,depotStrips:2,min:0,target:0,reason:'Cadastro manual'};
+const directSaved=await call('products','POST',directPayload);assert.equal(directSaved.status,201,JSON.stringify(directSaved.body));assert.equal(directSaved.body.perBox,null);assert.equal(directSaved.body.closed,2);assert.equal(directSaved.body.depotStrips,2);assert.equal(directSaved.body.expiry,'');
+const directRetry=await call('products','POST',directPayload);assert.equal(directRetry.status,200);assert.equal(directRetry.body.id,directSaved.body.id);assert.equal((await call('products')).body.filter(p=>p.name===directPayload.name).length,1);
+assert.equal(db.prepare('SELECT quantity FROM movements WHERE batch_id=?').get(directPayload.batchId).quantity,0);
+console.log('OPTIONAL_MANUAL_CONVERSION=true; physical counts without factors, media review, direct manual form and replay protection.');
