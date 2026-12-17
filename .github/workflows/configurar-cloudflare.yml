@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: fluxo operacional simplificado, transferências, relatórios por escopo e alertas preventivos.
+# Homologação visual R34: paleta uniforme, atalhos compactos e scanner sem sobreposição em cinco larguras.
 on:
   workflow_dispatch:
   push:
@@ -94,6 +94,7 @@ jobs:
           node test-staff-delete-ui.cjs
           npm install --prefix "$RUNNER_TEMP/farma-enroll-browser" --no-save --ignore-scripts playwright-core@1.56.1
           NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" node test-enroll-browser.cjs
+          NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" node test-home-visual-browser.cjs
           node tools/vendor-pdf.mjs
           node test-fiscal-pdf.mjs
           node test-personal-sync.cjs

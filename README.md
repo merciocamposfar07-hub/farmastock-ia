@@ -100,3 +100,11 @@ Leia `CONTINUIDADE-v0.13-v0.14.md`. Correção de scripts da PWA, piloto de recu
 - Relatórios PDF/Excel por estoque geral, depósito, comercial, produto individual, vencimentos (180 dias), compras, alto e baixo giro. Mantém relatórios tradicionais.
 - Central preventiva avalia datas, movimentações e sugestões de marketing; o servidor verifica alertas gerais duas vezes por dia. Silenciar Push desvincula o aparelho do envio sem apagar a inscrição local; a central continua gerando avisos para usuários autorizados. Reativar restaura a vinculação. Entrega física depende da autorização do dispositivo.
 - Não há alteração destrutiva no banco; registros e trilhas de auditoria preservados.
+
+### Revisão visual 34 — 17/12/2026
+
+- Tela inicial: cabeçalho e controles de sessão compactos, pesquisa com largura útil, onze atalhos e os módulos existentes.
+- Superfícies de módulos e atalhos iguais ao azul-marinho do fundo, contornos e ícones verde-turquesa, contraste de texto e alvos de toque preservados.
+- Central de alertas em linha inteira; ícone de mercadoria saindo no atalho de saída manual. Scanner opcional original mantido em área própria abaixo da região rolável, sem encobrir operações.
+- Revisão 34 no rodapé e atualização do cache PWA; identificação fiscal r33 permanece para compatibilidade com rotas de instalação e arquivos fiscais existentes. Sem alterações de esquema, operações de estoque, permissões, IA ou notificações.
+- Teste de navegador com tela inicial real e dados simulados em 320, 375, 390, 430 e 768 pixels; validação de contraste, alvos, largura, cliques, rotas e permissões antes da implantação.
