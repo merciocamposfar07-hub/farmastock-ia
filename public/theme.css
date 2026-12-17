@@ -161,3 +161,35 @@ video{background:#14273a}
 }
 
 @media screen and (max-width:380px){#view .home-shortcuts>.quick-tile:not(#quickAlerts){font-size:16px}}
+
+/* Visual R35 — one action treatment across navigation, login, forms and internal screens.
+   Semantic status chips, warnings, error messages and disabled controls retain their meaning. */
+@media screen {
+ body button,
+ body button:not(.secondary):not(.listbutton):not(.module):not(.scan),
+ #toolbar button,#view button,#view .sale-step .sale-step-btn,#view .sale-simple .sale-confirm {
+  background:var(--fs-bg);color:#fff;border:1.5px solid var(--fs-action-outline);
+  border-radius:12px;box-shadow:none;min-height:44px;touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+ }
+ body button{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+ #toolbar button{white-space:nowrap;overflow-wrap:normal}
+ #view button:disabled,body button:disabled{opacity:.5;cursor:not-allowed}
+ body button:not(:disabled):active,#toolbar button:not(:disabled):active,#view button:not(:disabled):active{
+  background:var(--fs-action-active);transform:none;
+ }
+ body button:focus-visible,#toolbar button:focus-visible,#view button:focus-visible{
+  outline:3px solid var(--fs-action-outline);outline-offset:2px;
+ }
+ #view .listbutton .menu-icon,#view .module .module-icon,#toolbar .fs-icon{background:transparent;color:var(--fs-action-outline)}
+ #toolbar button .notice-count{background:#b91c1c;color:#fff}
+ #view .sale-step .sale-step-btn{min-height:48px}
+ #view .sale-simple .sale-confirm{min-height:62px}
+ input[type=file]::file-selector-button{background:var(--fs-bg);color:#fff;border:1.5px solid var(--fs-action-outline);border-radius:12px;min-height:44px;padding:8px;cursor:pointer}
+ .brand #pharmacyName{min-width:0;overflow-wrap:anywhere}
+ #view #pharmacyProfileForm{display:block}
+ #view #pharmacyProfileForm label{font-size:17px}
+ #view #pharmacyProfileForm input{font-size:18px}
+ #view #pharmacySave{margin:18px 0 8px;min-height:52px;width:100%}
+ #view #pharmacyProfileModule,#view #myRecovery{width:100%;margin:0 0 9px}
+}

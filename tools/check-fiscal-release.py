@@ -4,7 +4,7 @@ root=Path(__file__).resolve().parents[1]/'public'
 base=sys.argv[1].rstrip('/')
 def get(path):
     sep='&' if '?' in path else '?'
-    req=urllib.request.Request(base+path+sep+'release_check=visual-r34-'+str(time.time_ns()),headers={'Cache-Control':'no-cache','User-Agent':'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 Mobile Safari/604.1'})
+    req=urllib.request.Request(base+path+sep+'release_check=visual-r35-'+str(time.time_ns()),headers={'Cache-Control':'no-cache','User-Agent':'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 Mobile Safari/604.1'})
     for attempt in range(5):
         try:
             with urllib.request.urlopen(req,timeout=20) as r: return r.read()
@@ -30,9 +30,9 @@ for route in ['/','/central.html','/central-r33.html','/?app=farmastock-ia']:
     for attempt in range(18):
         html=get(route).decode()
         missing=[name for name,tag in expected.items() if tag not in html]
-        if 'revisão 34' in html and '/theme.css?v=visual-r34' in html and not missing: break
+        if 'revisão 35' in html and '/theme.css?v=visual-r35' in html and not missing: break
         time.sleep(5)
-    assert 'revisão 34' in html and '/theme.css?v=visual-r34' in html,route
+    assert 'revisão 35' in html and '/theme.css?v=visual-r35' in html,route
     assert not missing,(route,missing)
 for name in ['photo-text','ocr-fields','operations','fiscal-reader','fiscal-pdf','fiscal-receiving','central','xlsx-read','sale','device-enroll','completion','core']:
     path=name+'-r33-'+hashlib.sha256((root/(name+'.js')).read_bytes()).hexdigest()[:16]+'.js'
@@ -40,7 +40,9 @@ for name in ['photo-text','ocr-fields','operations','fiscal-reader','fiscal-pdf'
 assert json.loads(get('/api/health?check=fiscal-r33'))['revision']=='homologacao-20261130-r33'
 verify_asset('theme.css')
 verify_asset('sw.js')
-print('RELEASE_VISUAL_R34_PUBLICA_VERIFICADA: HTML, CSS, PWA e doze scripts por SHA-256; compatibilidade fiscal R33.')
+verify_asset('turnover.js')
+assert set(json.loads(get('/api/pharmacy/identity')).keys())=={'name'}
+print('RELEASE_VISUAL_R35_PUBLICA_VERIFICADA: HTML, CSS, PWA e doze scripts por SHA-256; compatibilidade fiscal R33.')
 
 assert 'enrollment-standalone-r33.js' in get('/autorizar-r33').decode()
 for path in ['enrollment-standalone-r33.js','device-enroll-r33.js']:

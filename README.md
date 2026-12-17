@@ -108,3 +108,9 @@ Leia `CONTINUIDADE-v0.13-v0.14.md`. Correção de scripts da PWA, piloto de recu
 - Central de alertas em linha inteira; ícone de mercadoria saindo no atalho de saída manual. Scanner opcional original mantido em área própria abaixo da região rolável, sem encobrir operações.
 - Revisão 34 no rodapé e atualização do cache PWA; identificação fiscal r33 permanece para compatibilidade com rotas de instalação e arquivos fiscais existentes. Sem alterações de esquema, operações de estoque, permissões, IA ou notificações.
 - Teste de navegador com tela inicial real e dados simulados em 320, 375, 390, 430 e 768 pixels; validação de contraste, alvos, largura, cliques, rotas e permissões antes da implantação.
+
+### Revisão 35 — identidade editável e acabamento uniforme
+- Todos os botões da interface central, inclusive navegação, recuperação, formulários e confirmações, usam superfície azul-marinho e contorno verde, preservando os indicadores semânticos de alerta, estado e desabilitação.
+- Cadastro da farmácia em um acesso na tela inicial, disponível para administrador/proprietário autorizado no modo real. Nome, endereço, telefone e e-mail são opcionais; a edição não altera o cadastro fiscal (razão social/CNPJ), nem o estoque.
+- A migração 0119 preserva a identificação anterior; os dados passam a ser persistidos no D1 real e usados no cabeçalho, PDF/Excel e artes de promoção. O modo teste pode ler a identidade, mas não pode alterá-la. O login público recebe apenas o nome.
+- Homologação automatizada do cadastro, autorização, isolamento, relatórios e navegação mobile; validação física em iPhone deve ser feita após publicação.
