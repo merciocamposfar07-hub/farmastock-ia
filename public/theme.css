@@ -193,3 +193,6 @@ video{background:#14273a}
  #view #pharmacySave{margin:18px 0 8px;min-height:52px;width:100%}
  #view #pharmacyProfileModule,#view #myRecovery{width:100%;margin:0 0 9px}
 }
+
+/* Validade individual: informação sempre visível, nunca recolhida. */
+.stock-lot{border:1px solid #2cb8a7;border-radius:12px;background:#0d2035;padding:.85rem;margin:.7rem 0;color:#fff;overflow-wrap:anywhere}.stock-lot .stock-expiry{margin:0 0 .45rem;color:#fff;font-size:1.1rem;line-height:1.4}.stock-lot .stock-location{background:transparent}.stock-lot details{margin-top:.65rem}

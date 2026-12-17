@@ -119,3 +119,8 @@ Leia `CONTINUIDADE-v0.13-v0.14.md`. Correção de scripts da PWA, piloto de recu
 - Consulta comum, consulta inteligente e exportação pelo acesso rápido/resultado consultado apresentam embalagens conforme a apresentação física. Spray, aerossol, líquidos, frascos, cosméticos e outras apresentações incompatíveis não exibem cartelas. Cartelas aparecem quando a apresentação é comprovada por cadastro, descrição explícita ou saldo de apresentação sólida.
 - Contagens antigas de cartelas incompatíveis ficam sinalizadas como divergência de unidade sem apagar, somar como embalagens inteiras ou transferir registros automaticamente. O editor completo continua disponível para conferência.
 - Acessos de transferência, entrada, abertura e baixas pelo resultado da consulta não oferecem cartelas para apresentação incompatível. A emissão individual PDF/XLSX segue a mesma regra; relatórios mistos identificam células não aplicáveis.
+
+### Revisão 37 — validade individual por apresentação e lote
+- A validade cadastrada é exibida imediatamente abaixo de cada apresentação e na seção visível de cada lote, em DD/MM/AAAA. Datas iguais permanecem individualizadas, e registros sem data apresentam “A conferir”. Quantidades por local e ações de cada lote são preservadas.
+- A consulta inteligente e suas exportações PDF/Excel/WhatsApp exibem datas por lote, incluindo dosagem e apresentação no Excel; o relatório de estoque também apresenta validade individual. Não há migração nem alteração de saldos ou validades existentes.
+- Homologação automatizada: Busonid 32/50 com datas iguais, lotes com datas distintas, lote sem validade, quantidades, PDF/Excel, consulta comum e inteligente, e ausência de alteração do estoque.
