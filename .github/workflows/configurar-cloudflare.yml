@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R40: tipografia móvel legível e superfície uniforme sem cartões internos.
+# Homologação R41: rolagem vertical estável e conferência manual responsiva.
 on:
   workflow_dispatch:
   push:
@@ -100,17 +100,22 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" node test-enroll-browser.cjs
           NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" VISUAL_SCREENSHOTS=1 node test-home-visual-browser.cjs
           NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" VISUAL_SCREENSHOTS=1 node test-inline-stock-browser.cjs
+          NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" VISUAL_SCREENSHOTS=1 node test-mobile-scroll-browser.cjs
+          node "$RUNNER_TEMP/farma-enroll-browser/node_modules/playwright-core/cli.js" install --with-deps webkit
+          NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" SCROLL_ENGINE=webkit VISUAL_SCREENSHOTS=1 node test-mobile-scroll-browser.cjs
           node tools/vendor-pdf.mjs
           node test-fiscal-pdf.mjs
           node test-personal-sync.cjs
           python3 tools/build-pmc.py
           python3 tools/version-fiscal-assets.py
-      - name: Preservar evidências da tela móvel R40
+      - name: Preservar evidências da tela móvel R41
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: farmastock-visual-r40
-          path: /tmp/farma-r40-*-*.png
+          name: farmastock-visual-r41
+          path: |
+            /tmp/farma-r40-*-*.png
+            /tmp/farma-r41-*-*.png
           if-no-files-found: warn
       - name: Verificar backup e recuperação com D1 local (Miniflare)
         run: |

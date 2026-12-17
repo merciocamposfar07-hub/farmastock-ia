@@ -139,3 +139,8 @@ Leia `CONTINUIDADE-v0.13-v0.14.md`. Correção de scripts da PWA, piloto de recu
 - Recompra, demais indicadores e rótulos do cadastro não quebram no meio da palavra. Os campos complementares são empilhados, com rótulo completo acima do campo de largura total; nome, apresentação e princípio ativo aceitam quebra natural de linha.
 - A consulta usa uma superfície azul-marinho única e apenas o contorno do lote; as áreas internas deixam de ter fundos sobrepostos, bordas ou separadores redundantes. Mantém o verde de ação, os alertas semânticos, os alvos de toque, as quantidades e todos os fluxos de edição.
 - Homologação visual em 320, 375, 390 e 768 px: teste das quebras de palavra com Range, largura/posição dos campos de metadados, ausência de bordas internas, cor do fundo, overflow e fluxos de gravação; imagens de inteligência, cadastro e produto no artefato visual.
+
+### Revisão 41 — rolagem móvel estável
+- Corrige a permissão implícita de rolagem horizontal no painel vertical com scanner fixo. A coluna do aplicativo se limita à largura disponível, e o toque permite rolagem vertical e ampliação por pinça sem arrastar a página lateralmente.
+- Conferência manual: controles de quantidade mantêm as três colunas dentro do cartão; campos de data e demais entradas respeitam a largura do formulário. Tabelas largas mantêm rolagem horizontal independente, sem deslocar a aplicação.
+- Testa a conferência manual real com cadastro novo e existente, campos complementares abertos, controles, foco, rolagem vertical e tentativa de deslocamento lateral, incluindo WebKit móvel e Chromium. Não altera regras, estoque ou permissões.

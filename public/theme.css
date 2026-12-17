@@ -251,3 +251,30 @@ video{background:#14273a}
   #view .stock-inline .product-actions button{font-size:.94rem}
  }
 }
+
+/* R41 — keep the page on one horizontal axis, including standalone iOS.
+   A vertical overflow:auto scrollport would otherwise also allow horizontal scrolling.
+   Wide tables retain their own independent, deliberate horizontal scrollport. */
+@media screen {
+ html,body{max-width:100%;overflow-x:hidden;overscroll-behavior-x:none}
+ main{width:100%;min-inline-size:0;max-inline-size:min(100%,760px)}
+ body:has(> #quick.scan:not([hidden])){grid-template-columns:minmax(0,1fr)}
+ body:has(> #quick.scan:not([hidden]))>main{
+  overflow-x:hidden;overflow-y:auto;overscroll-behavior-x:none;
+  touch-action:pan-y pinch-zoom;min-width:0;
+ }
+ #view{width:100%;min-inline-size:0;max-inline-size:100%}
+ #view :is(section,details,form,fieldset,textarea,input,select,summary){min-inline-size:0;max-inline-size:100%}
+ #view :is(input,textarea,select){box-sizing:border-box}
+ #view input[type=date],#view input[type=month],#view input[type=datetime-local]{
+  display:block;width:100%;min-width:0;max-width:100%;
+ }
+ #view input::-webkit-date-and-time-value{min-width:0;text-align:left}
+ #view .manual-count-step{
+  display:grid;grid-template-columns:3rem minmax(0,1fr) 3rem;
+  align-items:center;gap:.5rem;width:100%;max-width:100%;min-width:0;
+ }
+ #view .manual-count-step>*{width:100%;min-width:0;margin:0}
+ #view .manual-count-step button{padding:0;min-height:45px}
+ #view .tablewrap{max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;touch-action:pan-x pan-y pinch-zoom}
+}
