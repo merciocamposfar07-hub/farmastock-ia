@@ -23,6 +23,14 @@ window.openInventory=async(edit=true)=>{canEdit=edit;viewVersion++;await invento
   const page=await browser.newPage({viewport:{width,height:850}});await page.setContent('<!doctype html><html><head><style>'+css+'</style></head><body><main><div id="view"></div></main><button id="quick" class="scan">Scanner · saída rápida</button></body></html>');await page.addScriptTag({content:core});await page.addScriptTag({content:fixture});await page.evaluate(()=>openInventory());
   const card=page.locator('[data-stock-card="fixture-busonid-32"]'),other=page.locator('[data-stock-card="fixture-busonid-50"]');
   await card.getByText('Baixo giro',{exact:true}).waitFor();assert.ok(await card.getByText('Estoque crítico',{exact:true}).isVisible());assert.ok(await card.getByText('Comprar 9 embalagem(ns) · 17/12/2026',{exact:true}).isVisible());assert.ok(await card.getByText('Validade próxima; avaliar devolução.').isVisible());assert.equal(await card.locator('[data-stock-expiry]').textContent(),'Prestes a vencer · 90 dia(s)');assert.equal(await other.locator('[data-stock-expiry]').textContent(),'');assert.ok(await other.getByText('Alto giro',{exact:true}).isVisible());
+  // The delayed catalog lookup returns no additional matches. It must not detach
+  // the original result or interrupt the focused edit while the user is typing.
+  const focused=card.locator('[data-stock-field="lot"]');
+  await focused.focus();const original=await focused.elementHandle();
+  await page.waitForTimeout(400);
+  assert.ok(await original.evaluate(el=>el.isConnected&&el===document.activeElement),'unchanged alias lookup replaced focused input');
+  await original.dispose();
+
   assert.equal(await card.locator('[data-stock-field="depotTotal"]').inputValue(),'15');assert.equal(await card.locator('[data-stock-total="total"]').textContent(),'20 embalagens de spray');assert.equal(await card.locator('[data-stock-field="loose"],[data-stock-field="openBoxes"],[data-stock-field="strips"]').count(),0);assert.equal(await card.getByText('Quantidade de caixas abertas',{exact:true}).count(),0);assert.equal(await card.getByText('Embalagens avulsas',{exact:true}).count(),0);
   // Reproduce the real narrow-card failure from iPhone: a long status must never
   // split Recompra or squeeze metadata labels into vertical fragments.

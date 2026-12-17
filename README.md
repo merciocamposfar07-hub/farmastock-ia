@@ -143,4 +143,5 @@ Leia `CONTINUIDADE-v0.13-v0.14.md`. Correção de scripts da PWA, piloto de recu
 ### Revisão 41 — rolagem móvel estável
 - Corrige a permissão implícita de rolagem horizontal no painel vertical com scanner fixo. A coluna do aplicativo se limita à largura disponível, e o toque permite rolagem vertical e ampliação por pinça sem arrastar a página lateralmente.
 - Conferência manual: controles de quantidade mantêm as três colunas dentro do cartão; campos de data e demais entradas respeitam a largura do formulário. Tabelas largas mantêm rolagem horizontal independente, sem deslocar a aplicação.
+- Evita reconstruir os resultados quando a resposta do catálogo contém as mesmas correspondências, preservando foco e posição durante a edição.
 - Testa a conferência manual real com cadastro novo e existente, campos complementares abertos, controles, foco, rolagem vertical e tentativa de deslocamento lateral, incluindo WebKit móvel e Chromium. Não altera regras, estoque ou permissões.

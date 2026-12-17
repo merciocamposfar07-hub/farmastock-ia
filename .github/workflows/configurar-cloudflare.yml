@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R41: rolagem estável e WebKit em Ubuntu 24.04 suportado.
+# Homologação R41: rolagem estável, foco preservado e WebKit em Ubuntu 24.04.
 on:
   workflow_dispatch:
   push:
