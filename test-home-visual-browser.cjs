@@ -26,12 +26,14 @@ const fixture=`
     const main=get('main'),quick=get('#quick'),tiles=[...document.querySelectorAll('.home-shortcuts .quick-tile')];
     return {viewport:innerWidth,height:innerHeight,bodyWidth:document.body.scrollWidth,mainWidth:main.clientWidth,mainScrollWidth:main.scrollWidth,main:rect('main'),dock:rect('#quick'),header:rect('.brand'),search:rect('#homeStockSearch'),alerts:rect('#quickAlerts'),grid:rect('.home-shortcuts'),tileColors:tiles.map(t=>getComputedStyle(t).backgroundColor),tileBorders:tiles.map(t=>getComputedStyle(t).borderTopColor),tileText:tiles.map(t=>getComputedStyle(t).color),bodyColor:getComputedStyle(document.body).backgroundColor,moduleColors:[...document.querySelectorAll('.module')].map(t=>getComputedStyle(t).backgroundColor),tiles:tiles.map(t=>({id:t.id,h:t.getBoundingClientRect().height,w:t.clientWidth,scrollWidth:t.scrollWidth,labelWidth:t.querySelector('b').clientWidth,labelScrollWidth:t.querySelector('b').scrollWidth}))};
    });
+   console.log('Visual metrics:',width+'px',JSON.stringify({header:metrics.header,search:metrics.search,grid:metrics.grid,main:metrics.main,dock:metrics.dock}));
+   if(process.env.VISUAL_SCREENSHOTS&&[320,390].includes(width))await page.screenshot({path:'/tmp/farma-r34-'+width+'-home.png'});
    assert.equal(metrics.tiles.length,11);assert.equal(metrics.moduleColors.length,4);
    assert.ok(metrics.mainScrollWidth<=metrics.mainWidth+1,'main horizontal overflow '+width+JSON.stringify(metrics));
    assert.ok(metrics.bodyWidth<=width+1,'body horizontal overflow '+width);
    assert.ok(metrics.main.bottom<=metrics.dock.y+1&&metrics.dock.bottom<=metrics.height+1,'dock overlap at '+width);
    assert.ok(metrics.header.height<=135,'header not compact');
-   assert.ok(metrics.search.y<340,'search starts too low at '+width);
+   assert.ok(metrics.search.bottom<=metrics.main.bottom*.65,'search not visible in upper viewport at '+width+' '+JSON.stringify(metrics.search));assert.ok(metrics.grid.y+metrics.tiles[0].h<=metrics.main.bottom,'first shortcut row not visible at '+width);
    assert.ok(Math.abs(metrics.alerts.width-metrics.grid.width)<2,'alerts should span grid');
    assert.ok(metrics.tileColors.every(c=>c===metrics.bodyColor)&&metrics.moduleColors.every(c=>c===metrics.bodyColor),'surfaces do not match');
    assert.ok(metrics.tileBorders.every(c=>c==='rgb(61, 218, 180)'&&contrast(c,metrics.bodyColor)>=3));assert.ok(metrics.tileText.every(c=>contrast(c,metrics.bodyColor)>=4.5));

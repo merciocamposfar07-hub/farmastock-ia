@@ -149,3 +149,13 @@ video{background:#14273a}
  #view .home-shortcuts>.quick-tile:not(#quickAlerts){grid-template-columns:minmax(0,1fr);justify-items:center;gap:5px;text-align:center;padding:8px 6px;font-size:16px;min-height:84px}
  #view .home-shortcuts>.quick-tile:not(#quickAlerts) .fs-icon{width:21px;height:21px}
 }
+@media screen and (max-width:355px){
+ .brand{margin-bottom:8px;padding-bottom:8px}
+ .brand p{font-size:13px;line-height:1.25}
+ .brand b{font-size:15px;line-height:1.25}
+ #toolbar{margin-bottom:6px;gap:4px}
+ #view .home-account{margin-bottom:4px;font-size:15px;line-height:1.25}
+ #view .home-mode{gap:4px;margin-bottom:4px}
+ #view .home-mode #modeSwitch{font-size:15px;padding:6px 9px}
+ #view .home-stock-search{margin:6px 0 8px}
+}
