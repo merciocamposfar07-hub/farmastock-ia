@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R35: identidade da farmácia editável e acabamento visual uniforme, preservando toda a operação.
+# Homologação R35: identidade editável, acabamento uniforme e autorização com nova rota simulada.
 on:
   workflow_dispatch:
   push:
