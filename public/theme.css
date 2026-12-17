@@ -145,8 +145,8 @@ video{background:#14273a}
   .brand img{width:48px;height:48px}
  }
 }
-@media screen and (max-width:380px){
- #view .home-shortcuts>.quick-tile:not(#quickAlerts){grid-template-columns:minmax(0,1fr);justify-items:center;gap:5px;text-align:center;padding:8px 6px;font-size:16px;min-height:84px}
+@media screen and (max-width:400px){
+ #view .home-shortcuts>.quick-tile:not(#quickAlerts){grid-template-columns:minmax(0,1fr);justify-items:center;gap:5px;text-align:center;padding:8px 6px;font-size:17px;min-height:84px}
  #view .home-shortcuts>.quick-tile:not(#quickAlerts) .fs-icon{width:21px;height:21px}
 }
 @media screen and (max-width:355px){
@@ -159,3 +159,5 @@ video{background:#14273a}
  #view .home-mode #modeSwitch{font-size:15px;padding:6px 9px}
  #view .home-stock-search{margin:6px 0 8px}
 }
+
+@media screen and (max-width:380px){#view .home-shortcuts>.quick-tile:not(#quickAlerts){font-size:16px}}

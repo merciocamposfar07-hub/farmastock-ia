@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação visual R34: compactação em 320 px e validação dos primeiros atalhos dentro da área visível.
+# Homologação visual R34: compactação em 320 px e ícone vertical abaixo de 400 px, sem quebra de palavras.
 on:
   workflow_dispatch:
   push:
