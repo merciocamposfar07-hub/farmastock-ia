@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R41: rolagem vertical estável e conferência manual responsiva.
+# Homologação R41: rolagem estável e WebKit em Ubuntu 24.04 suportado.
 on:
   workflow_dispatch:
   push:
@@ -13,7 +13,7 @@ concurrency:
 jobs:
   homologacao:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
