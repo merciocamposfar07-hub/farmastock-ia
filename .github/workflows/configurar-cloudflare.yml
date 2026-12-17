@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação visual R34: paleta uniforme, atalhos compactos e scanner sem sobreposição em cinco larguras.
+# Homologação visual R34: teste de cache iOS atualizado e evidências do layout em cinco larguras.
 on:
   workflow_dispatch:
   push:
@@ -94,12 +94,19 @@ jobs:
           node test-staff-delete-ui.cjs
           npm install --prefix "$RUNNER_TEMP/farma-enroll-browser" --no-save --ignore-scripts playwright-core@1.56.1
           NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" node test-enroll-browser.cjs
-          NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" node test-home-visual-browser.cjs
+          NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" VISUAL_SCREENSHOTS=1 node test-home-visual-browser.cjs
           node tools/vendor-pdf.mjs
           node test-fiscal-pdf.mjs
           node test-personal-sync.cjs
           python3 tools/build-pmc.py
           python3 tools/version-fiscal-assets.py
+      - name: Preservar evidências da tela móvel R34
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: farmastock-visual-r34
+          path: /tmp/farma-r34-*-*.png
+          if-no-files-found: warn
       - name: Verificar backup e recuperação com D1 local (Miniflare)
         run: |
           set -euo pipefail

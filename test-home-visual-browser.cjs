@@ -4,7 +4,7 @@ const snippets=source.split('\n').filter(l=>/^(const fsIconPaths=|function fsIco
 function contrast(a,b){const l=color=>color.match(/\d+/g).slice(0,3).map(n=>Number(n)/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);const x=l(a),y=l(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
 const fixture=`
  const $=id=>document.getElementById(id),e=String,db={};
- let actor={id:'fixture',name:'Dr Mércio Campos',role:'Administrador / Farmacêutico',permissions:[]};
+ let actor={id:'fixture',name:'Administrador teste',role:'Administrador / Farmacêutico',permissions:[]};
  let modeState={mode:'real'},permissions=new Set(),calls=[];
  const has=p=>permissions.has(p),navRoot=()=>{},loadMode=async()=>{},notify=()=>{},api=async()=>({sound:false}),render=html=>$('view').innerHTML=html,bind=(id,fn)=>{if($(id))$(id).onclick=fn},run=fn=>ev=>{ev?.preventDefault();return fn(ev)},val=id=>$(id).value,navOpen=fn=>fn(),navBack=()=>{},navButtons=()=>{},pollStock=()=>{};
  const invoiceV2=(...a)=>calls.push(['invoice',...a]),looseReceiptView=()=>calls.push(['photo']),manualInventoryNew=()=>calls.push(['manual']),editProduct=()=>calls.push(['manual-old']),inventory=(...a)=>calls.push(['inventory',...a]),sale=(...a)=>calls.push(['sale',...a]),quickReportsView=()=>calls.push(['reports']),purchaseIntelligenceView=()=>calls.push(['purchase']),alertsV6=k=>calls.push(['alerts',k]),notificationCenter=()=>calls.push(['inbox']),toggleMode=()=>calls.push(['mode']),stockMenu=()=>calls.push(['stock']),pharmaMenu=()=>calls.push(['pharma']),adminMenu=()=>calls.push(['admin']),staff=()=>calls.push(['staff']),recoveryProfile=()=>calls.push(['recovery']),receiptBellView=()=>calls.push(['receipts']);
