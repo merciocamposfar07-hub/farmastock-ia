@@ -91,3 +91,12 @@ Leia `CONTINUIDADE-v0.12-v0.13.md`. Corrigido o contrato dos dados de bula confo
 
 ## v0.14 — preparação de homologação
 Leia `CONTINUIDADE-v0.13-v0.14.md`. Correção de scripts da PWA, piloto de recuperação de PDF oficial com seleção e controles de segurança, smoke test HTTP, workflow manual isolado e testes de QR/DataMatrix com biblioteca real preparados para CI. O piloto PDF permanece desativado até confirmação da rota e teste autorizado; não confundir com base clínica validada. O pacote não é produção. Não há credenciais reais incluídas.
+
+## Fluxo operacional simplificado (revisão prática)
+- Pesquisa única no estoque, por nome, substância, laboratório, EAN e correspondências cadastrais da base Anvisa; resultados não certificam intercambialidade. Lotes e apresentações permanecem separados.
+- Acessos rápidos usam os mesmos serviços de recebimento, consulta, transferências, saídas, relatórios e alertas. A conferência é feita na ficha do produto.
+- Transferência em ambas as direções (embalagens e cartelas quando aplicável), com saldo global preservado e auditoria. Dados desconhecidos são indicados como pendentes, nunca inventados.
+- Recebimentos com identificação e quantidade física confirmadas podem conservar validade e conversões pendentes; divergências de identificação ficam em recebimentos físicos a regularizar, sem duplicar saldo.
+- Relatórios PDF/Excel por estoque geral, depósito, comercial, produto individual, vencimentos (180 dias), compras, alto e baixo giro. Mantém relatórios tradicionais.
+- Central preventiva avalia datas, movimentações e sugestões de marketing; o servidor verifica alertas gerais duas vezes por dia. Silenciar Push desvincula o aparelho do envio sem apagar a inscrição local; a central continua gerando avisos para usuários autorizados. Reativar restaura a vinculação. Entrega física depende da autorização do dispositivo.
+- Não há alteração destrutiva no banco; registros e trilhas de auditoria preservados.

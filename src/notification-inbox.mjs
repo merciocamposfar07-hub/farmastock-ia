@@ -4,7 +4,7 @@ const safe=v=>String(v??'').slice(0,300);
 export const inboxAvailable=async db=>!!await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='notification_inbox'").bind().first();
 export function inboxJobs(rows,date){
  const smart=intelligentMessages(rows),others=rows.filter(a=>!categories.includes(a.type));
- const jobs=[...(others.length?[{key:'',message:generic,rows:others}]:[]),...smart.map(j=>({...j,rows:rows.filter(a=>a.type===j.key)}))];
+ const labels={purchase:'Compras',replenish:'Reposição de prateleira',expiry:'Validade',expired:'Vencidos',promotion:'Sugestões de promoção',incomplete:'Cadastro a conferir'};const groups=new Map();for(const a of others){const t=labels[a.type]||'Estoque',list=groups.get(t)||[];list.push(a);groups.set(t,list);}const overview=[...groups].map(([t,list])=>t+': '+list.length+' · '+list.slice(0,1).map(a=>safe(a.name)).join(', ')).join(' | ');const jobs=[...(others.length?[{key:'',message:{...generic,body:overview.slice(0,500)},rows:others}]:[]),...smart.map(j=>({...j,rows:rows.filter(a=>a.type===j.key)}))];
  return jobs.map(j=>({...j,id:j.key?date+':'+j.key:date}));
 }
 function detail(rows){return JSON.stringify({total:rows.length,items:rows.slice(0,50).map(a=>({name:safe(a.name),strength:safe(a.strength),lab:safe(a.lab),lot:safe(a.lot),detail:String(a.detail??'').slice(0,900)}))});}

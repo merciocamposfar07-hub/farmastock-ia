@@ -30,7 +30,7 @@ export async function photoInventory(req,env,s,h){
  const count=(x,max=100000)=>{if(!Number.isSafeInteger(x)||x<0||x>max)fail(400,'Quantidade física inválida.');return x;};
  for(let i=0;i<b.rows.length;i++){
   const x=b.rows[i];if(!x||typeof x!=='object')fail(400,'Linha inválida.');
-  if(joint&&!x.newProduct&&!x.metadata&&!['quantity','strips','closed','open','loose','depotStrips'].some(k=>x[k]!=null))fail(400,'Informe pelo menos uma quantidade ou alteração cadastral.');
+  if(joint&&!x.newProduct&&!x.metadata&&!['quantity','strips','closed','open','loose','depotStrips','shelfOpenPacks','openBoxes'].some(k=>x[k]!=null))fail(400,'Informe pelo menos uma quantidade ou alteração cadastral.');
   let p,row;
   if(x.productId){
    if(!uid(x.productId)||ids.has(x.productId))fail(400,'Consolide o mesmo lote em uma única linha.');
@@ -91,12 +91,13 @@ export async function photoInventory(req,env,s,h){
     if(x.capacity!=null||!p.shelfProfile||after.shelf>p.shelfProfile.capacity)after.shelfProfile={capacity:cap,source:x.capacity!=null?'visible-space':'observed-count',observedAt:date};
    }
    }
-   if(x.strips!=null){after.strips=count(x.strips);if(after.strips&&!p.fraction&&!joint&&!after.manualInventory)fail(400,'Confirme apresentação fracionável para contar cartelas.');after.stripsCountedAt=b.capturedAt;}
+   if(x.strips!=null){after.strips=count(x.strips);if(after.strips!==p.strips)delete after.shelfOpenPacks;if(after.strips&&!p.fraction&&!joint&&!after.manualInventory)fail(400,'Confirme apresentação fracionável para contar cartelas.');after.stripsCountedAt=b.capturedAt;}
   }
   if(b.location==='depot'||joint){
    if(scope!=='loose'){if(!joint||x.closed!=null)after.closed=count(x.closed);if(!joint||x.open!=null){after.open=count(x.open);after.openBoxes=after.open?null:[];}if(!joint||x.closed!=null&&x.open!=null)after.depotBulkCountedAt=b.capturedAt;}
    if(scope!=='bulk'&&(!joint||x.loose!=null)){after.loose=count(x.loose);after.depotLooseCountedAt=b.capturedAt;}
   }
+  if(joint&&x.openBoxes!=null){if(!Array.isArray(x.openBoxes)||x.openBoxes.some(n=>!Number.isSafeInteger(n)||n<=0)||x.openBoxes.reduce((a,b)=>a+b,0)!==after.open)fail(400,'Confira a distribuição das caixas abertas.');after.openBoxes=x.openBoxes;}if(joint&&x.shelfOpenPacks!=null)after.shelfOpenPacks=count(x.shelfOpenPacks);
   if(joint&&x.depotStrips!=null)after.depotStrips=count(x.depotStrips);
   if(after.manualUncounted){const confirmed=new Set();if(b.location==='shelf'||joint){if(x.quantity!=null)confirmed.add('shelf');if(x.strips!=null)confirmed.add('strips');}if(b.location==='depot'||joint){for(const k of ['closed','open','loose','depotStrips'])if(x[k]!=null)confirmed.add(k);}after.manualUncounted=after.manualUncounted.filter(k=>!confirmed.has(k));}
   after=product(after,p.id);

@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação: cadastro manual sem conversões obrigatórias, busca integrada e paridade dos arquivos de instalação.
+# Homologação: fluxo operacional simplificado, transferências, relatórios por escopo e alertas preventivos.
 on:
   workflow_dispatch:
   push:
@@ -74,6 +74,7 @@ jobs:
           node test-notification-inbox.mjs
           node test-weekly-stock-reminder.mjs
           node test-quick-access.cjs
+          node test-practical-flow-20261217.mjs
           node test-stock-intelligence-ui.cjs
           node test-monitoring-release.cjs
           node test-admin-review.mjs
