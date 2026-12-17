@@ -26,13 +26,13 @@ let pdf=null,xlsx=null;
 const groups=products=>[{name:'Grupo',entries:products.map(p=>({p}))}];
 // Exercise the actual inventory search rendering, not just its helper.
 const els={},get=id=>els[id]??={innerHTML:'',textContent:'',oninput:null,onchange:null};
-const renderInventory=new Function('Core','e','$','val','db','render','field','sel','refresh','has','bind','pages','pendingReceiptRows','document','setTimeout','clearTimeout','reportNameNorm','reportStockTotals','stockSearchResults','stockMatches','catalogStockAliases','catalogAliasMatch','run',
+const renderInventory=new Function('Core','e','$','val','db','render','field','sel','refresh','has','bind','pages','pendingReceiptRows','document','setTimeout','clearTimeout','reportNameNorm','reportStockTotals','stockSearchResults','stockMatches','catalogStockAliases','catalogAliasMatch','run','today','api',
  helpers+cut('function stockVariantGroups(','async function catalogStockAliases(')+cut('async function inventory(','async function transferStockView(')+';let viewVersion=0,syncDraw;const navOpen=()=>{},labelReadingsView=()=>{},history=()=>{},smartStockView=()=>{},photoInventoryView=()=>{};return inventory;')
  (Core,String,get,id=>id==='search'?'Aerodini':'all',{products:[{...spray,fraction:true}]},()=>{},()=>'',()=>'',async()=>{},()=>true,()=>{},async()=>[],()=>[],{querySelectorAll:()=>[]},()=>0,()=>{},v=>String(v??'').toLowerCase(),
- new Function(totals+';return reportStockTotals')(),(pool)=>({items:pool,near:false}),()=>true,async()=>[],()=>false,fn=>fn);
+ new Function(totals+';return reportStockTotals')(),(pool)=>({items:pool,near:false}),()=>true,async()=>[],()=>false,fn=>fn,()=> '2026-12-17',async()=>[]);
 const exportsFn=new Function('Core','reportMedicineGroups','has','reportProductBlock','salesDesignation','category','downloadTextPdf','saveReportWorkbook',helpers+totals+cut('function stockReportRows(','async function quickReportsView(')+';return exportSelectedStock;')(Core,groups,()=>true,(p,lines)=>({lines}),()=>'',()=>'',(...args)=>pdf=args,(...args)=>xlsx=args);
 (async()=>{
- await renderInventory(false,'Aerodini');assert.match(get('results').innerHTML,/Embalagens inteiras de spray: 100/);assert.doesNotMatch(get('results').innerHTML,/cartela|data-op="openpack"/i);assert.match(get('results').innerHTML,/2027-06-30/);
+ await renderInventory(false,'Aerodini');assert.match(get('results').innerHTML,/100 embalagens de spray/);assert.doesNotMatch(get('results').innerHTML,/cartela|data-op="openpack"/i);assert.match(get('results').innerHTML,/30\/06\/2027/);
  await exportsFn([spray],'Produto pesquisado','pdf');assert.doesNotMatch(JSON.stringify(pdf),/cartela/i);assert.match(JSON.stringify(pdf),/spray/i);assert.match(JSON.stringify(pdf),/100/);
  await exportsFn([spray],'Produto pesquisado','xlsx');assert.doesNotMatch(JSON.stringify(xlsx),/cartela/i);assert.match(JSON.stringify(xlsx),/spray/i);
  await exportsFn(fixtures,'Produtos','xlsx');assert.match(JSON.stringify(xlsx),/Cartelas/);assert.match(JSON.stringify(xlsx),/Não se aplica/);

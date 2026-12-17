@@ -196,3 +196,22 @@ video{background:#14273a}
 
 /* Validade individual: informação sempre visível, nunca recolhida. */
 .stock-lot{border:1px solid #2cb8a7;border-radius:12px;background:#0d2035;padding:.85rem;margin:.7rem 0;color:#fff;overflow-wrap:anywhere}.stock-lot .stock-expiry{margin:0 0 .45rem;color:#fff;font-size:1.1rem;line-height:1.4}.stock-lot .stock-location{background:transparent}.stock-lot details{margin-top:.65rem}
+
+/* R38: result is the editor, with independent per-lot data and explicit status. */
+.stock-inline form{margin:0;display:block}
+.stock-inline .stock-edit-row,.stock-inline .stock-info-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(4.2rem,auto);align-items:center;gap:.55rem;margin:.7rem 0;min-width:0}
+.stock-inline .stock-edit-row label,.stock-inline .stock-info-row span{margin:0;color:#fff;font-size:1rem;line-height:1.35;overflow-wrap:anywhere}
+.stock-inline .stock-edit-row input,.stock-inline .stock-edit-row select{margin:0;padding:.5rem;min-width:0;width:100%;max-width:10rem;min-height:44px;font-size:1rem;text-align:right;box-sizing:border-box}
+.stock-inline .stock-edit-row input[type=number]{width:5.75rem}
+.stock-inline .stock-expiry .stock-edit-row input{width:8.25rem}
+.stock-inline .stock-edit-row strong,.stock-inline .stock-info-row strong{max-width:12rem;text-align:right;overflow-wrap:anywhere}
+.stock-inline .stock-location h4{color:#3ddab4;font-size:1.12rem;line-height:1.35}
+.stock-inline .stock-info-total,.stock-inline .stock-overall{border-top:1px solid #45677a;padding:.75rem 0 0;margin-top:.75rem;display:flex;flex-direction:column;gap:.35rem}
+.stock-inline .stock-info-total strong:last-child,.stock-inline .stock-overall strong{color:#3ddab4;font-size:1.35rem}
+.stock-inline .stock-overall{margin:.8rem 0;padding:.8rem;background:#0d2035;border:1px solid #2cb8a7;border-radius:12px}
+.stock-inline .stock-expiry-warning:empty,.stock-inline [data-stock-edit-status]:empty{display:none}
+.stock-inline .stock-expiry-warning{font-weight:700;margin:.35rem 0;padding:.45rem .6rem;border:1px solid currentColor;border-radius:8px;line-height:1.4}
+.stock-inline .danger{color:#ffabab!important}.stock-inline .warn{color:#ffce8a!important}.stock-inline .ok{color:#64e8b6!important}
+.stock-inline .stock-save{margin:.75rem 0;min-height:48px;white-space:normal}
+.stock-inline .stock-save:disabled{opacity:.65}
+@media(max-width:370px){.stock-inline .stock-edit-row,.stock-inline .stock-info-row{gap:.35rem}.stock-inline .stock-edit-row input,.stock-inline .stock-edit-row select{max-width:7.25rem}.stock-inline .stock-info-row strong{max-width:8rem}}

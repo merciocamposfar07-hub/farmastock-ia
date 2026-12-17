@@ -29,7 +29,7 @@ const fixture=`
     return {viewport:innerWidth,height:innerHeight,bodyWidth:document.body.scrollWidth,mainWidth:main.clientWidth,mainScrollWidth:main.scrollWidth,main:rect('main'),dock:rect('#quick'),header:rect('.brand'),search:rect('#homeStockSearch'),alerts:rect('#quickAlerts'),grid:rect('.home-shortcuts'),tileColors:tiles.map(t=>getComputedStyle(t).backgroundColor),tileBorders:tiles.map(t=>getComputedStyle(t).borderTopColor),tileText:tiles.map(t=>getComputedStyle(t).color),controls:[...document.querySelectorAll('#toolbar button:not([hidden]),#modeSwitch,#homeStockSearch button,#pharmacyProfileModule,#myRecovery,#quick')].map(t=>({id:t.id,color:getComputedStyle(t).backgroundColor,border:getComputedStyle(t).borderTopColor,text:getComputedStyle(t).color,height:t.getBoundingClientRect().height})),bodyColor:getComputedStyle(document.body).backgroundColor,moduleColors:[...document.querySelectorAll('.module')].map(t=>getComputedStyle(t).backgroundColor),tiles:tiles.map(t=>({id:t.id,h:t.getBoundingClientRect().height,w:t.clientWidth,scrollWidth:t.scrollWidth,labelWidth:t.querySelector('b').clientWidth,labelScrollWidth:t.querySelector('b').scrollWidth}))};
    });
    console.log('Visual metrics:',width+'px',JSON.stringify({header:metrics.header,search:metrics.search,grid:metrics.grid,main:metrics.main,dock:metrics.dock}));
-   if(process.env.VISUAL_SCREENSHOTS&&[320,390].includes(width))await page.screenshot({path:'/tmp/farma-r37-'+width+'-home.png'});
+   if(process.env.VISUAL_SCREENSHOTS&&[320,390].includes(width))await page.screenshot({path:'/tmp/farma-r38-'+width+'-home.png'});
    assert.equal(metrics.tiles.length,11);assert.equal(metrics.moduleColors.length,4);
    assert.ok(metrics.mainScrollWidth<=metrics.mainWidth+1,'main horizontal overflow '+width+JSON.stringify(metrics));
    assert.ok(metrics.bodyWidth<=width+1,'body horizontal overflow '+width);
@@ -47,14 +47,14 @@ const fixture=`
     await el.click({timeout:2500});
    }
    assert.deepEqual((await page.evaluate(()=>getCalls())).slice(-18),[['invoice','gemini','label',true],['photo'],['invoice','gemini','nf'],['manual'],['inventory',false],['inventory',false,'','transfer'],['sale',false],['reports'],['purchase'],['alerts','expiry'],['alerts','notices'],['stock'],['pharma'],['admin'],['staff'],['pharmacy'],['recovery'],['sale',true]]);
-   if(process.env.VISUAL_SCREENSHOTS&&[320,390].includes(width)){await page.evaluate(()=>document.querySelector('main').scrollTop=0);await page.screenshot({path:'/tmp/farma-r37-'+width+'-home.png'});await page.locator('#quickStock').scrollIntoViewIfNeeded();await page.screenshot({path:'/tmp/farma-r37-'+width+'-actions.png'});}
+   if(process.env.VISUAL_SCREENSHOTS&&[320,390].includes(width)){await page.evaluate(()=>document.querySelector('main').scrollTop=0);await page.screenshot({path:'/tmp/farma-r38-'+width+'-home.png'});await page.locator('#quickStock').scrollIntoViewIfNeeded();await page.screenshot({path:'/tmp/farma-r38-'+width+'-actions.png'});}
    await page.evaluate(()=>openProfile());const form=page.locator('#pharmacyProfileForm');assert.equal(await form.count(),1);
    assert.equal(await form.locator('[required]').count(),0);
    await page.locator('#pharmacyEditName').fill('');await page.locator('#pharmacyEditAddress').fill('');await page.locator('#pharmacyEditPhone').fill('');await page.locator('#pharmacyEditEmail').fill('incompleto');
    const save=page.locator('#pharmacySave');assert.equal(await save.evaluate(el=>getComputedStyle(el).backgroundColor),metrics.bodyColor);await save.click();assert.deepEqual(await page.evaluate(()=>getSavedProfile()),{name:'',address:'',phone:'',email:'incompleto'});assert.equal(await page.locator('#pharmacyName').isVisible(),false);
-   if(process.env.VISUAL_SCREENSHOTS&&width===390)await page.screenshot({path:'/tmp/farma-r37-390-profile.png'});
+   if(process.env.VISUAL_SCREENSHOTS&&width===390)await page.screenshot({path:'/tmp/farma-r38-390-profile.png'});
    await page.evaluate(()=>renderFixture(['stock.read'],'test'));assert.equal(await page.locator('#quick').isVisible(),false);assert.equal(await page.locator('#staffModule').count(),0);assert.equal(await page.locator('#pharmacyProfileModule').count(),0);assert.equal(await page.locator('#quickSaleHome').count(),0);assert.equal(await page.locator('#quickAlerts').isVisible(),true);
-   await page.close();console.log('Visual R37:',width+'px','header '+Math.round(metrics.header.height)+'px','atalhos '+metrics.tiles.length,'scanner sem sobreposição, cliques e permissões OK');
+   await page.close();console.log('Visual R38:',width+'px','header '+Math.round(metrics.header.height)+'px','atalhos '+metrics.tiles.length,'scanner sem sobreposição, cliques e permissões OK');
   }
   console.log('HOME_VISUAL_BROWSER=true; real dashboard markup and CSS, 320–768 px, contrast, text bounds, dock separation, touch targets, all routes and permissions; fixture without production database.');
  }finally{await browser.close();}

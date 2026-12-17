@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R37: validade individual na consulta e nos relatórios, sem alteração do estoque.
+# Homologação R38: edição direta do resultado e inteligência de estoque, sem eliminar saldos ocultos.
 on:
   workflow_dispatch:
   push:
@@ -63,6 +63,7 @@ jobs:
           node test-pharmacy-profile.mjs
           node test-presentation-search.cjs
           node test-expiry-by-product.cjs
+          node test-inline-stock.cjs
           node test-report-grouping.cjs
           node test-metadata-propagation.cjs
           node test-receipt-count-ui.cjs
@@ -98,17 +99,18 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/farma-enroll-browser" --no-save --ignore-scripts playwright-core@1.56.1
           NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" node test-enroll-browser.cjs
           NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" VISUAL_SCREENSHOTS=1 node test-home-visual-browser.cjs
+          NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" VISUAL_SCREENSHOTS=1 node test-inline-stock-browser.cjs
           node tools/vendor-pdf.mjs
           node test-fiscal-pdf.mjs
           node test-personal-sync.cjs
           python3 tools/build-pmc.py
           python3 tools/version-fiscal-assets.py
-      - name: Preservar evidências da tela móvel R37
+      - name: Preservar evidências da tela móvel R38
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: farmastock-visual-r37
-          path: /tmp/farma-r37-*-*.png
+          name: farmastock-visual-r38
+          path: /tmp/farma-r38-*-*.png
           if-no-files-found: warn
       - name: Verificar backup e recuperação com D1 local (Miniflare)
         run: |
