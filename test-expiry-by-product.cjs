@@ -15,7 +15,7 @@ const exportsFn=new Function('Core','reportMedicineGroups','has','reportProductB
  assert.match(cards[0],/<h3>Busonid · 32 mcg\/dose[^<]*<\/h3>/);assert.match(cards[1],/<h3>Busonid · 50 mcg\/dose[^<]*<\/h3>/);
  assert.equal((cards[0].match(/data-stock-field="expiry"/g)||[]).length,3);assert.match(cards[0],/value="31\/08\/2027"/);assert.match(cards[1],/value="31\/08\/2027"/);assert.match(cards[0],/value="31\/10\/2027"/);assert.match(cards[0],/data-stock-field="expiry"[^>]*value=""/);assert.doesNotMatch(cards[1],/31\/10\/2027|stock-32c/);
  assert.doesNotMatch(cards.join(''),/Próxima validade|cartela|Editar cadastro e quantidades|Quantidade de caixas abertas|Embalagens avulsas/i);
- assert.match(cards[0],/stock-32b-shelf[^>]*value="3"/);assert.match(cards[1],/13 embalagens de spray/);
+ assert.match(cards[0],/stock-32b-shelf[^>]*value="3"/);assert.match(cards[1],/stock-50a-depotTotal[^>]*value="13"/);
  await exportsFn(fixtures,'Produto pesquisado','pdf');const blocks=pdf[2].filter(x=>x&&typeof x==='object'&&x.lines);assert.equal(blocks.length,4);
  assert.match(blocks[0].lines[0],/32 mcg/);assert.match(blocks[0].lines[1],/31\/08\/2027.*Lote: A/);assert.match(blocks[1].lines[1],/31\/10\/2027.*Lote: B/);assert.match(blocks[2].lines[1],/A conferir.*Lote: C/);assert.match(blocks[3].lines[0],/50 mcg/);assert.match(blocks[3].lines[1],/31\/08\/2027.*Lote: D/);
  await exportsFn(fixtures,'Produto pesquisado','xlsx');const rows=xlsx[2][0].rows;assert.deepEqual(rows.slice(1).map(r=>[r[2],r[6],r[7]]),[['32 mcg/dose','A','31/08/2027'],['32 mcg/dose','B','31/10/2027'],['32 mcg/dose','C','A conferir'],['50 mcg/dose','D','31/08/2027']]);
