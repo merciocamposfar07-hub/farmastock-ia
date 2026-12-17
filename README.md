@@ -134,3 +134,8 @@ Leia `CONTINUIDADE-v0.13-v0.14.md`. Correção de scripts da PWA, piloto de recu
 ### Revisão 39 — total da prateleira do estoque editável e salvamento flexível
 - O campo Embalagens da prateleira do estoque também pode ser editado diretamente. O valor é reconciliado com caixas fechadas e embalagens nas caixas abertas, registrando internamente o residual já suportado pelo estoque. Alterar componentes sem editar o total mantém o residual existente. Nunca duplica quantidades.
 - Campos vazios de contagem mantêm valores anteriores; informações complementares podem ficar vazias. Campos inválidos ou incompatíveis são sinalizados individualmente, sem impedir o envio das demais mudanças válidas. A gravação preserva as proteções contra conflito, lote duplicado e perda de dados.
+
+### Revisão 40 — tipografia móvel e visual uniforme
+- Recompra, demais indicadores e rótulos do cadastro não quebram no meio da palavra. Os campos complementares são empilhados, com rótulo completo acima do campo de largura total; nome, apresentação e princípio ativo aceitam quebra natural de linha.
+- A consulta usa uma superfície azul-marinho única e apenas o contorno do lote; as áreas internas deixam de ter fundos sobrepostos, bordas ou separadores redundantes. Mantém o verde de ação, os alertas semânticos, os alvos de toque, as quantidades e todos os fluxos de edição.
+- Homologação visual em 320, 375, 390 e 768 px: teste das quebras de palavra com Range, largura/posição dos campos de metadados, ausência de bordas internas, cor do fundo, overflow e fluxos de gravação; imagens de inteligência, cadastro e produto no artefato visual.

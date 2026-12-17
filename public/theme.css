@@ -197,21 +197,57 @@ video{background:#14273a}
 /* Validade individual: informação sempre visível, nunca recolhida. */
 .stock-lot{border:1px solid #2cb8a7;border-radius:12px;background:#0d2035;padding:.85rem;margin:.7rem 0;color:#fff;overflow-wrap:anywhere}.stock-lot .stock-expiry{margin:0 0 .45rem;color:#fff;font-size:1.1rem;line-height:1.4}.stock-lot .stock-location{background:transparent}.stock-lot details{margin-top:.65rem}
 
-/* R38: result is the editor, with independent per-lot data and explicit status. */
-.stock-inline form{margin:0;display:block}
-.stock-inline .stock-edit-row,.stock-inline .stock-info-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(4.2rem,auto);align-items:center;gap:.55rem;margin:.7rem 0;min-width:0}
-.stock-inline .stock-edit-row label,.stock-inline .stock-info-row span{margin:0;color:#fff;font-size:1rem;line-height:1.35;overflow-wrap:anywhere}
-.stock-inline .stock-edit-row input,.stock-inline .stock-edit-row select{margin:0;padding:.5rem;min-width:0;width:100%;max-width:10rem;min-height:44px;font-size:1rem;text-align:right;box-sizing:border-box}
-.stock-inline .stock-edit-row input[type=number]{width:5.75rem}
-.stock-inline .stock-expiry .stock-edit-row input{width:8.25rem}
-.stock-inline .stock-edit-row strong,.stock-inline .stock-info-row strong{max-width:12rem;text-align:right;overflow-wrap:anywhere}
-.stock-inline .stock-location h4{color:#3ddab4;font-size:1.12rem;line-height:1.35}
-.stock-inline .stock-info-total,.stock-inline .stock-overall{border-top:1px solid #45677a;padding:.75rem 0 0;margin-top:.75rem;display:flex;flex-direction:column;gap:.35rem}
-.stock-inline .stock-info-total strong:last-child,.stock-inline .stock-overall strong{color:#3ddab4;font-size:1.35rem}
-.stock-inline .stock-overall{margin:.8rem 0;padding:.8rem;background:#0d2035;border:1px solid #2cb8a7;border-radius:12px}
-.stock-inline .stock-expiry-warning:empty,.stock-inline [data-stock-edit-status]:empty{display:none}
-.stock-inline .stock-expiry-warning{font-weight:700;margin:.35rem 0;padding:.45rem .6rem;border:1px solid currentColor;border-radius:8px;line-height:1.4}
-.stock-inline .danger{color:#ffabab!important}.stock-inline .warn{color:#ffce8a!important}.stock-inline .ok{color:#64e8b6!important}
-.stock-inline .stock-save{margin:.75rem 0;min-height:48px;white-space:normal}
-.stock-inline .stock-save:disabled{opacity:.65}
-@media(max-width:370px){.stock-inline .stock-edit-row,.stock-inline .stock-info-row{gap:.35rem}.stock-inline .stock-edit-row input,.stock-inline .stock-edit-row select{max-width:7.25rem}.stock-inline .stock-info-row strong{max-width:8rem}}
+/* R40 — a single navy surface, one product-lot boundary, and natural mobile typography.
+   Controls and warnings retain their purpose, but internal sections no longer resemble nested cards. */
+@media screen {
+ :root{--fs-card:var(--fs-bg);--fs-input:var(--fs-bg)}
+ #view .stock-lot:not(.stock-inline){background:var(--fs-bg);border-color:var(--fs-action-outline)}
+ #view .sale-simple{background:var(--fs-bg)!important;border-color:var(--fs-action-outline)!important}
+ #view .stock-product{padding:0;margin:1.35rem 0 1.6rem;border:0;border-radius:0;background:transparent;box-shadow:none;min-width:0}
+ #view .stock-product>h3{font-size:1.12rem;line-height:1.35;margin:0 0 .65rem;word-break:normal;overflow-wrap:break-word}
+ #view .stock-product .stock-inline{border:1px solid var(--fs-action-outline);border-radius:14px;background:var(--fs-bg);color:var(--fs-text);padding:.75rem;margin:.6rem 0 1rem;box-shadow:none;min-width:0}
+ #view .stock-inline form{margin:0;display:block;min-width:0}
+ #view .stock-inline .stock-location{padding:0;margin:1.1rem 0;border:0;border-radius:0;background:transparent;box-shadow:none;min-width:0}
+ #view .stock-inline .stock-location h4{color:var(--fs-action-outline);font-size:1.12rem;line-height:1.35;margin:0 0 .45rem}
+ #view .stock-inline .stock-location p{line-height:1.45;margin:.45rem 0}
+ #view .stock-inline .stock-edit-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,46%);align-items:center;gap:.55rem;margin:.55rem 0;min-width:0}
+ #view .stock-inline .stock-edit-row.stock-edit-number{grid-template-columns:minmax(0,1fr) clamp(4.5rem,26%,6.5rem)}
+ #view .stock-inline .stock-edit-row label,#view .stock-inline .stock-info-row span{margin:0;color:#fff;font-size:1rem;line-height:1.4;font-weight:550;overflow-wrap:normal;word-break:normal;hyphens:none;white-space:normal;min-width:0}
+ #view .stock-inline .stock-edit-row input,#view .stock-inline .stock-edit-row select,#view .stock-inline .stock-edit-row textarea{margin:0;padding:.55rem;min-width:0;width:100%;max-width:none;min-height:46px;font-size:1rem;text-align:right;box-sizing:border-box;background:var(--fs-bg);border:1px solid #7292aa;border-radius:9px}
+ #view .stock-inline .stock-edit-row input:focus-visible,#view .stock-inline .stock-edit-row textarea:focus-visible,#view .stock-inline .stock-edit-row select:focus-visible{outline:2px solid var(--fs-action-outline);outline-offset:2px}
+ #view .stock-inline .stock-edit-row strong{min-width:0;max-width:100%;text-align:right;overflow-wrap:break-word;word-break:normal}
+ /* Wrap whole words, not letters. Long status values move to a new row rather than squeezing the label. */
+ #view .stock-inline .stock-info-row{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.2rem .65rem;margin:.45rem 0;min-width:0}
+ #view .stock-inline .stock-info-row span{flex:0 0 auto;max-width:100%}
+ #view .stock-inline .stock-info-row strong{flex:0 1 auto;min-width:0;max-width:100%;margin-left:auto;text-align:right;font-size:1rem;line-height:1.4;overflow-wrap:break-word;word-break:normal;hyphens:none}
+ #view .stock-inline .stock-info-total{margin:.55rem 0 0;padding:0;border:0;display:block;min-width:0}
+ #view .stock-inline .stock-info-total label{font-weight:700}
+ #view .stock-inline .stock-info-total>strong:last-child{display:block;color:var(--fs-action-outline);font-weight:750;font-size:1.25rem}
+ #view .stock-inline .stock-overall{display:flex;flex-direction:column;gap:.25rem;background:transparent;border:0;border-radius:0;padding:0;margin:1.15rem 0}
+ #view .stock-inline .stock-overall span{font-size:1rem;color:var(--fs-secondary);line-height:1.35}
+ #view .stock-inline .stock-overall strong{font-size:1.5rem;line-height:1.25;color:var(--fs-action-outline);font-weight:750;overflow-wrap:break-word;word-break:normal}
+ #view .stock-inline [data-stock-intelligence] h4:not(:first-child){margin-top:.9rem}
+ /* Metadata is always readable as a complete label, followed by its own full-width editor. */
+ #view .stock-inline [data-stock-meta]{margin:.85rem 0;padding:0;background:transparent;border:0}
+ #view .stock-inline [data-stock-meta] summary{font-size:1.06rem;line-height:1.35;padding:.65rem 0;min-height:44px;overflow-wrap:normal;word-break:normal;color:var(--fs-action-outline)}
+ #view .stock-inline [data-stock-meta] .stock-edit-row{display:grid;grid-template-columns:minmax(0,1fr);gap:.3rem;align-items:start;margin:.7rem 0}
+ #view .stock-inline [data-stock-meta] .stock-edit-row label{width:100%;font-weight:600}
+ #view .stock-inline [data-stock-meta] .stock-edit-row input,#view .stock-inline [data-stock-meta] .stock-edit-row select,#view .stock-inline [data-stock-meta] .stock-edit-row textarea,#view .stock-inline [data-stock-meta] .stock-edit-row strong{text-align:left;width:100%;max-width:none}
+ #view .stock-inline [data-stock-meta] textarea{min-height:3.4rem;resize:vertical;line-height:1.4;white-space:pre-wrap;overflow-wrap:break-word;field-sizing:content}
+ #view .stock-inline .stock-expiry-warning:empty,#view .stock-inline [data-stock-edit-status]:empty{display:none}
+ #view .stock-inline .stock-expiry-warning{font-weight:700;margin:.35rem 0;padding:.45rem .6rem;border:1px solid currentColor;border-radius:8px;line-height:1.4}
+ #view .stock-inline .danger{color:#ffabab!important}
+ #view .stock-inline .warn{color:#ffce8a!important}
+ #view .stock-inline .ok{color:#64e8b6!important}
+ #view .stock-inline .stock-save{margin:.75rem 0;min-height:48px;white-space:normal}
+ #view .stock-inline .stock-save:disabled{opacity:.65}
+ #view .stock-inline .product-actions{margin:.3rem 0 0;gap:.55rem}
+ #view .stock-inline .product-actions button{padding:.55rem .45rem;min-height:48px;font-size:.95rem;line-height:1.35;overflow-wrap:normal;word-break:normal}
+ @media(max-width:360px){
+  #view .stock-product .stock-inline{padding:.6rem}
+  #view .stock-inline .stock-edit-row{grid-template-columns:minmax(0,1fr) minmax(0,48%);gap:.4rem}
+  #view .stock-inline .stock-edit-row.stock-edit-number{grid-template-columns:minmax(0,1fr) 4.5rem}
+  #view .stock-inline [data-stock-meta] .stock-edit-row{grid-template-columns:minmax(0,1fr)}
+  #view .stock-inline .product-actions button{font-size:.94rem}
+ }
+}

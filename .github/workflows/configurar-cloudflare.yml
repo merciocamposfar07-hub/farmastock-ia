@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R39: edição direta do total do depósito e salvamento de campos válidos.
+# Homologação R40: tipografia móvel legível e superfície uniforme sem cartões internos.
 on:
   workflow_dispatch:
   push:
@@ -105,12 +105,12 @@ jobs:
           node test-personal-sync.cjs
           python3 tools/build-pmc.py
           python3 tools/version-fiscal-assets.py
-      - name: Preservar evidências da tela móvel R39
+      - name: Preservar evidências da tela móvel R40
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: farmastock-visual-r39
-          path: /tmp/farma-r39-*-*.png
+          name: farmastock-visual-r40
+          path: /tmp/farma-r40-*-*.png
           if-no-files-found: warn
       - name: Verificar backup e recuperação com D1 local (Miniflare)
         run: |
