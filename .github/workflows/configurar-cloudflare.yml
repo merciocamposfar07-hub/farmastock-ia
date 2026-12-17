@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R35: identidade editável, acabamento uniforme e autorização com nova rota simulada.
+# Homologação R36: consulta e relatórios respeitam apresentação física; estoque preservado.
 on:
   workflow_dispatch:
   push:
@@ -61,6 +61,7 @@ jobs:
           node test-management-report.cjs
           node test-report-branding.cjs
           node test-pharmacy-profile.mjs
+          node test-presentation-search.cjs
           node test-report-grouping.cjs
           node test-metadata-propagation.cjs
           node test-receipt-count-ui.cjs
@@ -101,12 +102,12 @@ jobs:
           node test-personal-sync.cjs
           python3 tools/build-pmc.py
           python3 tools/version-fiscal-assets.py
-      - name: Preservar evidências da tela móvel R35
+      - name: Preservar evidências da tela móvel R36
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: farmastock-visual-r35
-          path: /tmp/farma-r35-*-*.png
+          name: farmastock-visual-r36
+          path: /tmp/farma-r36-*-*.png
           if-no-files-found: warn
       - name: Verificar backup e recuperação com D1 local (Miniflare)
         run: |

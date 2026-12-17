@@ -114,3 +114,8 @@ Leia `CONTINUIDADE-v0.13-v0.14.md`. Correção de scripts da PWA, piloto de recu
 - Cadastro da farmácia em um acesso na tela inicial, disponível para administrador/proprietário autorizado no modo real. Nome, endereço, telefone e e-mail são opcionais; a edição não altera o cadastro fiscal (razão social/CNPJ), nem o estoque.
 - A migração 0119 preserva a identificação anterior; os dados passam a ser persistidos no D1 real e usados no cabeçalho, PDF/Excel e artes de promoção. O modo teste pode ler a identidade, mas não pode alterá-la. O login público recebe apenas o nome.
 - Homologação automatizada do cadastro, autorização, isolamento, relatórios e navegação mobile; validação física em iPhone deve ser feita após publicação.
+
+### Revisão 36 — quantidade conforme apresentação
+- Consulta comum, consulta inteligente e exportação pelo acesso rápido/resultado consultado apresentam embalagens conforme a apresentação física. Spray, aerossol, líquidos, frascos, cosméticos e outras apresentações incompatíveis não exibem cartelas. Cartelas aparecem quando a apresentação é comprovada por cadastro, descrição explícita ou saldo de apresentação sólida.
+- Contagens antigas de cartelas incompatíveis ficam sinalizadas como divergência de unidade sem apagar, somar como embalagens inteiras ou transferir registros automaticamente. O editor completo continua disponível para conferência.
+- Acessos de transferência, entrada, abertura e baixas pelo resultado da consulta não oferecem cartelas para apresentação incompatível. A emissão individual PDF/XLSX segue a mesma regra; relatórios mistos identificam células não aplicáveis.

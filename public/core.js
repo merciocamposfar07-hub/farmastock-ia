@@ -30,5 +30,30 @@ function shelfPolicy(g,forecast){
 function latestShelfProfile(current,p){const candidate=p.shelfProfile;if(!candidate||!Number.isSafeInteger(candidate.capacity)||candidate.capacity<1||candidate.capacity>10000||!Number.isFinite(Date.parse(candidate.observedAt)))return current;return !current||candidate.observedAt>current.observedAt||candidate.observedAt===current.observedAt&&candidate.capacity>current.capacity?candidate:current;}
 // A physical inventory confirmation is independent of the numeric balance and of capacity.
 function shelfConfirmed(p){return Number.isFinite(Date.parse(p.shelfConfirmedAt||''))||!!latestShelfProfile(null,p);}
-const api={int,balance,conversionReady,physicalStock,validate,move,calc,shelfPolicy,latestShelfProfile,shelfConfirmed};if(typeof module!=='undefined')module.exports=api;else root.Core=api;
+// Presentation is a display/control hint; it never changes inventory or conversion factors.
+// A tablet/capsule name alone does not prove a blister package (it can be a bottle).
+function stockUnitProfile(p={}){
+ const label=[p.form,p.presentation,p.name].filter(Boolean).join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const rules=[
+  [/\b(?:sprays?|spray nasal|spray oral)\b/,' de spray'],
+  [/\b(?:aerossol|aerosol|aerossois|inalador|inaladores)\b/,' de aerossol'],
+  [/\bgotas?\b/,' de gotas'],
+  [/\b(?:xaropes?)\b/,' de xarope'],
+  [/\b(?:suspensao|solucao|solucoes|emulsao)\b/,' de solução/suspensão'],
+  [/\b(?:pomadas?)\b/,' de pomada'],
+  [/\b(?:cremes?)\b/,' de creme'],
+  [/\b(?:gel|geis)\b/,' de gel'],
+  [/\b(?:ampolas?|injetavel|injetaveis|frasco.?ampola)\b/,' de injetável'],
+  [/\b(?:frascos?|garrafas?|potes?)\b/,' em frasco'],
+  [/\b(?:saches?|envelopes?)\b/,' em sachê'],
+  [/\b(?:bisnagas?|tubos?)\b/,' em tubo'],
+  [/\b(?:supositorios?|ovulos?|adesivos?|pens?|canetas?)\b/,''],
+  [/\b(?:fraldas?|absorventes?|sabonetes?|shampoos?|condicionadores?|seringas?|escovas?|dentifricios?)\b/,'']
+ ];
+ const matched=rules.find(([pattern])=>pattern.test(label)),explicit=/\b(?:cartelas?|blisters?|blisteres?)\b/.test(label),solid=/\b(?:comprimidos?|comp|capsulas?|caps|drageas?)\b/.test(label);
+ const positive=Number(p.strips)>0||Number(p.depotStrips)>0;
+ const cartelas=!matched&&(p.fraction===true||explicit||solid&&positive);
+ return {suffix:matched?.[1]||'',cartelas,incompatible:!!matched,conflict:positive&&!cartelas};
+}
+const api={int,balance,conversionReady,physicalStock,validate,move,calc,shelfPolicy,latestShelfProfile,shelfConfirmed,stockUnitProfile};if(typeof module!=='undefined')module.exports=api;else root.Core=api;
 })(globalThis);
