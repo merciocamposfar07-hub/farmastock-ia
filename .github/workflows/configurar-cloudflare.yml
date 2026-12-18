@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R42: dois novos atalhos para as prateleiras já existentes.
+# Homologação R43: reconhecimento de múltiplas fotos no cadastro e conferência.
 on:
   workflow_dispatch:
   push:
@@ -48,6 +48,7 @@ jobs:
           node test-practical-stock.mjs
           node test-photo-inventory.mjs
           node test-video-inventory.mjs
+          node test-product-photos.mjs
           # Valida acessos das prateleiras, edição e transferência sem lote e baixa manual.
           node test-pharma-inventory.mjs
           # Revisao do lote opcional e excedentes: testes de inventario e recebimento acima.
@@ -108,15 +109,16 @@ jobs:
           node test-personal-sync.cjs
           python3 tools/build-pmc.py
           python3 tools/version-fiscal-assets.py
-      - name: Preservar evidências da tela móvel R42
+      - name: Preservar evidências da tela móvel R43
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: farmastock-visual-r42
+          name: farmastock-visual-r43
           path: |
             /tmp/farma-r40-*-*.png
             /tmp/farma-r41-*-*.png
             /tmp/farma-r42-*-*.png
+            /tmp/farma-r43-*-*.png
           if-no-files-found: warn
       - name: Verificar backup e recuperação com D1 local (Miniflare)
         run: |
@@ -192,6 +194,13 @@ jobs:
           node test-gemini-sale-live.mjs "$RUNNER_TEMP/farma-sale-four.jpg"
           ffmpeg -loglevel error -f lavfi -i "color=c=0xeeeeee:s=1400x850:d=1" -vf "drawbox=x=70:y=100:w=600:h=650:color=white:t=fill,drawbox=x=70:y=100:w=600:h=650:color=0x163779:t=6,drawbox=x=76:y=106:w=588:h=95:color=0x163779:t=fill,drawtext=text='TEUTO':fontsize=48:fontcolor=white:x=105:y=125,drawtext=text='NITROFURANTOINA':fontsize=41:fontcolor=black:x=98:y=260,drawtext=text='100 mg':fontsize=48:fontcolor=black:x=105:y=340,drawtext=text='28 capsulas':fontsize=34:fontcolor=black:x=105:y=425,drawbox=x=740:y=100:w=600:h=650:color=0xfff0d5:t=fill,drawbox=x=740:y=100:w=600:h=650:color=0x98548b:t=6,drawtext=text='BUBA':fontsize=64:fontcolor=0x98548b:x=785:y=150,drawtext=text='PRENDEDOR DE CHUPETA':fontsize=39:fontcolor=black:x=765:y=300,drawtext=text='1 unidade':fontsize=42:fontcolor=black:x=785:y=405" -frames:v 1 -q:v 2 -y "$RUNNER_TEMP/farma-sale-mixed.jpg"
           node test-gemini-mixed-live.mjs "$RUNNER_TEMP/farma-sale-mixed.jpg"
+      - name: Validar reconhecimento de cinco faces do mesmo produto com Gemini real
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/farma-icon-venv/bin/python" tools/prepare-product-photo-fixture.py "$RUNNER_TEMP/farma-product-photos"
+          node test-product-photos-live.mjs "$RUNNER_TEMP/farma-product-photos/front.jpg" "$RUNNER_TEMP/farma-product-photos/bottom.jpg" "$RUNNER_TEMP/farma-product-photos/side.jpg" "$RUNNER_TEMP/farma-product-photos/barcode.jpg" "$RUNNER_TEMP/farma-product-photos/back.jpg"
       - name: Provisionar exclusivamente D1 de homologação
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

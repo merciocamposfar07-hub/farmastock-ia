@@ -5,8 +5,12 @@ const manual=src.slice(src.indexOf('function manualInventoryNew('),src.indexOf('
 const fixture=`
 const $=id=>document.getElementById(id),e=x=>String(x??''),val=id=>$(id).value;
 const db={products:[{id:'fixture',name:'Produto de teste com descrição longa',strength:'500 mg',form:'Comprimidos revestidos',lab:'Laboratório de teste',active:'Substância de teste',expiry:'2027-08-31',lot:'LOTE123',shelf:5,closed:1,perBox:10,open:2,loose:3,depotStrips:0,classification:'Genérico'}]};
-const api=async()=>({capturedAt:'2026-12-17T15:00:00Z'}),refresh=async()=>{},render=html=>{$('view').innerHTML=html},bind=(id,fn)=>{$(id).onclick=fn},receiptClassOptions=()=>[['Genérico','Genérico'],['Referência','Referência']],receiptCommercialOrBlank=()=>true;
-`+helpers+'\n'+manual+`
+let savedPayload=null,photoRequests=[],failOne=false;
+const api=async(path,data)=>{if(path==='inventory/photo-count'&&data){savedPayload=data;return {ok:true};}if(path==='vision/product-metadata'){photoRequests.push(data.images.length);if(failOne){failOne=false;throw Error('Falha simulada');}const fields={};for(const [i,im] of data.images.entries()){const face=atob(im.data).trim(),f=(k,value)=>fields[k]={value,photos:[i+1]};if(face==='front'){f('name','ANLO TESTE');f('strength','5 mg');f('form','30 comprimidos');f('active','Anlodipino');}if(face==='bottom'){f('lot','AT123');f('expiry','08/2028');}if(face==='side'){f('lab','Laboratório Teste');f('classification','Genérico');}if(face==='back')f('code','7891721201806');if(face==='extra')f('manufacture','08/2026');if(face==='mixed')return {mixed:true,fields:{},conflicts:[],warnings:[]};}return {mixed:false,fields,conflicts:[],warnings:[]};}return {capturedAt:'2026-12-17T15:00:00Z'};},refresh=async()=>{},render=html=>{$('view').innerHTML=html},bind=(id,fn)=>{$(id).onclick=fn},receiptClassOptions=()=>[['Genérico','Genérico'],['Referência','Referência']],receiptCommercialOrBlank=v=>v,geminiPrepareImage=async f=>btoa(await f.text()),verifyInventorySave=async()=>[{name:'ANLO TESTE'}],navBack=async()=>{},notify=()=>{},pollStock=()=>{};
+const crypto={randomUUID:()=> 'fixture-photo-count-000000000001'};
+window.getPhotoRequests=()=>photoRequests;window.getSavedPayload=()=>savedPayload;window.failPhotoOnce=()=>{failOne=true;};
+
+`+helpers+'\n'+fs.readFileSync('public/fiscal-receiving.js','utf8').split('\n').find(l=>l.startsWith('function geminiExpiryDate('))+'\n'+manual+`
 window.openManual=manualInventoryProduct;
 `;
 const actualHtml=html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,'').replace(/<link rel="stylesheet"[^>]*>/,'<style>'+css+'</style>').replace('src="/icon-512.png"','src="data:image/png;base64,'+fs.readFileSync('public/icon-512.png').toString('base64')+'"');
@@ -29,7 +33,7 @@ async function layout(page,where){
  const browser=await (engine==='webkit'?webkit.launch():chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/chromium',args:['--no-sandbox']}));
  try{for(const width of [320,375,390,430,768]){
   const page=await browser.newPage({viewport:{width,height:844},isMobile:width<768,hasTouch:true,deviceScaleFactor:1});
-  await page.setContent(actualHtml);await page.addScriptTag({content:fixture});
+  await page.setContent(actualHtml);await page.addScriptTag({content:read('product-classification.js')});await page.addScriptTag({content:fixture});
   await page.evaluate(()=>{for(const id of ['quick','toolbar','back','noticeBell','pharmacyName'])document.getElementById(id).hidden=false;document.getElementById('pharmacyName').textContent='Farmácia Barata do Trabalhador';document.getElementById('bell').textContent='🔔 Entradas (89) · ⚠ 1';return openManual('fixture');});
   for(const id of ['fixture',null]){
    await page.evaluate(id=>openManual(id,'Produto novo'),id);
@@ -58,6 +62,42 @@ async function layout(page,where){
    await page.locator('#mcSave').scrollIntoViewIfNeeded();
    assert.ok(await page.locator('#mcSave').isVisible(),'save available');
    if(process.env.VISUAL_SCREENSHOTS&&width===390&&id)await page.screenshot({path:'/tmp/farma-r41-390-manual-'+engine+'.png'});
+  }
+  if(width===390){
+   await page.evaluate(()=>openManual(null,'Anlo'));page.on('dialog',d=>d.accept());
+   const face=(name)=>({name:name+'.jpg',mimeType:'image/jpeg',buffer:Buffer.from(name)});
+   await page.locator('#mcPhotoCapture').setInputFiles(face('front'));await page.getByText(/1 foto.s. analisada.s/).waitFor();
+   assert.equal(await page.locator('#mcMetaname').inputValue(),'ANLO TESTE');
+   assert.equal(await page.locator('#mcMetaexpiry').inputValue(),'');
+   await page.locator('#mcMetaactive').fill('Corrigido manualmente');
+   await page.locator('#mcQuantity').fill('7');
+   await page.locator('#mcPhotoFiles').setInputFiles(['bottom','side','back','extra'].map(face));
+   await page.getByText(/5 foto.s. analisada.s/).waitFor();
+   assert.equal(await page.locator('#mcMetaexpiry').inputValue(),'2028-08-31');
+   assert.equal(await page.locator('#mcMetalot').inputValue(),'AT123');
+   assert.equal(await page.locator('#mcMetalab').inputValue(),'Laboratório Teste');
+   assert.equal(await page.locator('#mcMetacode').inputValue(),'7891721201806');
+   assert.equal(await page.locator('#mcMetaclassification').inputValue(),'Genérico');
+   assert.equal(await page.locator('#mcMetaactive').inputValue(),'Corrigido manualmente');
+   assert.equal(await page.locator('#mcQuantity').inputValue(),'7');
+   assert.equal(await page.locator('#mcClosed').inputValue(),'');
+   assert.deepEqual(await page.evaluate(()=>getPhotoRequests()),[1,5]);
+   assert.equal(await page.locator('[data-mc-photo-remove]').count(),5);
+   await layout(page,engine+' five product photos');
+   if(process.env.VISUAL_SCREENSHOTS){await page.locator('#mcPhotoCamera').scrollIntoViewIfNeeded();await page.screenshot({path:'/tmp/farma-r43-390-product-photos-'+engine+'.png'});}
+   await page.evaluate(()=>failPhotoOnce());await page.locator('[data-mc-photo-remove="1"]').click();
+   await page.getByText(/Não foi possível analisar todas as fotos/).waitFor();
+   assert.equal(await page.locator('#mcMetaexpiry').inputValue(),'');assert.equal(await page.locator('#mcMetaactive').inputValue(),'Corrigido manualmente');
+   await page.locator('#mcPhotoRetry').click();await page.getByText(/4 foto.s. analisada.s/).waitFor();
+   await page.locator('#mcPhotoCapture').setInputFiles(face('mixed'));await page.getByText(/fotos podem conter produtos ou lotes diferentes/).waitFor();
+   assert.equal(await page.locator('#mcMetaexpiry').inputValue(),'');assert.equal(await page.locator('#mcQuantity').inputValue(),'7');
+   await page.locator('[data-mc-photo-remove="4"]').click();await page.getByText(/4 foto.s. analisada.s/).waitFor();
+   await page.locator('#mcPhotoCapture').setInputFiles(face('bottom'));await page.getByText(/5 foto.s. analisada.s/).waitFor();
+   await page.locator('#mcSave').click();await page.waitForFunction(()=>!!getSavedPayload());
+   const saved=await page.evaluate(()=>getSavedPayload());assert.equal(saved.rows.length,1);assert.equal(saved.rows[0].quantity,7);assert.equal(saved.rows[0].newProduct.expiry,'2028-08-31');assert.equal(saved.rows[0].newProduct.active,'Corrigido manualmente');assert.equal(saved.rows[0].closed,undefined);assert.ok(!JSON.stringify(saved).includes('inlineData'));
+   await page.evaluate(()=>openManual('fixture'));await page.locator('#mcPhotoFiles').setInputFiles(['front','bottom'].map(face));
+   await page.getByText(/identificação, dosagem ou lote diferente/).waitFor();assert.equal(await page.locator('#mcMetalot').inputValue(),'LOTE123');
+   console.log('PRODUCT_PHOTOS_BROWSER=true',engine,'five photos, progressive autofill, manual edits and counts preserved, removal/retry, mixed rejection, single saved product');
   }
   // Intentionally wide tables use a distinct scroll region, never move the entire application.
   await page.evaluate(()=>{document.getElementById('view').insertAdjacentHTML('beforeend','<div class="tablewrap" id="fixtureWide"><table style="min-width:1000px"><tr><td>Relatório</td><td>Última coluna</td></tr></table></div>');const w=document.getElementById('fixtureWide');w.scrollLeft=200;});

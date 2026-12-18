@@ -278,3 +278,16 @@ video{background:#14273a}
  #view .manual-count-step button{padding:0;min-height:45px}
  #view .tablewrap{max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;touch-action:pan-x pan-y pinch-zoom}
 }
+
+/* R43 — complementary product photos remain in the same manual form. */
+@media screen {
+ #view .manual-photo-panel{border:0;padding:0;margin:12px 0 18px;background:transparent}
+ #view .manual-photo-panel .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #view .manual-photo-row{display:flex;gap:10px;align-items:center;min-width:0;margin:8px 0}
+ #view .manual-photo-row img{width:64px;height:64px;object-fit:contain;flex:none;border-radius:8px;background:var(--fs-bg)}
+ #view .manual-photo-row span{flex:1;min-width:0}
+ #view .manual-photo-row button{flex:none;padding:8px 10px}
+ #view #countPhotoNew,#view #manualPhotoNew{margin:8px 0;min-height:48px}
+ #view #mcPhotoStatus{margin:10px 0 0}
+ #view #mcPhotoMatches button{margin-top:8px}
+}

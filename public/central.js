@@ -667,7 +667,7 @@ async function inventoryVideoFile(file){
 
 async function manualInventoryView(){
  if(!has('stock.adjust')||!has('stock.read'))throw Error('Sem permissão.');
- render('<h2>Conferência manual</h2>'+field('manualSearch','Pesquisar medicamento','','search','autocomplete="off"')+'<div id="manualMatches">Digite o nome do produto.</div>');
+ render('<h2>Conferência manual</h2>'+(has('stock.receive')?'<button type="button" id="manualPhotoNew" class="wide">Fotografar produto para cadastro</button>':'')+field('manualSearch','Pesquisar medicamento','','search','autocomplete="off"')+'<div id="manualMatches">Digite o nome do produto.</div>');
  const v=viewVersion;await refresh();if(v!==viewVersion)return;
  const norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
  function draw(){
@@ -676,11 +676,60 @@ async function manualInventoryView(){
   $('manualMatches').querySelectorAll('[data-manual-item]').forEach(el=>el.onclick=run(()=>navOpen(()=>manualInventoryProduct(items[Number(el.dataset.manualItem)].id))));
   if($('manualNew'))bind('manualNew',async()=>{const name=val('manualSearch').trim();await navOpen(()=>manualInventoryNew(name));});
  }
- $('manualSearch').oninput=draw;draw();
+ if($('manualPhotoNew'))bind('manualPhotoNew',()=>navOpen(()=>manualInventoryNew('')));$('manualSearch').oninput=draw;draw();
 }
 
 function manualInventoryNew(name){return manualInventoryProduct(null,name);}
-async function manualInventoryProduct(id,name=''){
+function manualProductPhotoMarkup(){return '<section class="manual-photo-panel"><h3>Fotografar produto</h3><p>Fotografe a frente, o verso, o lote, a validade e outros dados da mesma embalagem. Cada nova foto complementa a leitura.</p><div class="grid"><button type="button" id="mcPhotoCamera">Tirar foto</button><button type="button" id="mcPhotoAttach" class="secondary">Anexar fotos</button></div><input id="mcPhotoCapture" hidden type="file" accept="image/*" capture="environment"><input id="mcPhotoFiles" hidden type="file" accept="image/*" multiple><div id="mcPhotoList"></div><p id="mcPhotoStatus" role="status" aria-live="polite">Até 8 fotos do mesmo produto. Nenhuma foto altera a quantidade física.</p><button type="button" id="mcPhotoRetry" class="secondary wide" hidden>Reanalisar fotos</button><div id="mcPhotoMatches"></div></section>';}
+function bindManualProductPhotos({fields,existing,p,initial=null,onExisting}){
+ const status=$('mcPhotoStatus'),save=$('mcSave'),list=$('mcPhotoList'),camera=$('mcPhotoCamera'),attach=$('mcPhotoAttach'),retry=$('mcPhotoRetry'),matches=$('mcPhotoMatches'),metadata=[...fields,['classification','Classificação farmacêutica']],byKey=new Map(metadata.map(([k,label])=>[k,{el:$('mcMeta'+k),label}]));
+ const originals=new Map([...byKey].map(([k,x])=>[k,x.el.value])),dirty=new Set(),written=new Map();
+ let images=initial?.images?.slice()||[],analysis=initial?.analysis||null,busy=false,consent=!!initial,failed=false;
+ const live=()=>$('mcPhotoStatus')===status;
+ const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+ for(const [k,{el}] of byKey){el.addEventListener('input',()=>dirty.add(k));el.addEventListener('change',()=>dirty.add(k));}
+ const paint=()=>{if(!live())return;camera.disabled=attach.disabled=busy||images.length>=8;camera.textContent=images.length?'Adicionar outra foto':'Tirar foto';retry.hidden=!failed;retry.disabled=busy||!images.length;save.disabled=busy;list.innerHTML=images.map((im,i)=>'<div class="manual-photo-row"><img alt="Foto '+(i+1)+' do produto" src="data:image/jpeg;base64,'+e(im.data)+'"><span>Foto '+(i+1)+'</span><button type="button" class="secondary small" data-mc-photo-remove="'+i+'" '+(busy?'disabled':'')+'>Remover</button></div>').join('');list.querySelectorAll('[data-mc-photo-remove]').forEach(btn=>btn.onclick=()=>{if(busy||save.disabled)return;images.splice(Number(btn.dataset.mcPhotoRemove),1);apply(null);void recognize();});};
+ function apply(result){
+  // Restore only automatically filled values, never the operator's manual edits.
+  for(const [k,old] of written){const el=byKey.get(k).el;if(!dirty.has(k)&&el.value===old)el.value=originals.get(k);}
+  written.clear();matches.replaceChildren();analysis=result;
+  if(!result){status.textContent='Nenhuma foto adicionada. Você pode preencher manualmente.';return;}
+  if(result.mixed){status.textContent='As fotos podem conter produtos ou lotes diferentes. Remova a foto que não corresponde à mesma embalagem ou preencha manualmente.';return;}
+  const value=k=>result.fields?.[k]?.value,conflicts=result.conflicts||[];
+  const different=['code','lot','strength'].some(k=>existing&&p[k]&&value(k)&&norm(p[k])!==norm(value(k)))||!!(existing&&p.name&&value('name')&&!norm(p.name).includes(norm(value('name')))&&!norm(value('name')).includes(norm(p.name)));
+  if(different){status.textContent='Há identificação, dosagem ou lote diferente do cadastro selecionado. Revise as fotos antes de completar os campos; o cadastro foi preservado.';return;}
+  let filled=0;const preserved=[];
+  for(const [k,{el,label}] of byKey){
+   if(conflicts.includes(k)||!Object.hasOwn(result.fields||{},k))continue;
+   let v=value(k);if(v==null||v==='')continue;
+   if(k==='expiry'){v=geminiExpiryDate(v);if(!v)continue;}
+   if(k==='classification'){v=FarmaProductClass.explicit(v);if(!v)continue;}
+   if(k==='code'){v=receiptCommercialOrBlank(v);if(!v)continue;}
+   if(dirty.has(k)||(existing&&el.value)){if(norm(el.value)!==norm(v))preserved.push(label);continue;}
+   el.value=String(v);if(el.value){written.set(k,el.value);filled++;}
+  }
+  const conflictLabels=conflicts.map(k=>byKey.get(k)?.label).filter(Boolean);
+  const missing=metadata.filter(([k])=>!byKey.get(k).el.value).map(([,label])=>label);
+  status.textContent=images.length+' foto(s) analisada(s) · '+filled+' campo(s) preenchido(s). Confira os dados antes de salvar.'+(conflictLabels.length?' Divergências não preenchidas: '+conflictLabels.join(', ')+'.':'')+(preserved.length?' Valores existentes ou editados mantidos: '+preserved.join(', ')+'.':'')+(missing.length?' A conferir, se disponível: '+missing.join(', ')+'.':'')+(result.warnings?.length?' '+result.warnings.join(' · '):'');
+  if(filled){const block=$('mcMetaDetails');if(block)block.open=true;}
+  // A recognized, already registered lot can be selected without creating another product.
+  if(!existing&&onExisting&&value('lot')&&(value('code')||value('name'))){
+   const hits=db.products.filter(x=>norm(x.lot)===norm(value('lot'))&&((value('code')&&norm(x.code)===norm(value('code')))||(!value('code')&&norm(x.name)===norm(value('name'))&&(!value('strength')||norm(x.strength)===norm(value('strength')))&&(!value('lab')||norm(x.lab)===norm(value('lab'))))));
+   for(const hit of hits.slice(0,5)){const b=document.createElement('button');b.type='button';b.className='secondary wide';b.textContent='Usar cadastro existente: '+[hit.name,hit.strength,'lote '+hit.lot].filter(Boolean).join(' · ');b.onclick=()=>{if(!busy&&!save.disabled)onExisting(hit.id,{images:images.slice(),analysis,counts:Object.fromEntries(['mcQuantity','mcStrips','mcClosed','mcOpen','mcLoose','mcDepotStrips','mcShelfOpened','mcOpenBoxes'].map(id=>[id,$(id).value]))});};matches.append(b);}
+  }
+ }
+ async function recognize(){if(busy||!live())return;failed=false;if(!images.length){apply(null);paint();return;}busy=true;paint();status.textContent='Gemini: analisando em conjunto '+images.length+' foto(s)…';try{const result=await api('vision/product-metadata',{nonConfidential:true,images});if(live())apply(result);}catch(err){if(live()){failed=true;status.textContent='Não foi possível analisar todas as fotos: '+err.message+'. As fotos e os campos foram preservados. Reanalise ou continue manualmente.';}}finally{busy=false;if(live())paint();}}
+ async function addFiles(files){if(busy||save.disabled||!files.length||!live())return;if(!consent){consent=confirm('Confirme que as fotos contêm somente a embalagem do produto, sem pessoas, receitas ou dados confidenciais.');if(!consent)return;}busy=true;paint();let added=0,skipped=0;const errors=[];
+  for(const file of files){if(images.length>=8){skipped++;continue;}try{status.textContent='Preparando foto '+(images.length+1)+'…';const data=await geminiPrepareImage(file);if(!live())return;if(images.some(im=>im.data===data)){skipped++;continue;}images.push({mimeType:'image/jpeg',data});added++;}catch(err){errors.push(err.message);}}
+  busy=false;if(!live())return;paint();if(added)await recognize();if(live()&&(skipped||errors.length))status.textContent+=' '+(skipped?skipped+' foto(s) repetida(s) ou acima do limite de 8 ignorada(s). ':'')+errors.join(' · ');
+ }
+ camera.onclick=()=>{if(!busy&&!save.disabled)$('mcPhotoCapture').click();};attach.onclick=()=>{if(!busy&&!save.disabled)$('mcPhotoFiles').click();};retry.onclick=()=>{if(!save.disabled)void recognize();};
+ for(const id of ['mcPhotoCapture','mcPhotoFiles'])$(id).onchange=ev=>{const files=Array.from(ev.target.files||[]);ev.target.value='';void addFiles(files);};
+ paint();if(analysis)apply(analysis);
+ return {isBusy:()=>busy};
+}
+
+async function manualInventoryProduct(id,name='',photoDraft=null){
  const {capturedAt}=await api('inventory/photo-count');await refresh();
  const existing=id?db.products.find(x=>x.id===id):null;if(id&&!existing)throw Error('Produto não localizado; pesquise novamente.');
  const p=existing||{name};
@@ -689,10 +738,12 @@ async function manualInventoryProduct(id,name=''){
  const fields=[['name','Nome do produto'],['strength','Dosagem'],['form','Apresentação'],['lab','Laboratório'],['active','Princípio ativo'],['expiry','Validade','date'],['lot','Lote'],['code','Código EAN'],['manufacture','Fabricação'],['perBox','Embalagens por caixa grande','number'],['stripsPerPack','Cartelas por caixa comercial','number'],['pillsPerStrip','Unidades por cartela','number']];
  const factors=['perBox','stripsPerPack','pillsPerStrip'];
  const metadataFields=fields.map(([k,label,kind='text'])=>field('mcMeta'+k,label,p[k]??'',kind,kind==='number'?'min="1" max="1000000" step="1" inputmode="numeric"':'')).join('')+sel('mcMetaclassification','Classificação farmacêutica',[['','Não informada'],...receiptClassOptions(p.classification||'').filter(([k])=>k)],p.classification||'')+sel('mcMetasalesUse','Modalidade (opcional)',[['','Não informada'],['commercial','Comercial'],['popular','Farmácia Popular'],['both','Ambas']],p.salesUse||'')+'<label class="check">Apresentação confirmada para fracionamento<input id="mcMetafraction" type="checkbox" '+(p.fraction?'checked':'')+'></label>';
- render('<h2>'+e(p.name)+'</h2><p>Informe o total físico. Campo vazio mantém o saldo anterior; zero confirma ausência. Não conte cartelas dentro de caixas fechadas.</p><section><h3>Prateleira comercial</h3>'+counts.slice(0,2).map(numberField).join('')+field('mcShelfOpened','Quantidade física de embalagens comerciais abertas (opcional)','','number','min="0" step="1" placeholder="'+e(p.shelfOpenPacks??'A conferir')+'"')+'</section><section><h3>Prateleira de estoque</h3>'+counts.slice(2).map(numberField).join('')+field('mcOpenBoxes','Embalagens restantes em cada caixa grande aberta (opcional, ex.: 5, 8)','','text','placeholder="'+e(p.openBoxes?.join(', ')||'A conferir')+'"')+'</section><details '+(!existing?'open':'')+'><summary>Editar dados do produto (opcionais, exceto nome)</summary>'+metadataFields+'</details><p class="muted">Dados desconhecidos podem ficar vazios. Para transferir sem alterar o saldo geral, use Transferir entre prateleiras.</p><button id="mcSave" class="wide">Salvar conferência</button>');
+ render('<h2>'+e(p.name||'Novo produto')+'</h2>'+manualProductPhotoMarkup()+'<p>Informe o total físico. Campo vazio mantém o saldo anterior; zero confirma ausência. Não conte cartelas dentro de caixas fechadas.</p><section><h3>Prateleira comercial</h3>'+counts.slice(0,2).map(numberField).join('')+field('mcShelfOpened','Quantidade física de embalagens comerciais abertas (opcional)','','number','min="0" step="1" placeholder="'+e(p.shelfOpenPacks??'A conferir')+'"')+'</section><section><h3>Prateleira de estoque</h3>'+counts.slice(2).map(numberField).join('')+field('mcOpenBoxes','Embalagens restantes em cada caixa grande aberta (opcional, ex.: 5, 8)','','text','placeholder="'+e(p.openBoxes?.join(', ')||'A conferir')+'"')+'</section><details id="mcMetaDetails" '+(!existing?'open':'')+'><summary>Editar dados do produto (opcionais, exceto nome)</summary>'+metadataFields+'</details><p class="muted">Dados desconhecidos podem ficar vazios. Para transferir sem alterar o saldo geral, use Transferir entre prateleiras.</p><button id="mcSave" class="wide">Salvar conferência</button>');
  $('view').querySelectorAll('[data-manual-step]').forEach(b=>b.onclick=()=>{const input=$(b.dataset.manualStep),entry=counts.find(x=>x[0]===input.id),prior=p.manualUncounted?.includes(entry[3])?0:p[entry[3]]??0;input.value=String(Math.max(0,Math.min(100000,(input.value===''?prior:Number(input.value))+Number(b.dataset.delta))));});
+ if(photoDraft?.counts)for(const [key,value] of Object.entries(photoDraft.counts))if($(key))$(key).value=value;
+ const photoUI=bindManualProductPhotos({fields,existing,p,initial:photoDraft,onExisting:(productId,draft)=>navOpen(()=>manualInventoryProduct(productId,'',draft))});
  let pending=null;
- bind('mcSave',async()=>{
+ bind('mcSave',async()=>{if(photoUI.isBusy())return;
   const metadata={};for(const [k] of fields){const value=val('mcMeta'+k).trim();if(factors.includes(k)){if(value===''){metadata[k]=null;continue;}const n=Number(value);if(!Number.isSafeInteger(n)||n<1||n>1000000)throw Error('Conversão inválida.');metadata[k]=n;}else metadata[k]=value;}
   if(!metadata.name)throw Error('Informe o nome do medicamento.');
   metadata.classification=val('mcMetaclassification');metadata.salesUse=val('mcMetasalesUse');metadata.fraction=$('mcMetafraction').checked;
@@ -715,7 +766,7 @@ async function photoInventoryView(fixedLocation=null){
  if(fixedLocation!==null&&!['shelf','depot-loose'].includes(fixedLocation))throw Error('Localização inválida.');
  const areaTitle=fixedLocation==='shelf'?'Prateleira comercial':fixedLocation==='depot-loose'?'Prateleira do estoque':'Inventário inteligente';
  const locationControl=fixedLocation?'<p class="ok">Localização: '+e(areaTitle)+'</p><input type="hidden" id="countLocation" value="'+e(fixedLocation)+'">':sel('countLocation','Localização',[['shelf','Prateleira comercial — atendimento'],['depot-loose','Prateleira do estoque — avulsos'],['depot-bulk','Depósito — caixas e fardos'],['depot','Depósito completo']],'shelf');
- render('<h2>'+e(areaTitle)+'</h2><button id="countManual" class="wide">Pesquisar medicamento e conferir manualmente</button><details><summary>Inventário por foto ou vídeo</summary>'+locationControl+'<p>Ambas as prateleiras fazem parte do estoque geral. Para mercadorias transferidas do depósito para exposição, use Repor prateleira antes da conferência; a transferência não altera o saldo geral. O inventário conta somente a área escolhida e não transfere automaticamente saldos de outra área.</p>'+'<p>Filme devagar de frente e de lado; aproxime lote e validade de cada grupo. Confira embalagens ocultas. Faça uma seção pequena por vez. Conte o total do lote na área selecionada, não apenas o trecho filmado. Não filme pessoas ou dados pessoais.</p><label class="check">Confirmo que as imagens e vídeos não contêm dados pessoais ou de pacientes<input id="countConsent" type="checkbox"></label><div class="grid"><button id="countCamera">Fotografar</button><button id="countVideo">Filmar</button><button id="countAttach" class="secondary">Anexar foto</button><button id="countVideoAttach" class="secondary">Anexar vídeo</button></div><input hidden id="countPhoto" type="file" accept="image/*" capture="environment"><input hidden id="countFile" type="file" accept="image/*"><input hidden id="countVideoFile" type="file" accept="video/*" capture="environment"><input hidden id="countVideoUpload" type="file" accept="video/*,.mov,.mp4,.webm"><p class="muted">Vídeos de até 45 segundos e 8 MB. Para áreas grandes, use trechos separados sem sobreposição ou fotografias.</p><p id="countStatus" role="status"></p></details>');
+ render('<h2>'+e(areaTitle)+'</h2><button id="countManual" class="wide">Pesquisar medicamento e conferir manualmente</button>'+(has('stock.receive')?'<button type="button" id="countPhotoNew" class="wide">Fotografar produto para cadastro</button>':'')+'<details><summary>Inventário por foto ou vídeo</summary>'+locationControl+'<p>Ambas as prateleiras fazem parte do estoque geral. Para mercadorias transferidas do depósito para exposição, use Repor prateleira antes da conferência; a transferência não altera o saldo geral. O inventário conta somente a área escolhida e não transfere automaticamente saldos de outra área.</p>'+'<p>Filme devagar de frente e de lado; aproxime lote e validade de cada grupo. Confira embalagens ocultas. Faça uma seção pequena por vez. Conte o total do lote na área selecionada, não apenas o trecho filmado. Não filme pessoas ou dados pessoais.</p><label class="check">Confirmo que as imagens e vídeos não contêm dados pessoais ou de pacientes<input id="countConsent" type="checkbox"></label><div class="grid"><button id="countCamera">Fotografar</button><button id="countVideo">Filmar</button><button id="countAttach" class="secondary">Anexar foto</button><button id="countVideoAttach" class="secondary">Anexar vídeo</button></div><input hidden id="countPhoto" type="file" accept="image/*" capture="environment"><input hidden id="countFile" type="file" accept="image/*"><input hidden id="countVideoFile" type="file" accept="video/*" capture="environment"><input hidden id="countVideoUpload" type="file" accept="video/*,.mov,.mp4,.webm"><p class="muted">Vídeos de até 45 segundos e 8 MB. Para áreas grandes, use trechos separados sem sobreposição ou fotografias.</p><p id="countStatus" role="status"></p></details>');
  const v=viewVersion;let busy=false,session=null;
  const prepare=async()=>{const {capturedAt}=await api('inventory/photo-count');await refresh();if(v!==viewVersion)return null;return {capturedAt,snapshot:structuredClone(db.products)};};
  const consent=()=>{if(!$('countConsent').checked)throw Error('Confirme a ausência de dados pessoais antes de enviar ao Gemini.');};
@@ -727,7 +778,7 @@ async function photoInventoryView(fixedLocation=null){
   await navOpen(()=>photoInventoryReview(location,capturedAt,snapshot,rows,source,scope,warnings));
  }finally{busy=false;if(v===viewVersion)$('countStatus').textContent='';}};
  const inputs=[['countCamera','countPhoto','photo'],['countAttach','countFile','photo'],['countVideo','countVideoFile','video'],['countVideoAttach','countVideoUpload','video']];
- bind('countManual',()=>navOpen(manualInventoryView));for(const [button] of inputs)$(button).disabled=true;session=await prepare();if(v!==viewVersion||!session)return;
+ bind('countManual',()=>navOpen(manualInventoryView));if($('countPhotoNew'))bind('countPhotoNew',()=>navOpen(()=>manualInventoryNew('')));for(const [button] of inputs)$(button).disabled=true;session=await prepare();if(v!==viewVersion||!session)return;
  for(const [button,id,source] of inputs){$(button).disabled=false;bind(button,()=>{consent();$(id).click();});$(id).onchange=run(async ev=>{const file=ev.target.files[0];ev.target.value='';if(file)await start(file,source)});}
 
 }

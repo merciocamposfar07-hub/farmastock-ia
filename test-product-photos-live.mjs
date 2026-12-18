@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {geminiProductMetadata} from './src/gemini-product-metadata.mjs';
+const files=process.argv.slice(2);assert.equal(files.length,5);assert.ok(process.env.GEMINI_API_KEY,'Credencial Gemini ausente');
+const images=files.map(f=>({mimeType:'image/jpeg',data:readFileSync(f).toString('base64')}));
+const result=await geminiProductMetadata(process.env,{nonConfidential:true,images});
+const v=k=>String(result.fields[k]?.value??'');
+const norm=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toUpperCase();
+assert.equal(result.mixed,false);
+assert.match(norm(v('name')),/ANLO/);assert.match(norm(v('strength')),/5\s*MG/);
+assert.match(norm(v('active')),/ANLODIPINO/);assert.match(norm(v('lab')),/LABORATORIO MODELO/);
+assert.match(norm(v('form')),/COMPRIMID/);assert.match(norm(v('classification')),/GENERICO/);
+assert.equal(v('lot').toUpperCase(),'AT123');assert.match(v('expiry'),/2028|28/);assert.match(v('expiry'),/08|AGO/i);
+assert.match(v('manufacture'),/2026|26/);assert.equal(v('code'),'7891721201806');
+assert.equal(result.fields.perBox,undefined,'30 comprimidos não são embalagens por caixa grande');
+assert.equal(result.fields.quantity,undefined);
+for(const k of ['name','lot','expiry','code'])assert.ok(result.fields[k].photos.length,k);
+console.log('PRODUCT_PHOTOS_GEMINI_LIVE=true; five complementary synthetic faces; name, dose, active, form, lab, classification, batch, expiry, manufacture, EAN; no invented physical quantities.');
