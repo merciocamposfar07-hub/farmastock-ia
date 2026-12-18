@@ -1,3 +1,9 @@
+## Homologação central v0.15 · revisão 47
+
+- Novo atalho **Prateleira de Éticos**: visão de medicamentos de referência/éticos no estoque único, com leitura de EAN/GS1, pesquisa manual, até oito fotos complementares da mesma embalagem, saldo do depósito e da prateleira comercial, saída pelo fluxo existente e relatórios PDF/Excel por produto ou prateleira.
+- A identificação não cria saldos nem movimentações. Lotes e validades permanecem individualizados; a confirmação de saída reutiliza o mecanismo de baixa e conciliação.
+- As permissões de consulta, saída, ajuste e relatório são respeitadas separadamente.
+
 # FarmaStock IA v0.10 — catálogo oficial e preparação de atualização
 
 Gestão inteligente de estoque e atendimento profissional · Farmácia Barata do Trabalhador

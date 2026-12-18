@@ -291,3 +291,13 @@ video{background:#14273a}
  #view #mcPhotoStatus{margin:10px 0 0}
  #view #mcPhotoMatches button{margin-top:8px}
 }
+
+/* R47 · consulta da prateleira de éticos */
+#view .ethical-product,#view .ethical-product .stock-location,#view .ethical-product .stock-overall,#view .ethical-product .stock-lot,#view #ethRead{min-width:0;overflow-wrap:anywhere}
+#view .ethical-product .stock-info-row,#view #ethRead .stock-info-row{display:flex;justify-content:space-between;align-items:baseline;gap:.35rem .75rem;flex-wrap:wrap;margin:.45rem 0}
+#view .ethical-product .stock-info-row strong,#view #ethRead .stock-info-row strong{margin-left:auto;max-width:100%;text-align:right}
+#view .ethical-product .stock-lot{border-top:1px solid var(--fs-border);padding:.75rem 0;margin-top:.75rem}
+#view .ethical-product .stock-overall{display:flex;flex-direction:column;gap:.3rem;margin:.75rem 0}
+#view .ethical-product .stock-overall strong{font-size:1.5rem;color:var(--fs-action-outline)}
+#view #ethScanArea video{width:100%;max-height:38vh;object-fit:contain}
+#view #ethPhotos .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr))}

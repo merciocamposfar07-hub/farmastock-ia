@@ -22,7 +22,7 @@ console.log('VIDEO_INVENTORY_RETRY=true; transient failures recovered, terminal 
  const menuSource=ui.slice(ui.indexOf('function stockMenu('),ui.indexOf('function pharmaMenu('));
  const menuItems=[],opened=[];const noop=()=>{};
  let perms=new Set(['stock.read','stock.adjust']);
- const stockMenu=new Function('menu','has','invoiceV2','inventory','sale','alertsV6','purchaseIntelligenceView','photoInventoryView',menuSource+';return stockMenu;')((title,items)=>{menuItems.splice(0,menuItems.length,...items)},p=>perms.has(p),noop,noop,noop,noop,noop,area=>opened.push(area));
+ const stockMenu=new Function('menu','has','invoiceV2','inventory','sale','alertsV6','purchaseIntelligenceView','photoInventoryView','ethicalShelfView',menuSource+';return stockMenu;')((title,items)=>{menuItems.splice(0,menuItems.length,...items)},p=>perms.has(p),noop,noop,noop,noop,noop,area=>opened.push(area),noop);
  stockMenu();assert.equal(menuItems.find(x=>x[0]==='depotShelfInventory')[1],'Prateleira do estoque');assert.equal(menuItems.find(x=>x[0]==='retailShelfInventory')[1],'Prateleira comercial');
  menuItems.find(x=>x[0]==='depotShelfInventory')[2]();menuItems.find(x=>x[0]==='retailShelfInventory')[2]();assert.deepEqual(opened,['depot-loose','shelf']);
  perms.delete('stock.adjust');stockMenu();assert.ok(!menuItems.some(x=>['depotShelfInventory','retailShelfInventory'].includes(x[0])));
