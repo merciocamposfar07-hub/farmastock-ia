@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R45: previsão de recompra segura e correções excluídas do consumo.
+# Homologação R46: contagem manual confirmada e inteligência em embalagens físicas.
 on:
   workflow_dispatch:
   push:
@@ -65,6 +65,7 @@ jobs:
           node test-presentation-search.cjs
           node test-expiry-by-product.cjs
           node test-inline-stock.cjs
+          node test-manual-confirmation-r46.mjs
           node test-report-grouping.cjs
           node test-metadata-propagation.cjs
           node test-receipt-count-ui.cjs
@@ -109,11 +110,11 @@ jobs:
           node test-personal-sync.cjs
           python3 tools/build-pmc.py
           python3 tools/version-fiscal-assets.py
-      - name: Preservar evidências da tela móvel R45
+      - name: Preservar evidências da tela móvel R46
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: farmastock-visual-r45
+          name: farmastock-visual-r46
           path: |
             /tmp/farma-r40-*-*.png
             /tmp/farma-r41-*-*.png

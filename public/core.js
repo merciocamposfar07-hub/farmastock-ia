@@ -55,5 +55,19 @@ function stockUnitProfile(p={}){
  const cartelas=!matched&&(p.fraction===true||explicit||solid&&positive);
  return {suffix:matched?.[1]||'',cartelas,incompatible:!!matched,conflict:positive&&!cartelas};
 }
-const api={int,balance,conversionReady,physicalStock,validate,move,calc,shelfPolicy,latestShelfProfile,shelfConfirmed,stockUnitProfile};if(typeof module!=='undefined')module.exports=api;else root.Core=api;
+
+// Package-level intelligence must not depend on optional unit conversion when
+// there are no strips to convert. Unknown physical counts remain unknown.
+function stockPackSnapshot(p){
+ const unit=stockUnitProfile(p),missing=k=>p[k]==null||p.manualUncounted?.includes(k);
+ const depotMissing=['closed','open','loose'].some(missing)||Number(p.closed)>0&&!(Number(p.perBox)>0);
+ const shelfMissing=missing('shelf');
+ const depot=depotMissing?null:Number(p.closed)*Number(p.perBox||0)+Number(p.open)+Number(p.loose);
+ const shelf=shelfMissing?null:Number(p.shelf);
+ const stripCount=Number(p.strips||0)+Number(p.depotStrips||0);
+ const stripsMissing=unit.cartelas&&(missing('strips')||p.manualUncounted?.includes('depotStrips'))||unit.conflict;
+ const packs=depot===null||shelf===null||stripsMissing||stripCount>0&&!(Number(p.stripsPerPack)>0)?null:depot+shelf+(stripCount?stripCount/Number(p.stripsPerPack):0);
+ return {depot,shelf,packs};
+}
+const api={stockPackSnapshot,int,balance,conversionReady,physicalStock,validate,move,calc,shelfPolicy,latestShelfProfile,shelfConfirmed,stockUnitProfile};if(typeof module!=='undefined')module.exports=api;else root.Core=api;
 })(globalThis);

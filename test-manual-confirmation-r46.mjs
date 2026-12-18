@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import * as ServerCore from './src/core.mjs';
+import {photoInventory} from './src/photo-inventory.mjs';
+import {buildPurchasePlan} from './src/stock-intelligence.mjs';
+import {stockWarnings} from './src/stock-warnings.mjs';
+const Core=createRequire(import.meta.url)('./public/core.js'),src=readFileSync('public/central.js','utf8'),worker=readFileSync('src/worker.mjs','utf8');
+const ui=new Function('Core','e',src.slice(src.indexOf('function stockScopeProduct('),src.indexOf('function stockVariantGroups('))+';return {stockInlineSafeEdit,stockInlineTotals,stockInlinePreview,stockInlineCard,stockInlineIndicators}')(Core,String);
+const product=new Function('Core','text','fail',worker.slice(worker.indexOf('function product(b,id)'),worker.indexOf('function guideRecord'))+';return product;')(ServerCore,x=>String(x??'').trim(),(status,message)=>{throw Error(message)});
+const date='2026-12-18',now=new Date().toISOString();
+const p=product({name:'AERODINI 100MCG/JATO SPRAY C/200 DOSES',form:'SPRAY C/200 DOSES',strength:'100MCG/JATO',lab:'TEUTO',lot:'TESTE',expiry:'2027-06-30',popular:'unknown',closed:1,perBox:34,open:16,openBoxes:[16],loose:0,shelf:0,strips:0,depotStrips:0,min:0,target:0,manualInventory:true,manualUncounted:['shelf','strips','depotStrips']},'fixture-aerodini');
+p.revision=2;
+async function save(previous,item){
+ let statements=[];
+ const payload={batchId:'fixture-r46',confirmed:true,location:'both',scope:'all',source:'manual',purpose:'correction',capturedAt:now,rows:[item]};
+ const h={allow(){},body:async()=>payload,result:v=>v,fail:(status,message)=>{throw Error(message)},stmt:(env,sql,...args)=>({sql,args}),one:async(env,sql)=>sql.includes('FROM products')?{revision:previous.revision,updated_at:now,data:JSON.stringify(previous)}:null,text:x=>String(x??''),now:()=>now,product,classification:async()=> 'unknown',validGTIN:()=>true,uid:()=>true};
+ await photoInventory({method:'POST'},{DB:{batch:async q=>{statements=q;return q.map(()=>({meta:{changes:0}}));}}},{id:'staff',name:'Teste'},h);
+ const movement=statements.find(x=>x.sql.startsWith('INSERT INTO movements'));
+ assert.equal(movement.args[3],'staff');assert.match(movement.args[9],/manual.*contagem confirmada/);
+ return {...JSON.parse(movement.args[12]),revision:previous.revision+1};
+}
+const edit=ui.stockInlineSafeEdit(p,{open:'0',depotTotal:'34',shelf:'16'});
+assert.deepEqual(edit.issues,[]);assert.equal(ui.stockInlineTotals(ui.stockInlinePreview(p,{open:'0',depotTotal:'34',shelf:'16'})).total,'50 embalagens de spray');
+const saved=await save(p,edit.item);
+assert.equal(saved.closed,1);assert.equal(saved.open,0);assert.equal(saved.loose,0);assert.equal(saved.shelf,16);assert.deepEqual(saved.manualUncounted,[]);assert.equal(saved.shelfConfirmedAt,now);assert.equal(saved.perBox,34);assert.equal(saved.stripsPerPack,null);assert.equal(saved.pillsPerStrip,null);
+assert.equal(ui.stockInlineTotals(saved).total,'50 embalagens de spray');
+assert.deepEqual(ServerCore.stockPackSnapshot(saved),Core.stockPackSnapshot(saved));assert.equal(ServerCore.stockPackSnapshot(saved).packs,50);
+const plans=buildPurchasePlan([saved],[],[],[],[],date);assert.equal(plans[0].stock,50);assert.equal(plans[0].pendingData,undefined);assert.equal(plans[0].shelfConfirmed,true);assert.equal(plans[0].rotation,'Aprendendo');
+const a={ready:true,alertsReady:true,plans,alerts:[]},ind=ui.stockInlineIndicators(saved,date,a,[saved]);assert.equal(ind.situation,'Regular');assert.equal(ind.purchase,'Analisando consumo');assert.equal(ind.replenish,'Regular');assert.doesNotMatch(ui.stockInlineCard(saved,null,true,a,[saved],date,()=>''),/Conferência da prateleira pendente|Dados a conferir|placeholder="A conferir"/);
+assert.equal(ui.stockInlineSafeEdit(saved,{shelf:'16',open:'0',depotTotal:'34'}).item.quantity,16);
+const invalid=ui.stockInlineSafeEdit(saved,{depotTotal:'0',shelf:'16'});assert.equal(invalid.issues.length,1);assert.equal(invalid.item.loose,undefined);assert.equal(ui.stockInlineTotals(ui.stockInlinePreview(saved,{depotTotal:'0',shelf:'16'})).total,'50 embalagens de spray');
+const zeroEdit=ui.stockInlineSafeEdit(saved,{closed:'0',open:'0',depotTotal:'0',shelf:'0'}),zero=await save(saved,zeroEdit.item);assert.equal(ui.stockInlineTotals(zero).total,'0 embalagens de spray');assert.equal(buildPurchasePlan([zero],[],[],[],[],date)[0].status,'urgente');assert.equal(stockWarnings([zero],date)[0].type,'purchase');
+const missing={...saved,manualUncounted:['loose']};assert.equal(ServerCore.stockPackSnapshot(missing).packs,null);assert.equal(buildPurchasePlan([missing],[],[],[],[],date)[0].stock,null);assert.match(ui.stockInlineTotals(missing).total,/não informada/);
+const legacy={...saved,manualUncounted:['strips','depotStrips']};assert.equal(buildPurchasePlan([legacy],[],[],[],[],date)[0].stock,50);
+const unchanged=await save({...saved,open:16,openBoxes:[7,9]},ui.stockInlineSafeEdit({...saved,open:16,openBoxes:[7,9]},{open:'16',shelf:'16'}).item);assert.deepEqual(unchanged.openBoxes,[7,9]);assert.equal(unchanged.shelf,16);
+const recent=buildPurchasePlan([saved],[{key:plans[0].key,days:7,sold:null,dailyPacks:2,demandReady:true}],[],[],[],date)[0];assert.equal(recent.mean,2);assert.equal(recent.demandReady,true);
+console.log('R46_MANUAL_CONFIRMATION=true; Aerodini 34+16=50; explicit unchanged recount, valid zero, optional conversions, missing count vs zero, no redundant prompt, saved audit data, no fabricated balance, retained carton distribution.');

@@ -1,4 +1,4 @@
-import {move,balance} from './core.mjs';
+import {move,balance,stockUnitProfile} from './core.mjs';
 import '../public/product-identity.js';
 const identity=globalThis.FarmaIdentity;
 import {reconcileCountStatement} from './sale-reconciliation.mjs';
@@ -97,12 +97,16 @@ export async function photoInventory(req,env,s,h){
    if(x.strips!=null){after.strips=count(x.strips);if(after.strips!==p.strips)delete after.shelfOpenPacks;if(after.strips&&!p.fraction&&!joint&&!after.manualInventory)fail(400,'Confirme apresentação fracionável para contar cartelas.');after.stripsCountedAt=b.capturedAt;}
   }
   if(b.location==='depot'||joint){
-   if(scope!=='loose'){if(!joint||x.closed!=null)after.closed=count(x.closed);if(!joint||x.open!=null){after.open=count(x.open);after.openBoxes=after.open?null:[];}if(!joint||x.closed!=null&&x.open!=null)after.depotBulkCountedAt=b.capturedAt;}
+   if(scope!=='loose'){if(!joint||x.closed!=null)after.closed=count(x.closed);if(!joint||x.open!=null){after.open=count(x.open);if(after.open!==p.open)after.openBoxes=after.open?null:[];}if(!joint||x.closed!=null&&x.open!=null)after.depotBulkCountedAt=b.capturedAt;}
    if(scope!=='bulk'&&(!joint||x.loose!=null)){after.loose=count(x.loose);after.depotLooseCountedAt=b.capturedAt;}
   }
   if(joint&&x.openBoxes!=null){if(!Array.isArray(x.openBoxes)||x.openBoxes.some(n=>!Number.isSafeInteger(n)||n<=0)||x.openBoxes.reduce((a,b)=>a+b,0)!==after.open)fail(400,'Confira a distribuição das caixas abertas.');after.openBoxes=x.openBoxes;}if(joint&&x.shelfOpenPacks!=null)after.shelfOpenPacks=count(x.shelfOpenPacks);
   if(joint&&x.depotStrips!=null)after.depotStrips=count(x.depotStrips);
-  if(after.manualUncounted){const confirmed=new Set();if(b.location==='shelf'||joint){if(x.quantity!=null)confirmed.add('shelf');if(x.strips!=null)confirmed.add('strips');}if(b.location==='depot'||joint){for(const k of ['closed','open','loose','depotStrips'])if(x[k]!=null)confirmed.add(k);}after.manualUncounted=after.manualUncounted.filter(k=>!confirmed.has(k));}
+  if(after.manualUncounted){const confirmed=new Set();if(b.location==='shelf'||joint){if(x.quantity!=null)confirmed.add('shelf');if(x.strips!=null)confirmed.add('strips');}if(b.location==='depot'||joint){for(const k of ['closed','open','loose','depotStrips'])if(x[k]!=null)confirmed.add(k);}if(source==='manual'&&!stockUnitProfile(after).cartelas&&!stockUnitProfile(after).conflict){
+   if((after.strips||0)===0)confirmed.add('strips');
+   if((after.depotStrips||0)===0)confirmed.add('depotStrips');
+  }
+  after.manualUncounted=after.manualUncounted.filter(k=>!confirmed.has(k));}
   after=product(after,p.id);
   const a=JSON.stringify(after);
   const beforeBase=balance(p),afterBase=balance(after);

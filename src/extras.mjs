@@ -6,7 +6,7 @@ import {intelligentAlerts,intelligentMessages} from './intelligent-alerts.mjs';
 import {deviceCheck,confirmDeviceCheck} from './push-device-checks.mjs';
 import {weeklyStockPreference} from './weekly-stock-reminder.mjs';
 import {archiveInbox,inboxAvailable,inboxJobs} from './notification-inbox.mjs';
-import {balance,physicalStock} from './core.mjs';
+import {balance,physicalStock,stockPackSnapshot} from './core.mjs';
 import {promotionAlerts} from './promotion-alerts.mjs';
 import {pushEndpoint,sendPush,validateSubscriptionKeys} from './push.mjs';
 import {latestPromotionReview} from './promotion-review.mjs';
@@ -67,9 +67,9 @@ export async function stockForecast(env,{stmt,one,today}){
  const counts=await readCountDemand(env,stmt),groups=new Map();
  for(const r of rows){const p=JSON.parse(r.data),sale=pending.get(p.id),base=p.stripsPerPack*p.pillsPerStrip;
   let k=p.code||JSON.stringify([p.name,p.lab,p.strength,p.form,p.perBox,p.stripsPerPack,p.pillsPerStrip]),g=groups.get(k)||{key:k,name:p.name,lab:p.lab,strength:p.strength,base,stockPacks:0,soldPacks:0,first:null,estimatedPacks:0,countDays:0,zeroDays:30,countLots:0,validLots:0,countLast:null,countFresh:true,stockKnown:true};
-  const b=balance(p);if(p.expiry>=today()&&b!==null&&base>0&&!p.manualUncounted?.length)g.stockPacks+=b/base;else if(!p.expiry||p.expiry>=today())g.stockKnown=false;
+  const physical=stockPackSnapshot(p);if(p.expiry>=today()&&physical.packs!==null)g.stockPacks+=physical.packs;else if(!p.expiry||p.expiry>=today())g.stockKnown=false;
   g.soldPacks+=Number(r.soldPacks||0)+Number(sale?.soldPacks||0);
-  const q=summarizeCounts(counts.get(p.id),now);if(p.expiry>=today()&&b>0){g.validLots++;if(q.days>0)g.countLots++;g.zeroDays=Math.min(g.zeroDays,q.zeroDays);}
+  const q=summarizeCounts(counts.get(p.id),now);if(p.expiry>=today()&&physical.packs>0){g.validLots++;if(q.days>0)g.countLots++;g.zeroDays=Math.min(g.zeroDays,q.zeroDays);}
   // A short or stale inference must not amplify independently observed sales.
   if(q.days>=7&&q.fresh){g.estimatedPacks+=q.estimatedPacks;g.countDays=Math.max(g.countDays,q.days);}
   else if(q.fresh)g.countDays=Math.max(g.countDays,q.days);
@@ -78,9 +78,9 @@ export async function stockForecast(env,{stmt,one,today}){
  }
  return [...groups.values()].map(g=>{
   const salesDays=g.soldPacks>0&&g.first?Math.min(30,Math.max(0,Math.floor((now-Date.parse(g.first))/864e5))):0;
-  const estimate=g.countDays>=7&&g.countFresh?g.estimatedPacks:0,days=Math.max(salesDays,g.countFresh?g.countDays:0),demandReady=days>=7&&g.base>0&&Number.isFinite(g.soldPacks+estimate);
-  const registeredSold=g.soldPacks*g.base,estimatedSold=estimate*g.base,sold=registeredSold+estimatedSold,stock=g.stockKnown?g.stockPacks*g.base:null;
-  const source=estimate>0?(registeredSold>0?'hybrid':'counts'):registeredSold>0?'sales':days>0?'counts':'insufficient',daily=demandReady?sold/days:null,dailyPacks=demandReady?(g.soldPacks+estimate)/days:null,remaining=demandReady&&dailyPacks>0&&stock!==null?Math.floor(g.stockPacks/dailyPacks):null;
+  const estimate=g.countDays>=7&&g.countFresh?g.estimatedPacks:0,days=Math.max(salesDays,g.countFresh?g.countDays:0),demandReady=days>=7&&Number.isFinite(g.soldPacks+estimate);
+  const registeredSold=g.base>0?g.soldPacks*g.base:null,estimatedSold=g.base>0?estimate*g.base:null,sold=g.base>0?registeredSold+estimatedSold:null,stock=g.stockKnown&&g.base>0?g.stockPacks*g.base:null;
+  const source=estimate>0?(g.soldPacks>0?'hybrid':'counts'):g.soldPacks>0?'sales':days>0?'counts':'insufficient',daily=demandReady&&sold!==null?sold/days:null,dailyPacks=demandReady?(g.soldPacks+estimate)/days:null,remaining=demandReady&&dailyPacks>0&&g.stockKnown?Math.floor(g.stockPacks/dailyPacks):null;
   return {...g,stock,sold,registeredSold,estimatedSold,days,demandReady,demandSource:source,dailyPacks,zeroObserved:g.validLots>0&&g.countLots===g.validLots&&g.zeroDays>=29&&g.countFresh,daily,remaining};
  });
 }

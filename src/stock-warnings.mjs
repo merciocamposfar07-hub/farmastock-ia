@@ -1,4 +1,4 @@
-import {balance,conversionReady,shelfPolicy,latestShelfProfile,shelfConfirmed} from './core.mjs';
+import {stockPackSnapshot,shelfPolicy,latestShelfProfile,shelfConfirmed} from './core.mjs';
 // Existing minimum and target are reused. Aggregate only identical presentations,
 // exclude expired stock, and distinguish shelf replenishment from a true purchase need.
 export function stockWarnings(products,date,forecast=[]){
@@ -7,8 +7,8 @@ export function stockWarnings(products,date,forecast=[]){
   const key=p.code||JSON.stringify([p.name,p.lab,p.strength,p.form,p.perBox,p.stripsPerPack,p.pillsPerStrip]);
   const g=groups.get(key)||{key,p,min:0,target:0,shelf:0,valid:0,reserve:0,lots:[],unconfirmed:0,base:p.stripsPerPack*p.pillsPerStrip};
   g.min=Math.max(g.min,Number(p.min)||0);g.target=Math.max(g.target,Number(p.target)||0);g.profile=latestShelfProfile(g.profile,p);
-  if(!p.expiry||!conversionReady(p)||p.manualUncounted?.length){g.pendingData=true;groups.set(key,g);continue;}
-  if(p.expiry>=date){if(!shelfConfirmed(p))g.unconfirmed++;g.valid+=balance(p)/(p.stripsPerPack*p.pillsPerStrip);g.shelf+=p.shelf;const reserve=p.closed*p.perBox+p.open+p.loose;g.reserve+=reserve;if(reserve>0)g.lots.push({p,reserve});}
+  const physical=stockPackSnapshot(p);if(!p.expiry||physical.packs===null){g.pendingData=true;groups.set(key,g);continue;}
+  if(p.expiry>=date){if(!shelfConfirmed(p))g.unconfirmed++;g.valid+=physical.packs;g.shelf+=p.shelf;const reserve=physical.depot;g.reserve+=reserve;if(reserve>0)g.lots.push({p,reserve});}
   groups.set(key,g);
  }
  for(const g of groups.values()){
