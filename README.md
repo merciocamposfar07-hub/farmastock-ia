@@ -145,3 +145,8 @@ Leia `CONTINUIDADE-v0.13-v0.14.md`. Correção de scripts da PWA, piloto de recu
 - Conferência manual: controles de quantidade mantêm as três colunas dentro do cartão; campos de data e demais entradas respeitam a largura do formulário. Tabelas largas mantêm rolagem horizontal independente, sem deslocar a aplicação.
 - Evita reconstruir os resultados quando a resposta do catálogo contém as mesmas correspondências, preservando foco e posição durante a edição.
 - Testa a conferência manual real com cadastro novo e existente, campos complementares abertos, controles, foco, rolagem vertical e tentativa de deslocamento lateral, incluindo WebKit móvel e Chromium. Não altera regras, estoque ou permissões.
+
+### Revisão 42 — acesso rápido às prateleiras
+- Acrescenta exclusivamente os atalhos **Prateleira do estoque** e **Prateleira comercial** na tela inicial, após Consultar estoque e Transferir entre prateleiras.
+- Cada um abre diretamente o mesmo inventário existente na Inteligência de Estoque, com conferência manual e foto/vídeo, respeitando as permissões de leitura e ajuste. Os demais onze atalhos, as quatro inteligências/seções e todos os fluxos permanecem inalterados.
+- Valida os treze atalhos sem duplicação, os destinos corretos, permissões e layout em cinco larguras de tela. Nenhuma mudança no banco ou nas regras de movimentação.

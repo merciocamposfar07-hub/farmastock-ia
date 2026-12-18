@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R41: rolagem estável, foco preservado e WebKit em Ubuntu 24.04.
+# Homologação R42: dois novos atalhos para as prateleiras já existentes.
 on:
   workflow_dispatch:
   push:
@@ -108,14 +108,15 @@ jobs:
           node test-personal-sync.cjs
           python3 tools/build-pmc.py
           python3 tools/version-fiscal-assets.py
-      - name: Preservar evidências da tela móvel R41
+      - name: Preservar evidências da tela móvel R42
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: farmastock-visual-r41
+          name: farmastock-visual-r42
           path: |
             /tmp/farma-r40-*-*.png
             /tmp/farma-r41-*-*.png
+            /tmp/farma-r42-*-*.png
           if-no-files-found: warn
       - name: Verificar backup e recuperação com D1 local (Miniflare)
         run: |
