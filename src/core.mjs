@@ -21,7 +21,7 @@ function shelfPolicy(g,forecast){
  const configuredMin=Number(g.min)||1,configuredTarget=Math.max(Number(g.target)||2,configuredMin+1);
  if(!g.profile)return {min:configuredMin,target:configuredTarget,capacity:null,adaptive:false};
  const cap=Math.max(g.shelf||0,g.profile.capacity);
- const demand=forecast&&forecast.days>=7&&Number.isFinite(forecast.daily)&&g.base>0?Math.max(0,forecast.daily/g.base):null;
+ const demand=forecast&&forecast.days>=7&&forecast.demandReady!==false?(Number.isFinite(forecast.dailyPacks)?Math.max(0,forecast.dailyPacks):Number.isFinite(forecast.daily)&&g.base>0?Math.max(0,forecast.daily/g.base):null):null;
  const target=demand===null?cap:Math.min(cap,Math.max(1,Math.ceil(demand*3)));
  const min=demand===null?Math.min(target,Math.max(1,Math.ceil(target*.4))):Math.min(target,Math.max(1,Math.ceil(demand)));
  return {min,target,capacity:cap,adaptive:demand!==null,source:g.profile.source};

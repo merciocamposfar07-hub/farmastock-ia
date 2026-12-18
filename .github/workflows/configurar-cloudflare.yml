@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R44: conversões opcionais aceitam zero sem erro de salvamento.
+# Homologação R45: previsão de recompra segura e correções excluídas do consumo.
 on:
   workflow_dispatch:
   push:
@@ -109,11 +109,11 @@ jobs:
           node test-personal-sync.cjs
           python3 tools/build-pmc.py
           python3 tools/version-fiscal-assets.py
-      - name: Preservar evidências da tela móvel R44
+      - name: Preservar evidências da tela móvel R45
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: farmastock-visual-r44
+          name: farmastock-visual-r45
           path: |
             /tmp/farma-r40-*-*.png
             /tmp/farma-r41-*-*.png

@@ -14,7 +14,7 @@ assert.equal(out.purchase.length,0);assert.equal(out.replenish.length,1);assert.
 assert.equal(stockWarnings([p,a,expired],today).filter(x=>x.type==='purchase').length,0);
 out=plan([{...p,shelf:1}],[],today);assert.equal(out.purchase[0].suggested,1);assert.equal(out.purchase[0].valid,1);
 out=plan([{...p,shelf:0,min:0,target:0}],[],today);assert.equal(out.purchase.length,1);
-out=plan([{...p,shelf:10}], [{key:p.code,remaining:3,daily:90}],today);assert.equal(out.purchase.length,1);assert.ok(out.purchase[0].suggested>0);
+out=plan([{...p,shelf:10}], [{key:p.code,days:7,remaining:3,daily:90}],today);assert.equal(out.purchase.length,1);assert.ok(out.purchase[0].suggested>0);
 out=plan([{...p,shelf:1,expiry:'2027-03-02'},{...p,id:'z',lot:'Z',shelf:1,expiry:'2027-03-03'}],[],today);assert.equal(out.expiry.length,1);assert.equal(out.expiry[0].days,90);
 const src=receipt.split('\n').filter(l=>l.startsWith('function bindReceiptQuantity(')||l.startsWith('function receiptUse(')).join('\n');
 const controls={qty:{min:'1',value:'1',addEventListener(){}},qtyMinus:{},qtyPlus:{},fp:{checked:true},com:{checked:true}};const {bindReceiptQuantity,use}=new Function('$',src+';return {bindReceiptQuantity,use:receiptUse};')(id=>controls[id]);

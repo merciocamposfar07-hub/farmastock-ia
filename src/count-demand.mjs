@@ -3,7 +3,7 @@ import {pendingDemandAvailable} from './sale-reconciliation.mjs';
 const DAY=86400000;
 export const demandKey=p=>p.code||JSON.stringify([p.name,p.lab,p.strength,p.form,p.perBox,p.stripsPerPack,p.pillsPerStrip]);
 const norm=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
-const excluded=s=>/\b(perd[ae]|perdas|avari\w*|vencid\w*|vencimento|devolu\w*|estorn\w*|cancel\w*|transfer\w*|remanej\w*|erro|duplic\w*|cadastro|digitacao|saldo inicial|inventario inicial|correcao inicial|regularizacao|descarte|furto|roubo|quebra|extravio|doacao|sinistro)\b/.test(norm(s));
+const excluded=s=>/\b(perd[ae]|perdas|avari\w*|vencid\w*|vencimento|devolu\w*|estorn\w*|cancel\w*|transfer\w*|remanej\w*|erro|duplic\w*|cadastr\w*|correcao|digitacao|saldo inicial|inventario inicial|correcao inicial|regularizacao|descarte|furto|roubo|quebra|extravio|doacao|sinistro)\b/.test(norm(s));
 const units=p=>p.stripsPerPack*p.pillsPerStrip;
 const valid=p=>Number.isFinite(balance(p))&&units(p)>0;
 const month=t=>new Date(t-3*3600000).toISOString().slice(0,7);
@@ -25,12 +25,16 @@ export function deriveCountDemand(rows,pending=[],now=Date.now()){
   }
   const delta=b-a,physical=['closed','open','loose','shelf','strips','depotStrips'].some(f=>before[f]!==after[f]);
   if(!physical&&(before.min!==after.min||before.target!==after.target))continue;
-  if(excluded(m.reason)||!after.expiry||['perBox','stripsPerPack','pillsPerStrip'].some(k=>before[k]!==after[k])||units(before)!==units(after)||after.expiry<new Date(t-3*3600000).toISOString().slice(0,10)){
+  // Only an intentional physical count can become estimated consumption.
+  // Older joint manual edits were indistinguishable from inline corrections.
+  const reason=norm(m.reason),legacyJoint=/inventario fisico por prateleira comercial e estoque/.test(reason)&&!reason.includes('conferencia periodica');
+  const intentional=/\bconferencia\b|inventario fisico/.test(reason)&&!legacyJoint;
+  if(!intentional||excluded(m.reason)||!after.expiry||['perBox','stripsPerPack','pillsPerStrip'].some(k=>before[k]!==after[k])||units(before)!==units(after)||after.expiry<new Date(t-3*3600000).toISOString().slice(0,10)){
    state.anchor=null;state.positive=false;state.rupture=false;continue;
   }
   const start=state.anchor;
   const overlap=start!==null&&pending.some(p=>p.key===k&&Date.parse(p.created_at)<=t&&(!p.reconciled_at||Date.parse(p.reconciled_at)>=start));
-  if(start!==null&&t>start&&delta>=0&&!overlap&&state.positive&&!state.rupture){
+  if(start!==null&&t-start>=DAY&&delta>=0&&!overlap&&state.positive&&!state.rupture){
    state.intervals.push({start,end:t,units:delta,packs:delta/units(after),zeroEvidence:delta===0&&b>0&&a>0});
   }
   state.anchor=t;state.positive=a>0;state.rupture=false;state.lastCount=t;

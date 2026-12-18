@@ -21,7 +21,10 @@ export async function photoInventory(req,env,s,h){
  if(!uid(b.batchId)||b.confirmed!==true||!['shelf','depot','both'].includes(b.location)||!Array.isArray(b.rows)||!b.rows.length||b.rows.length>20||typeof b.capturedAt!=='string')fail(400,'Conferência inválida; até 20 lotes por vez.');
  const source=b.source??'photo',scope=b.scope??'all';if(!['photo','video','manual'].includes(source)||!['all','loose','bulk'].includes(scope)||b.location==='shelf'&&scope!=='all'||b.location==='both'&&(source!=='manual'||scope!=='all'))fail(400,'Origem ou área inválida.');
  const joint=b.location==='both';
- const payload=JSON.stringify({kind:'photo-count',location:b.location,capturedAt:b.capturedAt,rows:b.rows,...(b.source?{source}:{}),...(b.scope?{scope}:{})});
+ const purpose=b.purpose;
+ if(purpose!==undefined&&(!joint||!['correction','count'].includes(purpose)))fail(400,'Finalidade da conferência inválida.');
+
+ const payload=JSON.stringify({kind:'photo-count',location:b.location,capturedAt:b.capturedAt,rows:b.rows,...(b.source?{source}:{}),...(b.scope?{scope}:{}),...(purpose?{purpose}:{})});
  const prior=await one(env,'SELECT * FROM batches WHERE id=?',b.batchId);
  if(prior){if(prior.actor_id!==s.id||prior.payload!==payload)fail(409,'Identificador já utilizado.');return result({ok:true,replayed:true});}
  const t=Date.parse(b.capturedAt),date=now();
@@ -105,7 +108,7 @@ export async function photoInventory(req,env,s,h){
   const beforeBase=balance(p),afterBase=balance(after);
   const comparable=beforeBase!==null&&afterBase!==null&&['perBox','stripsPerPack','pillsPerStrip'].every(k=>p[k]===after[k]);
   const auditQuantity=comparable?Math.abs(afterBase-beforeBase):0;
-  q.push(stmt(env,'INSERT INTO movements VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',b.batchId+'-'+i,b.batchId,p.id,s.id,s.name,x.productId?'adjust':'create',comparable?'base':'physical',auditQuantity,'','Inventário físico por '+(joint?'prateleira comercial e estoque':b.location==='shelf'?'prateleira':'depósito')+' — '+(source==='video'?'vídeo':source==='manual'?'manual':'fotografia')+' — contagem confirmada'+(x.transferFromDepot||x.transferSource?' — transferência interna do depósito para exposição':'')+(x.metadata?' — dados cadastrais conferidos':'')+(!comparable?' — conversão a conferir; quantidades físicas no registro':''),row.revision,row.data,a,date));
+  q.push(stmt(env,'INSERT INTO movements VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',b.batchId+'-'+i,b.batchId,p.id,s.id,s.name,x.productId?'adjust':'create',comparable?'base':'physical',auditQuantity,'','Inventário físico por '+(joint?'prateleira comercial e estoque':b.location==='shelf'?'prateleira':'depósito')+' — '+(source==='video'?'vídeo':source==='manual'?'manual':'fotografia')+' — contagem confirmada'+(x.transferFromDepot||x.transferSource?' — transferência interna do depósito para exposição':'')+(joint?(purpose==='count'?' — conferência periódica':' — correção de cadastro e saldo'):'')+(x.metadata?' — dados cadastrais conferidos':'')+(!comparable?' — conversão a conferir; quantidades físicas no registro':''),row.revision,row.data,a,date));
  }
  const reconcileIndex=(b.location==='shelf'||joint&&b.rows.some(x=>x.quantity!=null||x.strips!=null))?q.length:-1;if(reconcileIndex>=0)q.push(reconcileCountStatement(env,stmt,b.batchId,date));
  q.push(stmt(env,'DELETE FROM operational_reset_guard'));
