@@ -1,4 +1,4 @@
-name: Auditoria somente leitura — Push R47
+name: Conferir ativação dos alertas R48 — somente leitura
 on:
   push:
     branches: ['diagnostico-push-r47-20261218']
@@ -9,41 +9,34 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Auditar agendamento e contadores agregados sem alterar dados
+      - name: Conferir agendamento, índice e contagens agregadas; sem alterar dados
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           python - <<'PY'
-          import json, os, urllib.request, urllib.parse, urllib.error
-          account=os.environ['CF_ACCOUNT']
+          import json,os,urllib.request,urllib.parse
+          base='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CF_ACCOUNT']
           headers={'Authorization':'Bearer '+os.environ['CF_TOKEN'],'Content-Type':'application/json'}
-          base='https://api.cloudflare.com/client/v4/accounts/'+account
-          def call(path, payload=None):
-              req=urllib.request.Request(base+path, headers=headers, data=None if payload is None else json.dumps(payload).encode(), method='GET' if payload is None else 'POST')
-              try:
-                  with urllib.request.urlopen(req,timeout=25) as r: obj=json.load(r)
-              except urllib.error.HTTPError as e:
-                  print('HTTP',e.code,'during read-only diagnostic',flush=True)
-                  raise
-              if not obj.get('success'): raise RuntimeError('Cloudflare rejected diagnostic query')
+          def call(path,payload=None):
+              req=urllib.request.Request(base+path,headers=headers,data=None if payload is None else json.dumps(payload).encode(),method='GET' if payload is None else 'POST')
+              with urllib.request.urlopen(req,timeout=25) as r: obj=json.load(r)
+              assert obj.get('success')
               return obj['result']
-          try:
-              schedules=call('/workers/scripts/farmastock-ia-homologacao/schedules')
-              print('CRONS',json.dumps([{'cron':r.get('cron'),'created_on':r.get('created_on'),'modified_on':r.get('modified_on')} for r in schedules.get('schedules',[]) ] if isinstance(schedules,dict) else [{'cron':r.get('cron')} for r in schedules]),flush=True)
-          except Exception: print('CRONS_NOT_VERIFIED',flush=True)
+          schedules=call('/workers/scripts/farmastock-ia-homologacao/schedules')
+          cronlist=schedules['schedules'] if isinstance(schedules,dict) else schedules
+          print('R48_SCHEDULES',json.dumps([r['cron'] for r in cronlist]),flush=True)
           databases=call('/d1/database?name='+urllib.parse.quote('farmastock-ia-real'))
-          matches=[r for r in databases if r['name']=='farmastock-ia-real']
-          assert len(matches)==1
+          matches=[r for r in databases if r['name']=='farmastock-ia-real'];assert len(matches)==1
           path='/d1/database/'+matches[0]['uuid']+'/query'
           queries={
-            'REGISTRATION':"""SELECT COUNT(*) AS devices, SUM(CASE WHEN p.p256dh IS NOT NULL AND p.auth IS NOT NULL THEN 1 ELSE 0 END) AS encrypted_devices, SUM(CASE WHEN c.confirmed_at IS NOT NULL THEN 1 ELSE 0 END) AS human_confirmed_tests, SUM(CASE WHEN lower(s.name) LIKE '%mércio%' OR lower(s.name) LIKE '%mercio%' THEN 1 ELSE 0 END) AS owner_devices FROM push_subscriptions p JOIN staff s ON s.id=p.staff_id LEFT JOIN push_device_checks c ON c.endpoint=p.endpoint AND c.staff_id=p.staff_id WHERE s.active=1 AND EXISTS (SELECT 1 FROM json_each(s.permissions) WHERE value='stock.read')""",
-            'DELIVERIES':"""SELECT substr(d.alert_key,1,10) AS day, CASE WHEN length(d.alert_key)=10 THEN 'stock' ELSE substr(d.alert_key,12) END AS category, COUNT(*) AS retained_delivery_records, MAX(d.attempted_at) AS latest_utc, SUM(CASE WHEN lower(s.name) LIKE '%mércio%' OR lower(s.name) LIKE '%mercio%' THEN 1 ELSE 0 END) AS owner_records FROM push_deliveries d JOIN push_subscriptions p ON p.endpoint=d.endpoint JOIN staff s ON s.id=p.staff_id WHERE d.alert_key GLOB '20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]*' AND d.attempted_at>=datetime('now','-7 days') GROUP BY 1,2 ORDER BY 1 DESC,2""",
-            'INBOX':"""SELECT category, COUNT(*) AS messages, SUM(CASE WHEN read_at IS NULL THEN 1 ELSE 0 END) AS unread, SUM(CASE WHEN read_at IS NULL AND (lower(s.name) LIKE '%mércio%' OR lower(s.name) LIKE '%mercio%') THEN 1 ELSE 0 END) AS owner_unread, MAX(n.created_at) AS latest_utc FROM notification_inbox n JOIN staff s ON s.id=n.staff_id WHERE n.created_at>=datetime('now','-7 days') GROUP BY category ORDER BY category""",
-            'OWNER_TEST':"""SELECT COUNT(*) AS devices, SUM(CASE WHEN c.status='accepted-by-push-service' THEN 1 ELSE 0 END) AS accepted_tests, SUM(CASE WHEN c.confirmed_at IS NOT NULL THEN 1 ELSE 0 END) AS human_confirmed_tests, MAX(c.finished_at) AS latest_test_utc, MAX(c.confirmed_at) AS latest_confirmation_utc FROM push_subscriptions p JOIN staff s ON s.id=p.staff_id LEFT JOIN push_device_checks c ON c.endpoint=p.endpoint AND c.staff_id=p.staff_id WHERE lower(s.name) LIKE '%mércio%' OR lower(s.name) LIKE '%mercio%'"""
+            'R48_MIGRATION':"SELECT count(*) AS active_episode_index FROM sqlite_master WHERE type='index' AND name='notification_stock_active_key'",
+            'R48_INBOX':"SELECT category,count(*) AS active,SUM(CASE WHEN read_at IS NULL THEN 1 ELSE 0 END) AS unread,MAX(created_at) AS newest_utc FROM notification_inbox WHERE id LIKE 'stock:%' AND CASE WHEN json_valid(detail) THEN json_extract(detail,'$.active')=1 ELSE 0 END GROUP BY category ORDER BY category",
+            'R48_DELIVERY':"SELECT n.category,count(*) AS delivery_records,MAX(d.attempted_at) AS latest_utc FROM push_deliveries d JOIN push_subscriptions s ON s.endpoint=d.endpoint JOIN notification_inbox n ON n.staff_id=s.staff_id AND d.alert_key>=n.id||':' AND d.alert_key<n.id||';' WHERE n.id LIKE 'stock:%' GROUP BY n.category ORDER BY n.category",
+            'R48_DEVICES':"SELECT COUNT(*) AS encrypted_devices FROM push_subscriptions WHERE p256dh IS NOT NULL AND auth IS NOT NULL"
           }
-          for key, sql in queries.items():
-              assert sql.strip().upper().startswith('SELECT ')
+          for name,sql in queries.items():
+              assert sql.startswith('SELECT ')
               result=call(path,{'sql':sql})
-              print(key,json.dumps(result[0]['results'],ensure_ascii=False),flush=True)
+              print(name,json.dumps(result[0]['results'],ensure_ascii=False),flush=True)
           PY
