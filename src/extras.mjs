@@ -1,12 +1,12 @@
 import {allowPush} from './staff-registration-notifications.mjs';
 import {readCountDemand,summarizeCounts} from './count-demand.mjs';
 import {pendingDemandAvailable} from './sale-reconciliation.mjs';
-import {stockWarnings} from './stock-warnings.mjs';
-import {intelligentAlerts,intelligentMessages} from './intelligent-alerts.mjs';
+import {intelligentAlerts} from './intelligent-alerts.mjs';
 import {deviceCheck,confirmDeviceCheck} from './push-device-checks.mjs';
 import {weeklyStockPreference} from './weekly-stock-reminder.mjs';
-import {archiveInbox,inboxAvailable,inboxJobs} from './notification-inbox.mjs';
-import {balance,physicalStock,stockPackSnapshot} from './core.mjs';
+import {readPlan} from './stock-intelligence.mjs';
+import {buildStockPushAlerts,syncStockPushInbox,deliverStockPush} from './stock-push.mjs';
+import {stockPackSnapshot} from './core.mjs';
 import {promotionAlerts} from './promotion-alerts.mjs';
 import {pushEndpoint,sendPush,validateSubscriptionKeys} from './push.mjs';
 import {latestPromotionReview} from './promotion-review.mjs';
@@ -32,27 +32,27 @@ export async function extras(req,env,s,h){const {allow,body,result,fail,stmt,tex
  if(path==='/api/push/subscribe'&&req.method==='POST'){allowPush(s,allow);if(!env.VAPID_PUBLIC_KEY||!env.VAPID_PRIVATE_JWK||!env.VAPID_SUBJECT)fail(503,'Push ainda não configurado.');const b=await body(req);let endpoint;try{endpoint=pushEndpoint(b.endpoint)}catch{fail(400,'Endereço Push incompatível.')}let keys=null;if(b.keys){try{keys=await validateSubscriptionKeys(b.keys)}catch{fail(400,'Chaves da inscrição Push inválidas.')}}await stmt(env,'INSERT INTO push_subscriptions(endpoint,staff_id,created_at,p256dh,auth) VALUES(?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET staff_id=excluded.staff_id,created_at=excluded.created_at,p256dh=COALESCE(excluded.p256dh,push_subscriptions.p256dh),auth=COALESCE(excluded.auth,push_subscriptions.auth)',endpoint,s.id,now(),keys?.p256dh||null,keys?.auth||null).run();return result({ok:true});}
  if(path==='/api/push/unsubscribe'&&req.method==='POST'){const b=await body(req);await stmt(env,'DELETE FROM push_subscriptions WHERE endpoint=? AND staff_id=?',b.endpoint,s.id).run();return result({ok:true});}
  return null;}
-// Scheduled stock alerts; each category is deduplicated daily per device.
-export async function scheduledAlerts(env){
- const db=env.FARMA_SPLIT_MODE==='1'?env.REAL_DB:env.DB;if(!db||env.FARMA_SPLIT_MODE==='1'&&(db===env.TEST_DB||db===env.DB))return;
- const date=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Recife',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+// Real inventory only; refresh active stock episodes independently of the app or
+// Push registration every quarter hour. A failed calculation never clears alerts.
+export async function scheduledAlerts(env,stamp=Date.now(),send=sendPush){
+ const split=env.FARMA_SPLIT_MODE==='1',db=split?env.REAL_DB:env.DB,identity=env.DB;
+ if(!db||!identity||split&&(db===env.TEST_DB||db===env.DB))return;
+ const date=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Recife',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(stamp)),iso=new Date(stamp).toISOString();
  const permitted="SELECT id FROM staff WHERE active=1 AND EXISTS(SELECT 1 FROM json_each(staff.permissions) WHERE value='stock.read')";
- const authorized=new Set((await (env.FARMA_SPLIT_MODE==='1'?env.DB:db).prepare(permitted).bind().all()).results.map(x=>x.id));
+ const authorized=new Set((await identity.prepare(permitted).bind().all()).results.map(x=>x.id));
+ if(!authorized.size)return;
  const staff=(await db.prepare("SELECT staff.id,COALESCE(alert_preferences.thresholds,'[180,120,90,60,30,15,7]') thresholds FROM staff LEFT JOIN alert_preferences ON alert_preferences.staff_id=staff.id WHERE staff.active=1 AND EXISTS(SELECT 1 FROM json_each(staff.permissions) WHERE value='stock.read')").bind().all()).results.filter(x=>authorized.has(x.id));
  if(!staff.length)return;
- const rows=(await db.prepare('SELECT data FROM products').bind().all()).results.map(r=>JSON.parse(r.data));if(!rows.length)return;
  const prepare=(env,q,...args)=>env.DB.prepare(q).bind(...args),h={stmt:prepare,one:(env,q,...args)=>prepare(env,q,...args).first(),today:()=>date},real={...env,DB:db};
- let forecast=[],smartRows=[],promos=[];try{forecast=await stockForecast(real,h);}catch{}try{smartRows=await intelligentAlerts(real,h);}catch{console.warn('Alertas inteligentes: cálculo indisponível.');}try{promos=await promotionAlerts(real,rows,date,new Set());}catch{console.warn('Marketing: cálculo indisponível.');}
- const review=env.FARMA_SPLIT_MODE==='1'?await latestPromotionReview(db).catch(()=>null):null;
- const warnings=stockWarnings(rows,date,forecast).map(x=>({name:x.p.name,lab:x.p.lab,strength:x.p.strength,lot:x.p.lot,type:x.type,detail:x.detail}));
- const archiveEnabled=await inboxAvailable(db).catch(()=>false),jobsByUser=new Map();
- for(const user of staff){const th=effectiveThresholds(user.thresholds),expiry=rows.filter(p=>physicalStock(p)&&p.expiry&&((Date.parse(p.expiry)-Date.parse(date))/864e5<0||th.some(d=>(Date.parse(p.expiry)-Date.parse(date))/864e5<=d))).map(p=>({type:'expiry',name:p.name,lab:p.lab,strength:p.strength,lot:p.lot,detail:'Validade: '+p.expiry})),incomplete=rows.filter(p=>physicalStock(p)&&(!p.expiry||!p.lot||p.manualUncounted?.length||!p.perBox||!p.stripsPerPack||!p.pillsPerStrip)).map(p=>({type:'incomplete',name:p.name,lab:p.lab,lot:p.lot,detail:'Cadastro ou contagem a conferir.'}));
- const others=[...warnings,...expiry,...incomplete,...promos,...(review?.date===date?[{type:'promotion',name:'Admin IA',detail:review.analysis||'Revisão de oportunidades de promoção.'}]:[])],jobs=inboxJobs([...smartRows,...others],date);
- jobsByUser.set(user.id,jobs);if(archiveEnabled)try{await archiveInbox(db,user.id,date,jobs,{sent:true});}catch{console.warn('Arquivo de notificação indisponível.');}}
- if(!env.VAPID_PUBLIC_KEY||!env.VAPID_PRIVATE_JWK||!env.VAPID_SUBJECT)return;
- const subs=(await db.prepare("SELECT endpoint,staff_id,p256dh,auth FROM push_subscriptions ORDER BY endpoint").bind().all()).results.filter(s=>authorized.has(s.staff_id)&&jobsByUser.has(s.staff_id));if(!subs.length)return;
- const dead=new Set();for(const s of subs){for(const job of jobsByUser.get(s.staff_id)){if(dead.has(s.endpoint))break;const alertKey=job.id,claim=await db.prepare('INSERT OR IGNORE INTO push_deliveries VALUES(?,?,?)').bind(s.endpoint,alertKey,new Date().toISOString()).run();if(!claim.meta.changes)continue;try{const current=await db.prepare('SELECT staff_id,p256dh,auth FROM push_subscriptions WHERE endpoint=?').bind(s.endpoint).first();if(current?.staff_id!==s.staff_id)continue;const sent=await sendPush(s.endpoint,env,current,job.message);if([404,410].includes(sent.status))dead.add(s.endpoint);else if(!sent.ok)await db.prepare('DELETE FROM push_deliveries WHERE endpoint=? AND alert_key=?').bind(s.endpoint,alertKey).run();}catch{await db.prepare('DELETE FROM push_deliveries WHERE endpoint=? AND alert_key=?').bind(s.endpoint,alertKey).run().catch(()=>{});}}}
- if(dead.size)await db.batch([...dead].map(endpoint=>db.prepare('DELETE FROM push_subscriptions WHERE endpoint=?').bind(endpoint)));await db.prepare('DELETE FROM push_deliveries WHERE attempted_at<?').bind(new Date(Date.now()-7*864e5).toISOString()).run();
+ const snapshot=await readPlan(real,h),preserve=new Set();let smart=[],promos=[];
+ try{smart=await intelligentAlerts(real,h,new Set(),snapshot);}catch{for(const c of ['highTurn','lowTurn','noTurn','forecast'])preserve.add(c);console.warn('Giro/previsão: cálculo indisponível; outros avisos preservados.');}
+ try{promos=await promotionAlerts(real,snapshot.products,date,new Set());}catch{preserve.add('promotion');console.warn('Promoções: cálculo indisponível; outros avisos preservados.');}
+ const review=split?await latestPromotionReview(db).catch(()=>null):null;
+ for(const user of staff){
+  const alerts=buildStockPushAlerts({...snapshot,smart,promos,review,thresholds:effectiveThresholds(user.thresholds)});
+  await syncStockPushInbox(db,user.id,alerts.filter(a=>!preserve.has(a.category)),iso,{preserve});
+ }
+ await deliverStockPush(env,db,identity,new Set(staff.map(x=>x.id)),stamp,send,{skip:preserve});
 }
 
 export async function stockForecast(env,{stmt,one,today}){

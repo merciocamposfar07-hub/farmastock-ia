@@ -93,7 +93,7 @@ export async function readPlan(env,h){
  stmt(env,"SELECT l.code,l.expected,l.received,o.expected delivery FROM order_lines l JOIN orders o ON o.id=l.order_id WHERE l.received<l.expected AND l.code<>''").all().then(x=>x.results),
  stmt(env,"SELECT o.supplier,julianday(MIN(r.created_at))-julianday(o.created_at) days FROM orders o JOIN order_lines l ON l.order_id=o.id JOIN order_receipts r ON r.line_id=l.id"+orderCancellation+" GROUP BY o.id").all().then(x=>x.results)
  ]);
- return {date,products,plan:buildPurchasePlan(products,forecast,receipts,orders,leadTimes,date)};
+ return {date,products,forecast,plan:buildPurchasePlan(products,forecast,receipts,orders,leadTimes,date)};
 }
 // Store only matched internal product IDs and minimal catalog snapshots, never raw text or audio.
 // Operational batches are already included in reset, backup and restore, and are not stock movements.

@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R47: Prateleira de Éticos, identificação e saída no estoque único.
+# Homologação R48: Push individualizado e reenvio condicionado à leitura.
 on:
   workflow_dispatch:
   push:
@@ -78,6 +78,7 @@ jobs:
           node test-intelligent-alerts.mjs
           node test-count-demand.mjs
           node test-notification-inbox.mjs
+          node test-stock-push-r48.mjs
           node test-weekly-stock-reminder.mjs
           node test-quick-access.cjs
           node test-ethical-shelf-r47.cjs
@@ -112,11 +113,11 @@ jobs:
           node test-personal-sync.cjs
           python3 tools/build-pmc.py
           python3 tools/version-fiscal-assets.py
-      - name: Preservar evidências da tela móvel R47
+      - name: Preservar evidências da tela móvel R48
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: farmastock-visual-r47
+          name: farmastock-visual-r48
           path: |
             /tmp/farma-r40-*-*.png
             /tmp/farma-r41-*-*.png

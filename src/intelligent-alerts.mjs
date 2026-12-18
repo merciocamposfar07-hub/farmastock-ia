@@ -33,8 +33,8 @@ export function buildIntelligentAlerts(products,plan,rotation,date,reads=new Set
  }
  return out;
 }
-export async function intelligentAlerts(env,h,reads=new Set()){
- const {products,plan,date}=await readPlan(env,h);
+export async function intelligentAlerts(env,h,reads=new Set(),snapshot=null){
+ const {products,plan,date}=snapshot||await readPlan(env,h);
  if(!products.length)return [];
  let history=[];for(let i=0;i<products.length;i+=250)history.push(...await readTurnoverHistory(env,h.stmt,products.slice(i,i+250).map(p=>p.id)));
  const rotation=analyzeTurnover(products.map(p=>({...p,packs:balance(p)/(p.stripsPerPack*p.pillsPerStrip)})),history,Date.now());

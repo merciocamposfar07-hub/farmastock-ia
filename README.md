@@ -1,3 +1,9 @@
+## Homologação central v0.15 · revisão 48
+
+- Alertas automáticos de estoque a cada 15 minutos no banco real. Push individual por medicamento/apresentação ou lote, com nome e necessidade; estoque crítico e compra urgente combinados quando referentes ao mesmo produto.
+- Reenvio somente enquanto aviso ativo e não lido: críticos, recompra urgente, vencidos e previsão de falta a cada 2 h; reposição a cada 4 h; giro, próximas compras, validade e demais necessidades diariamente. A abertura do aviso exato pelo Push ou a marcação como lido interrompe o reenvio; situação resolvida ou inscrição silenciada também. O histórico permanece e uma nova ocorrência pode gerar outro aviso. Até oito tentativas por ciclo, priorizando avisos inéditos.
+- Não presume giro sem dados suficientes; usa contagens físicas, vendas registradas e estimativas do motor de compras já existente. Não movimenta estoque. Preserva inscrições Push, lembretes periódicos, aviso de cadastro e modo teste isolado. A exibição depende das permissões e do aparelho.
+
 ## Homologação central v0.15 · revisão 47
 
 - Novo atalho **Prateleira de Éticos**: visão de medicamentos de referência/éticos no estoque único, com leitura de EAN/GS1, pesquisa manual, até oito fotos complementares da mesma embalagem, saldo do depósito e da prateleira comercial, saída pelo fluxo existente e relatórios PDF/Excel por produto ou prateleira.
