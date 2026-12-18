@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R43: reconhecimento de múltiplas fotos no cadastro e conferência.
+# Homologação R44: conversões opcionais aceitam zero sem erro de salvamento.
 on:
   workflow_dispatch:
   push:
@@ -109,11 +109,11 @@ jobs:
           node test-personal-sync.cjs
           python3 tools/build-pmc.py
           python3 tools/version-fiscal-assets.py
-      - name: Preservar evidências da tela móvel R43
+      - name: Preservar evidências da tela móvel R44
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: farmastock-visual-r43
+          name: farmastock-visual-r44
           path: |
             /tmp/farma-r40-*-*.png
             /tmp/farma-r41-*-*.png
