@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {geminiProductMetadata} from './src/gemini-product-metadata.mjs';
+const images=process.argv.slice(2).map(f=>({mimeType:'image/jpeg',data:readFileSync(f).toString('base64')}));
+const r=await geminiProductMetadata(process.env,{mode:'batch',nonConfidential:true,images});
+const value=(g,k)=>String(g.fields[k]?.value??'');
+assert.equal(r.groups.length,2);
+const a=r.groups.find(g=>/medley/i.test(value(g,'lab'))),b=r.groups.find(g=>/medqu.mica/i.test(value(g,'lab')));
+assert.ok(a&&b);assert.match(value(a,'name'),/hidroclorotiazida/i);assert.match(value(b,'name'),/hidroclorotiazida/i);
+assert.equal(value(a,'lot').toUpperCase(),'A123');assert.equal(value(b,'lot').toUpperCase(),'OC2240');
+assert.match(value(a,'expiry'),/07|JUL/i);assert.match(value(b,'expiry'),/08|AGO/i);
+assert.ok(a.photos.includes(1)&&a.photos.includes(2)&&b.photos.includes(3)&&b.photos.includes(4));
+console.log('SHELF_R50_GEMINI_LIVE=true; four synthetic complementary photos of two labs, identity and lot/expiry separately preserved.');

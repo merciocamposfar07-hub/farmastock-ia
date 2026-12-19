@@ -1,3 +1,4 @@
+import '../public/product-identity.js';
 import {stockPackSnapshot,physicalStock} from './core.mjs';
 import {stockWarnings} from './stock-warnings.mjs';
 import {sendPush} from './push.mjs';
@@ -28,9 +29,15 @@ const hash=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SH
 export function buildStockPushAlerts({products,plan,forecast=[],smart=[],promos=[],review=null,date,thresholds=[180,120,90,60,30,15,7]}){
  const byId=new Map(products.map(p=>[p.id,p])),representatives=new Map(),result=new Map(),needsPurchase=new Set();
  for(const p of products){const k=groupKey(p),old=representatives.get(k);if(!old||p.id<old.id)representatives.set(k,p);}
+ const families=globalThis.FarmaIdentity.familyStock(products,stockPackSnapshot,date),familyById=new Map(families.flatMap(g=>g.ids.map(id=>[id,g])));
  const add=(category,p,key,body,detail,episode='active',title=null)=>{
   if(!p||!stockPushCategories[category])return;
   const k=JSON.stringify([category,key]),head=title||stockPushCategories[category].title;
+  const f=familyById.get(p.id);
+  if(f&&['critical','urgentPurchase','nextPurchase','forecast','highTurn','lowTurn','noTurn','replenish'].includes(category)){
+   const context='Saldo válido de todos os laboratórios: '+(f.partial?'parcial, ':'')+fmt(f.stock)+' emb.'+(f.critical?' Estoque consolidado crítico.':'');
+   body+=' '+context;detail+=' '+context+' '+f.labs.map(l=>l.lab+': '+(l.partial?'parcial, ':'')+fmt(l.stock)+' emb.'+(l.critical?' (crítico)':'')).join(' | ')+'.';
+  }
   result.set(k,{condition:k,episode,category,title:'FarmaStock IA · '+head,body:safe(label(p)+' — '+body,490),detail:safe(detail,900),product:{id:p.id||'',name:safe(p.name),strength:safe(p.strength),form:safe(p.form),lab:safe(p.lab),lot:safe(p.lot)},minutes:stockPushCategories[category].minutes,priority:stockPushCategories[category].priority});
  };
  for(const g of plan){

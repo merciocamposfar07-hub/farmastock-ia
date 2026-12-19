@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R49: identificação e cadastro explícito nas prateleiras, contagem e transferência.
+# Homologação R50: fotos agrupadas por laboratório/lote, inteligência consolidada por princípio ativo.
 on:
   workflow_dispatch:
   push:
@@ -83,6 +83,7 @@ jobs:
           node test-quick-access.cjs
           node test-ethical-shelf-r47.cjs
           node test-shelf-r49.cjs
+          node test-shelf-r50.mjs
           node test-practical-flow-20261217.mjs
           node test-stock-intelligence-ui.cjs
           node test-monitoring-release.cjs
@@ -115,11 +116,11 @@ jobs:
           node test-personal-sync.cjs
           python3 tools/build-pmc.py
           python3 tools/version-fiscal-assets.py
-      - name: Preservar evidências da tela móvel R49
+      - name: Preservar evidências da tela móvel R50
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: farmastock-visual-r49
+          name: farmastock-visual-r50
           path: |
             /tmp/farma-r40-*-*.png
             /tmp/farma-r41-*-*.png
@@ -207,6 +208,17 @@ jobs:
           set -euo pipefail
           "$RUNNER_TEMP/farma-icon-venv/bin/python" tools/prepare-product-photo-fixture.py "$RUNNER_TEMP/farma-product-photos"
           node test-product-photos-live.mjs "$RUNNER_TEMP/farma-product-photos/front.jpg" "$RUNNER_TEMP/farma-product-photos/bottom.jpg" "$RUNNER_TEMP/farma-product-photos/side.jpg" "$RUNNER_TEMP/farma-product-photos/barcode.jpg" "$RUNNER_TEMP/farma-product-photos/back.jpg"
+      - name: Validar quatro fotos de dois laboratórios com Gemini real
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          for variant in A B; do
+            if [ "$variant" = A ]; then lab=MEDLEY; color=0x258e91; lot=A123; expiry=07/2028; else lab=MEDQUIMICA; color=0x447a24; lot=OC2240; expiry=08/2028; fi
+            ffmpeg -loglevel error -f lavfi -i "color=c=white:s=900x650:d=1" -vf "drawbox=x=30:y=30:w=840:h=110:color=$color:t=fill,drawtext=text='$lab':fontsize=50:fontcolor=white:x=55:y=60,drawtext=text='HIDROCLOROTIAZIDA':fontsize=47:fontcolor=black:x=55:y=220,drawtext=text='25 mg - 30 comprimidos':fontsize=39:fontcolor=black:x=55:y=320" -frames:v 1 -y "$RUNNER_TEMP/r50-$variant-front.jpg"
+            ffmpeg -loglevel error -f lavfi -i "color=c=white:s=900x650:d=1" -vf "drawbox=x=30:y=30:w=840:h=110:color=$color:t=fill,drawtext=text='$lab':fontsize=50:fontcolor=white:x=55:y=60,drawtext=text='LOTE $lot':fontsize=50:fontcolor=black:x=55:y=220,drawtext=text='VAL $expiry':fontsize=50:fontcolor=black:x=55:y=330" -frames:v 1 -y "$RUNNER_TEMP/r50-$variant-bottom.jpg"
+          done
+          node test-shelf-r50-live.mjs "$RUNNER_TEMP/r50-A-front.jpg" "$RUNNER_TEMP/r50-A-bottom.jpg" "$RUNNER_TEMP/r50-B-front.jpg" "$RUNNER_TEMP/r50-B-bottom.jpg"
       - name: Provisionar exclusivamente D1 de homologação
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
