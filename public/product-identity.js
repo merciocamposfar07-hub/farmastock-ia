@@ -58,25 +58,52 @@
   });
   return uniquePresentation(candidates)?candidates:[];
  }
+ // Explicit presentation facts guard metadata lookup across all products.
+ // Unknown facts do not establish a match; known conflicting facts reject it.
+ const formFact=v=>{const n=norm(v);return [
+  ['comp',/\b(?:comprimidos?|comp|cpr)\b/],['caps',/\b(?:capsulas?|caps|cps)\b/],['spray',/\b(?:spray|aerossol|aerosol)\b/],['gotas',/\b(?:gotas|gotejador)\b/],
+  ['suspensao',/\bsuspensao\b/],['xarope',/\bxarope\b/],['creme',/\bcreme\b/],['pomada',/\bpomada\b/],['gel',/\bgel\b/],['solucao',/\bsolucao\b/],['sache',/\bsaches?\b/],
+  ['ampola',/\b(?:ampolas?|injetavel|injetaveis)\b/],['supositorio',/\bsupositorios?\b/],['adesivo',/\b(?:adesivos?|transdermico)\b/],['ovulo',/\bovulos?\b/]
+ ].find(([,rx])=>rx.test(n))?.[0]||'';};
+ const packFacts=v=>{const n=norm(v),out=new Map();for(const m of n.matchAll(/\b(\d+(?:\.\d+)?)\s*(ml|l|kg|g|doses?|jatos?|comprimidos?|comp|cpr|capsulas?|caps|cps|drageas?|saches?|ampolas?|frascos?|unidades?|unid)\b/g)){const u=m[2],type=['ml','l'].includes(u)?'volume':['kg','g'].includes(u)?'mass':/dose|jato/.test(u)?'doses':/comp|cpr/.test(u)?'comp':/caps|cps/.test(u)?'caps':/^ampola/.test(u)?'ampola':/^frasco/.test(u)?'frasco':/^sache/.test(u)?'sache':/^dragea/.test(u)?'dragea':'unid',amount=Number(m[1])*(['l','kg'].includes(u)?1000:1);if(!out.has(type))out.set(type,new Set());out.get(type).add(amount);}const c=count(v);const f=formFact(v);if(c!==null&&['comp','caps','sache','ampola'].includes(f)&&!out.has(f))out.set(f,new Set([c]));return out;};
+ const routeFact=v=>{const n=norm(v);return /\b(?:oftalmic[ao]s?|ocular)\b/.test(n)?'ocular':/\b(?:nasal|intranasal)\b/.test(n)?'nasal':/\b(?:otolog[ic]+[ao]|auricular|otica)\b/.test(n)?'otica':/\b(?:injetavel|intravenosa|intramuscular|subcutanea)\b/.test(n)?'injetavel':/\b(?:vaginal)\b/.test(n)?'vaginal':/\b(?:topico|topica|dermatologico|dermatologica|cutaneo|cutanea)\b/.test(n)?'topica':/\b(?:inalatorio|inalatoria|inalacao|pulmonar)\b/.test(n)?'inalatoria':/\b(?:oral|bucal|sublingual)\b/.test(n)?'oral':''};
+ function photoPresentationCompatible(r,p){
+  const x=r.form||r.presentation||'',y=p.form||'',xf=formFact(x),yf=formFact(y),xr=routeFact(x),yr=routeFact(y);
+  if(xf&&yf&&xf!==yf||xr&&yr&&xr!==yr)return false;
+  const a=packFacts(x),b=packFacts(y);
+  for(const [k,values] of a)if(b.has(k)&&![...values].some(v=>b.get(k).has(v)))return false;
+  return true;
+ }
  // Consolidation is an inventory view, never an authorization to substitute
  // medicines or to move units between their distinct laboratory/lot records.
  const commonGeneric=new Set(['hidroclorotiazida','furosemida','losartana','metformina','enalapril','glibenclamida','sinvastatina','atenolol','anlodipino','dapagliflozina','omeprazol','captopril','espironolactona','ibuprofeno','paracetamol','dipirona']);
  function family(p){
   if(generalProduct(p))return null;
-  const label=pLabel(p),active=name(p.active)||name(p.name),known=!!p.active||commonGeneric.has(active);
+  const label=pLabel(p),rawActive=String(p.active||'').trim(),active=rawActive?norm(rawActive):name(p.name),known=!!rawActive||commonGeneric.has(active)||/^generico\b/.test(norm(p.classification));
   if(!known||!active||/\b(?:a conferir|nao informado|desconhecido)\b/.test(active))return null;
-  const strength=doses(p.strength||p.name),presentation=form(label.replace(/\b(?:cpr|cps)\b/gi,m=>m.toLowerCase()==='cpr'?'comp':'caps')),pack=count(p.form)||count(p.name)||(/\b(\d+)\s*(?:cpr|cps)\b/.exec(norm(label))?Number(/\b(\d+)\s*(?:cpr|cps)\b/.exec(norm(label))[1]):null);
-  // Conservative: only explicit oral solid count/strength. Never merge other
-  // forms, combinations, release types or unspecified presentations.
-  if(!strength||strength.includes('|')||!['comp','caps'].includes(presentation)||!pack||/[+;/]/.test(String(p.active||''))||/\b(?:associacao|combinacao)\b/.test(active))return null;
-  const k=JSON.stringify([active,strength,presentation,pack,release(label)]);
-  return {key:k,active,strength,presentation:pack+' '+(presentation==='comp'?'comprimidos':'cápsulas')+(release(label)?' (liberação modificada)':'')};
+  const strengthText=String(p.strength||'').trim(),strength=doses(strengthText||p.name),presentation=formFact(p.form||label),pack=count(p.form)||count(p.name)||(/\b(\d+)\s*(?:cpr|cps)\b/.exec(norm(label))?Number(/\b(\d+)\s*(?:cpr|cps)\b/.exec(norm(label))[1]):null);
+  if(!strength||!presentation||/\b(?:associacao|combinacao)\b/.test(active)&&!rawActive)return null;
+  // Oral solids: same exact active, dose, count, form and release. Preserve
+  // exact wording for compound strengths, denominator and modified routes.
+  if(['comp','caps'].includes(presentation)&&pack&&!strength.includes('|')&&!/[+;/]/.test(rawActive)&&!/\//.test(strengthText)){
+   const k=JSON.stringify([active,strength,presentation,pack,release(label),routeFact(label)]);
+   return {key:k,active,strength,presentation:pack+' '+(presentation==='comp'?'comprimidos':'cápsulas')+(release(label)?' (liberação modificada)':'')};
+  }
+  // Other pharmaceutical forms: require an explicit active, a printed dose,
+  // and a printed package size. Exact normalized strength/form prevents
+  // combining routes, volumes, concentrations or complex formulations.
+  const printedForm=String(p.form||'').trim(),facts=packFacts(printedForm);
+  if(!rawActive||!strengthText||!facts.size)return null;
+  const exactStrength=strengthText.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/,/g,'.').replace(/\s+/g,'').trim();
+  const exactForm=norm(printedForm).replace(/(\d+(?:\.\d+)?)\s+(ml|g|mg|mcg|l|kg)\b/g,'$1$2');
+  const k=JSON.stringify([active,exactStrength,exactForm,release(label),routeFact(label)]);
+  return {key:k,active,strength:strengthText,presentation:printedForm};
  }
  function familyStock(products,stockPackSnapshot,date){
   const groups=new Map();
   for(const p of products){const f=family(p);if(!f)continue;const g=groups.get(f.key)||{...f,stock:0,physical:0,shelf:0,depot:0,partial:false,labUnknown:false,min:0,labs:new Map(),ids:[]};const n=stockPackSnapshot(p),l=lab(p.lab);g.ids.push(p.id);if(!l)g.labUnknown=true;const v=g.labs.get(l)||{lab:p.lab||'Laboratório não informado',stock:0,partial:false,min:0};g.min=Math.max(g.min,p.min||1);v.min=Math.max(v.min,p.min||1);if(n.packs===null){g.partial=v.partial=true;}else{g.physical+=n.packs;g.shelf+=n.shelf??0;g.depot+=n.depot??0;if(!p.expiry){if(n.packs>0)g.partial=v.partial=true;}else if(p.expiry>=date){g.stock+=n.packs;v.stock+=n.packs;}}g.labs.set(l,v);groups.set(f.key,g);}
   return [...groups.values()].filter(g=>g.labs.size>1&&!g.labUnknown).map(g=>({...g,labs:[...g.labs.values()].map(l=>({...l,critical:!l.partial&&l.stock<=l.min})),critical:!g.partial&&g.stock<=g.min}));
  }
- root.FarmaIdentity={structured,historical,uniquePresentation,key,code,lab,name,generalCategory,generalProduct,family,familyStock};
+ root.FarmaIdentity={structured,historical,uniquePresentation,key,code,lab,name,generalCategory,generalProduct,photoPresentationCompatible,family,familyStock};
  if(typeof module!=='undefined')module.exports=root.FarmaIdentity;
 })(globalThis);

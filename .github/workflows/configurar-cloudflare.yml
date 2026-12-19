@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R50: fotos agrupadas por laboratório/lote, inteligência consolidada por princípio ativo.
+# Homologação R51: reconhecimento universal em prateleiras, inclusive éticos e não medicamentos.
 on:
   workflow_dispatch:
   push:
@@ -51,6 +51,17 @@ jobs:
             ffmpeg -loglevel error -f lavfi -i "color=c=white:s=900x650:d=1" -vf "drawbox=x=30:y=30:w=840:h=110:color=$color:t=fill,drawtext=text='$lab':fontsize=50:fontcolor=white:x=55:y=60,drawtext=text='LOTE $lot':fontsize=50:fontcolor=black:x=55:y=220,drawtext=text='VAL $expiry':fontsize=50:fontcolor=black:x=55:y=330" -frames:v 1 -y "$RUNNER_TEMP/r50-$variant-bottom.jpg"
           done
           node test-shelf-r50-live.mjs "$RUNNER_TEMP/r50-A-front.jpg" "$RUNNER_TEMP/r50-A-bottom.jpg" "$RUNNER_TEMP/r50-B-front.jpg" "$RUNNER_TEMP/r50-B-bottom.jpg"
+      - name: Validar medicamentos em spray de dois laboratórios e cosmético na mesma sessão
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          for variant in A B; do
+            if [ "$variant" = A ]; then lab=ALFA; color=0x258e91; lot=AL123; else lab=BETA; color=0x447a24; lot=BE456; fi
+            ffmpeg -loglevel error -f lavfi -i "color=c=white:s=900x650:d=1" -vf "drawbox=x=30:y=30:w=840:h=110:color=$color:t=fill,drawtext=text='LABORATORIO $lab':fontsize=45:fontcolor=white:x=55:y=60,drawtext=text='BUDESONIDA 32 mcg/dose':fontsize=42:fontcolor=black:x=55:y=205,drawtext=text='SPRAY NASAL 120 DOSES':fontsize=40:fontcolor=black:x=55:y=295,drawtext=text='LOTE $lot':fontsize=42:fontcolor=black:x=55:y=390,drawtext=text='VAL 08/2028':fontsize=42:fontcolor=black:x=55:y=480" -frames:v 1 -y "$RUNNER_TEMP/r51-$variant.jpg"
+          done
+          ffmpeg -loglevel error -f lavfi -i "color=c=white:s=900x650:d=1" -vf "drawbox=x=30:y=30:w=840:h=110:color=0x8856a7:t=fill,drawtext=text='MARCA GAMA':fontsize=50:fontcolor=white:x=55:y=60,drawtext=text='CREME HIDRATANTE':fontsize=48:fontcolor=black:x=55:y=220,drawtext=text='COSMETICO 50 g':fontsize=43:fontcolor=black:x=55:y=320,drawtext=text='LOTE CG789':fontsize=40:fontcolor=black:x=55:y=420,drawtext=text='VAL 12/2028':fontsize=40:fontcolor=black:x=55:y=500" -frames:v 1 -y "$RUNNER_TEMP/r51-C.jpg"
+          node test-shelf-r51-live.mjs "$RUNNER_TEMP/r51-A.jpg" "$RUNNER_TEMP/r51-B.jpg" "$RUNNER_TEMP/r51-C.jpg"
       - name: Testar antes de alterar recursos externos
         run: |
           set -e
@@ -96,6 +107,7 @@ jobs:
           node test-ethical-shelf-r47.cjs
           node test-shelf-r49.cjs
           node test-shelf-r50.mjs
+          node test-shelf-r51.mjs
           node test-practical-flow-20261217.mjs
           node test-stock-intelligence-ui.cjs
           node test-monitoring-release.cjs
@@ -128,11 +140,11 @@ jobs:
           node test-personal-sync.cjs
           python3 tools/build-pmc.py
           python3 tools/version-fiscal-assets.py
-      - name: Preservar evidências da tela móvel R50
+      - name: Preservar evidências da tela móvel R51
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: farmastock-visual-r50
+          name: farmastock-visual-r51
           path: |
             /tmp/farma-r40-*-*.png
             /tmp/farma-r41-*-*.png
