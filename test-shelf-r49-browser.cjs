@@ -1,0 +1,31 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),{chromium}=require('playwright-core');
+const src=fs.readFileSync('public/central.js','utf8'),fiscal=fs.readFileSync('public/fiscal-receiving.js','utf8');
+const cut=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b));
+const util=fiscal.split('\n').filter(x=>/^function (receiptCommercialOrBlank|geminiExpiryDate)\(/.test(x)).join('\n');
+const helper=src.split('\n').filter(x=>/^const (field|sel)=|^function stockExpiryLabel\(/.test(x)).join('\n');
+const base={id:'current',revision:1,name:'FUROSEMIDA',strength:'40 mg',form:'20 comprimidos',lab:'Lab Teste',classification:'Genérico',code:'7891721201806',lot:'LOT1',expiry:'2028-12-31',closed:0,perBox:50,open:0,loose:0,shelf:34,strips:0,depotStrips:0,stripsPerPack:2,pillsPerStrip:10,min:1,target:10,fraction:false,manualUncounted:[]};
+const reserve={...base,id:'reserve',lot:'LOT2',closed:4,open:16,openBoxes:[16],shelf:34};
+const fixture=`
+const $=id=>document.getElementById(id),e=x=>String(x??''),val=id=>$(id).value,db={products:${JSON.stringify([base,reserve])}};
+let viewVersion=0,syncDraw,stream,timer,saved=null,requests=[],lastError='';
+const has=()=>true,render=html=>{viewVersion++;$('view').innerHTML=html},run=f=>async(...a)=>{try{return await f(...a)}catch(e){lastError=e.message}},bind=(id,f)=>{if($(id))$(id).onclick=run(f)},stop=()=>clearInterval(timer),navOpen=f=>f(),navBack=()=>open(),notify=()=>{},pollStock=()=>{},refresh=async()=>{},beep=()=>{},receiptClassOptions=()=>[['Genérico','Genérico']],geminiPrepareImage=async f=>btoa(await f.text()),verifyInventorySave=async()=>[{name:'FUROSEMIDA'}],stockSearchResults=(p,q)=>({items:p.filter(x=>x.name.toLowerCase().includes(q.toLowerCase())||x.code===q),near:false});
+const api=async(path,data)=>{if(path==='inventory/photo-count'&&data){saved=data;return {ok:true};}if(path==='vision/product-metadata'){requests.push(data.images.length);const fields={};for(const [i,x] of data.images.entries()){const f=(k,value)=>fields[k]={value,photos:[i+1]};if(atob(x.data)==='front'){f('name','FUROSEMIDA');f('strength','40 mg');f('form','20 comprimidos');f('classification','Genérico');f('code','7891721201806');}else {f('lot','LOT1');f('expiry','12/2028');f('lab','Lab Teste');}}return {fields,mixed:false,conflicts:[],warnings:[]};}return {capturedAt:'2026-12-19T12:00:00Z'}};
+const crypto={randomUUID:()=> 'fixture-photo-count-000000000001'};
+`+helper+'\n'+util+'\n'+cut('function ethicalShelfProducts(','async function ethicalShelfView(')+'\n'+cut('function manualInventoryNew(','async function photoInventoryView(')+`
+function open(){render('<h2>Prateleira comercial</h2>'+shelfLookupMarkup());bindShelfLookup('shelf');}
+window.openShelf=open;window.getSaved=()=>saved;window.getRequests=()=>requests;window.getError=()=>lastError;window.openCount=(id)=>shelfExistingCount(id,'shelf');
+`;
+(async()=>{const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/chromium',args:['--no-sandbox']});try{
+ const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><main id="view"></main>');await page.addStyleTag({content:fs.readFileSync('public/theme.css','utf8')});
+ for(const name of ['core.js','product-identity.js','gs1.js','product-classification.js'])await page.addScriptTag({content:fs.readFileSync('public/'+name,'utf8')});
+ await page.addScriptTag({content:fixture});await page.evaluate(()=>openShelf());page.on('dialog',d=>d.accept());
+ assert.ok(await page.getByRole('button',{name:'Cadastrar novo produto'}).isVisible());
+ await page.locator('#shelfSearch').fill('Furosemida');await page.locator('[data-shelf-existing="current"]').click();
+ assert.equal(await page.locator('#shelfPhysical').getAttribute('placeholder'),'34');await page.locator('#shelfPhysical').fill('30');assert.equal(await page.locator('#shelfOriginWrap').isVisible(),false);await page.locator('#shelfSaveCount').click();await page.waitForFunction(()=>getSaved()?.rows[0]?.quantity===30);assert.equal((await page.evaluate(()=>getSaved())).rows[0].productId,'current');
+ await page.evaluate(()=>openCount('reserve'));await page.locator('#shelfPhysical').fill('39');assert.ok(await page.locator('#shelfOriginWrap').isVisible());await page.locator('#shelfOrigin').selectOption('transfer');await page.locator('#shelfSaveCount').click();await page.waitForFunction(()=>getSaved()?.rows[0]?.transferFromDepot===true);assert.equal((await page.evaluate(()=>getSaved())).rows[0].productId,'reserve');
+ const face=x=>({name:x+'.jpg',mimeType:'image/jpeg',buffer:Buffer.from(x)});await page.evaluate(()=>openShelf());
+ await page.locator('#shelfIdentifyCapture').setInputFiles(face('front'));await page.waitForFunction(()=>getRequests().length===1);await page.getByText('Identificação concluída.',{exact:false}).waitFor();
+ await page.locator('#shelfIdentifyFiles').setInputFiles(face('bottom'));await page.waitForFunction(()=>getRequests().length===2);await page.locator('[data-shelf-existing="current"]').waitFor();assert.equal(await page.locator('[data-shelf-existing]').count(),1);assert.deepEqual(await page.evaluate(()=>getRequests()),[1,2]);await page.locator('[data-shelf-existing="current"]').click();assert.equal(await page.locator('#shelfPhysical').getAttribute('placeholder'),'34');
+ await page.evaluate(()=>openShelf());await page.locator('#countPhotoNew').click();await page.locator('#mcMetaname').fill('Produto somente na exposição');await page.locator('#mcQuantity').fill('8');assert.equal(await page.locator('#mcClosed').count(),0);await page.locator('#mcDepotAbsent').check();await page.locator('#mcSave').click();await page.waitForFunction(()=>getSaved()?.rows[0]?.newProduct?.name==='Produto somente na exposição');const r=(await page.evaluate(()=>getSaved())).rows[0];assert.equal(r.quantity,8);assert.equal(r.closed,0);assert.equal(r.open,0);assert.equal(r.loose,0);assert.equal(r.productId,undefined);
+ console.log('SHELF_R49_BROWSER_OK: search, two photos, scope, transfer, new product only in retail shelf, explicit depot zero.');
+ }finally{await browser.close();}})().catch(err=>{console.error(err);process.exitCode=1;});

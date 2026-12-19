@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R48: Push individualizado e reenvio condicionado à leitura.
+# Homologação R49: identificação e cadastro explícito nas prateleiras, contagem e transferência.
 on:
   workflow_dispatch:
   push:
@@ -82,6 +82,7 @@ jobs:
           node test-weekly-stock-reminder.mjs
           node test-quick-access.cjs
           node test-ethical-shelf-r47.cjs
+          node test-shelf-r49.cjs
           node test-practical-flow-20261217.mjs
           node test-stock-intelligence-ui.cjs
           node test-monitoring-release.cjs
@@ -105,6 +106,7 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" VISUAL_SCREENSHOTS=1 node test-home-visual-browser.cjs
           NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" VISUAL_SCREENSHOTS=1 node test-inline-stock-browser.cjs
           NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" node test-ethical-shelf-browser.cjs
+          NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" node test-shelf-r49-browser.cjs
           NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" VISUAL_SCREENSHOTS=1 node test-mobile-scroll-browser.cjs
           node "$RUNNER_TEMP/farma-enroll-browser/node_modules/playwright-core/cli.js" install --with-deps webkit
           NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" SCROLL_ENGINE=webkit VISUAL_SCREENSHOTS=1 node test-mobile-scroll-browser.cjs
@@ -113,11 +115,11 @@ jobs:
           node test-personal-sync.cjs
           python3 tools/build-pmc.py
           python3 tools/version-fiscal-assets.py
-      - name: Preservar evidências da tela móvel R48
+      - name: Preservar evidências da tela móvel R49
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: farmastock-visual-r48
+          name: farmastock-visual-r49
           path: |
             /tmp/farma-r40-*-*.png
             /tmp/farma-r41-*-*.png
