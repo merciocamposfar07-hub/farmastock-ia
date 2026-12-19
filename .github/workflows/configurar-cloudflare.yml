@@ -39,6 +39,18 @@ jobs:
           "$RUNNER_TEMP/farma-icon-venv/bin/python" tools/prepare-install-icons.py
           python3 tools/prepare-webclip.py
           "$RUNNER_TEMP/farma-icon-venv/bin/python" tools/check-install-icons.py
+      - name: Validar esquema explícito de quatro fotos de dois laboratórios com Gemini real
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
+          for variant in A B; do
+            if [ "$variant" = A ]; then lab=MEDLEY; color=0x258e91; lot=A123; expiry=07/2028; else lab=MEDQUIMICA; color=0x447a24; lot=OC2240; expiry=08/2028; fi
+            ffmpeg -loglevel error -f lavfi -i "color=c=white:s=900x650:d=1" -vf "drawbox=x=30:y=30:w=840:h=110:color=$color:t=fill,drawtext=text='$lab':fontsize=50:fontcolor=white:x=55:y=60,drawtext=text='HIDROCLOROTIAZIDA':fontsize=47:fontcolor=black:x=55:y=220,drawtext=text='25 mg - 30 comprimidos':fontsize=39:fontcolor=black:x=55:y=320" -frames:v 1 -y "$RUNNER_TEMP/r50-$variant-front.jpg"
+            ffmpeg -loglevel error -f lavfi -i "color=c=white:s=900x650:d=1" -vf "drawbox=x=30:y=30:w=840:h=110:color=$color:t=fill,drawtext=text='$lab':fontsize=50:fontcolor=white:x=55:y=60,drawtext=text='LOTE $lot':fontsize=50:fontcolor=black:x=55:y=220,drawtext=text='VAL $expiry':fontsize=50:fontcolor=black:x=55:y=330" -frames:v 1 -y "$RUNNER_TEMP/r50-$variant-bottom.jpg"
+          done
+          node test-shelf-r50-live.mjs "$RUNNER_TEMP/r50-A-front.jpg" "$RUNNER_TEMP/r50-A-bottom.jpg" "$RUNNER_TEMP/r50-B-front.jpg" "$RUNNER_TEMP/r50-B-bottom.jpg"
       - name: Testar antes de alterar recursos externos
         run: |
           set -e
@@ -208,17 +220,6 @@ jobs:
           set -euo pipefail
           "$RUNNER_TEMP/farma-icon-venv/bin/python" tools/prepare-product-photo-fixture.py "$RUNNER_TEMP/farma-product-photos"
           node test-product-photos-live.mjs "$RUNNER_TEMP/farma-product-photos/front.jpg" "$RUNNER_TEMP/farma-product-photos/bottom.jpg" "$RUNNER_TEMP/farma-product-photos/side.jpg" "$RUNNER_TEMP/farma-product-photos/barcode.jpg" "$RUNNER_TEMP/farma-product-photos/back.jpg"
-      - name: Validar quatro fotos de dois laboratórios com Gemini real
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: |
-          set -euo pipefail
-          for variant in A B; do
-            if [ "$variant" = A ]; then lab=MEDLEY; color=0x258e91; lot=A123; expiry=07/2028; else lab=MEDQUIMICA; color=0x447a24; lot=OC2240; expiry=08/2028; fi
-            ffmpeg -loglevel error -f lavfi -i "color=c=white:s=900x650:d=1" -vf "drawbox=x=30:y=30:w=840:h=110:color=$color:t=fill,drawtext=text='$lab':fontsize=50:fontcolor=white:x=55:y=60,drawtext=text='HIDROCLOROTIAZIDA':fontsize=47:fontcolor=black:x=55:y=220,drawtext=text='25 mg - 30 comprimidos':fontsize=39:fontcolor=black:x=55:y=320" -frames:v 1 -y "$RUNNER_TEMP/r50-$variant-front.jpg"
-            ffmpeg -loglevel error -f lavfi -i "color=c=white:s=900x650:d=1" -vf "drawbox=x=30:y=30:w=840:h=110:color=$color:t=fill,drawtext=text='$lab':fontsize=50:fontcolor=white:x=55:y=60,drawtext=text='LOTE $lot':fontsize=50:fontcolor=black:x=55:y=220,drawtext=text='VAL $expiry':fontsize=50:fontcolor=black:x=55:y=330" -frames:v 1 -y "$RUNNER_TEMP/r50-$variant-bottom.jpg"
-          done
-          node test-shelf-r50-live.mjs "$RUNNER_TEMP/r50-A-front.jpg" "$RUNNER_TEMP/r50-A-bottom.jpg" "$RUNNER_TEMP/r50-B-front.jpg" "$RUNNER_TEMP/r50-B-bottom.jpg"
       - name: Provisionar exclusivamente D1 de homologação
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

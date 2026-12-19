@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {geminiProductMetadata} from './src/gemini-product-metadata.mjs';
 const images=process.argv.slice(2).map(f=>({mimeType:'image/jpeg',data:readFileSync(f).toString('base64')}));
 const r=await geminiProductMetadata(process.env,{mode:'batch',nonConfidential:true,images});
+console.log('R50 synthetic group output:',JSON.stringify(r.groups));
 const value=(g,k)=>String(g.fields[k]?.value??'');
 assert.equal(r.groups.length,2);
 const a=r.groups.find(g=>/medley/i.test(value(g,'lab'))),b=r.groups.find(g=>/medqu.mica/i.test(value(g,'lab')));
