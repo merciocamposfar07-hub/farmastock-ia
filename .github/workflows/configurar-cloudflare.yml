@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R51: reconhecimento universal em prateleiras, inclusive éticos e não medicamentos.
+# Homologação R52: recompra por caixa fechada e pausa dominical dos Push de compra.
 on:
   workflow_dispatch:
   push:
@@ -102,6 +102,7 @@ jobs:
           node test-count-demand.mjs
           node test-notification-inbox.mjs
           node test-stock-push-r48.mjs
+          node test-box-repurchase-r52.mjs
           node test-weekly-stock-reminder.mjs
           node test-quick-access.cjs
           node test-ethical-shelf-r47.cjs

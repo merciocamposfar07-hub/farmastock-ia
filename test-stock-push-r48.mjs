@@ -23,7 +23,7 @@ assert(alerts.some(a=>a.category==='highTurn'&&a.body.includes(b.name)));
 assert(alerts.some(a=>a.category==='lowTurn'&&a.body.includes(c.name)));
 assert(!alerts.some(a=>a.category==='critical'&&a.product.id===unknown.id));
 assert(!make({smart:[]}).some(a=>a.category==='highTurn'||a.category==='lowTurn'),'no false turn without history');
-const urgent=make({plan:plan.map(g=>g.key===p.code?{...g,stock:8,status:'urgente',suggested:12}:g)}).find(a=>a.category==='urgentPurchase');assert(urgent?.body.includes('Comprar 12'));
+const urgent=make({plan:plan.map(g=>g.key===p.code?{...g,stock:8,status:'urgente',suggested:12}:g)}).find(a=>a.category==='urgentPurchase'&&a.product.id===p.id);assert(urgent?.body.includes('Comprar 12'));
 const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
 for(const f of readdirSync('migrations').filter(f=>f.endsWith('.sql')).sort())sqlite.exec(readFileSync('migrations/'+f,'utf8'));
 const db={prepare(q){const bind=(...a)=>({run:async()=>({meta:{changes:Number(sqlite.prepare(q).run(...a).changes)}}),first:async()=>sqlite.prepare(q).get(...a)||null,all:async()=>({results:sqlite.prepare(q).all(...a)})});return {...bind(),bind}},async batch(stmts){sqlite.exec('BEGIN');try{for(const st of stmts)await st.run();sqlite.exec('COMMIT')}catch(e){sqlite.exec('ROLLBACK');throw e}}};

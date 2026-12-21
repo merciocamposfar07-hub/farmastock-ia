@@ -1,3 +1,4 @@
+import {isPurchasePush,purchasePushTTL} from './purchase-push-policy.mjs';
 // Delivery carries no inventory or employee information.
 const services=new Set(['web.push.apple.com','fcm.googleapis.com','updates.push.services.mozilla.com']);
 const encode=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
@@ -53,7 +54,8 @@ export async function sendPush(endpoint,env,subscription=null,message=null){
   const claims=tokenPart({aud:new URL(url).origin,exp:Math.floor(Date.now()/1000)+3600,sub:env.VAPID_SUBJECT});
   const input=header+'.'+claims;
   let signature;try{signature=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,new TextEncoder().encode(input));}catch{throw Object.assign(Error('Falha na assinatura de envio Push.'),{status:503,code:'PUSH_SIGN_FAILED'});}
-  const headers={TTL:'3600',Urgency:['critical','urgentPurchase','expired','forecast'].includes(message?.category)?'high':'normal',Authorization:`vapid t=${input}.${encode(signature)}, k=${env.VAPID_PUBLIC_KEY}`};let payload;
+  const ttl=isPurchasePush(message?.category)?purchasePushTTL():3600;if(!ttl)return new Response(null,{status:429});
+  const headers={TTL:String(ttl),Urgency:['critical','urgentPurchase','expired','forecast'].includes(message?.category)?'high':'normal',Authorization:`vapid t=${input}.${encode(signature)}, k=${env.VAPID_PUBLIC_KEY}`};let payload;
   if(subscription?.p256dh&&subscription?.auth){try{payload=await encryptPushPayload(subscription,message||{title:'FarmaStock IA',body:'Confira os alertas de estoque, reposição, validade e sugestões da Admin IA.',tag:'estoque'});headers['Content-Encoding']='aes128gcm';headers['Content-Type']='application/octet-stream';}catch{throw Object.assign(Error('Falha ao criptografar a mensagem Push. Ative novamente os avisos.'),{status:503,code:'PUSH_ENCRYPTION_FAILED'});}}
   // Legacy subscriptions can still send a standards-based empty message until renewed.
   // Workers with older compatibility dates reject redirect:"error" before network I/O.

@@ -2,6 +2,7 @@ import '../public/product-identity.js';
 import {stockPackSnapshot,physicalStock} from './core.mjs';
 import {stockWarnings} from './stock-warnings.mjs';
 import {sendPush} from './push.mjs';
+import {isPurchasePush,purchasePushTTL} from './purchase-push-policy.mjs';
 
 export const stockPushCategories={
  critical:{title:'Estoque crítico',minutes:120,priority:0},
@@ -30,6 +31,16 @@ export function buildStockPushAlerts({products,plan,forecast=[],smart=[],promos=
  const byId=new Map(products.map(p=>[p.id,p])),representatives=new Map(),result=new Map(),needsPurchase=new Set();
  for(const p of products){const k=groupKey(p),old=representatives.get(k);if(!old||p.id<old.id)representatives.set(k,p);}
  const families=globalThis.FarmaIdentity.familyStock(products,stockPackSnapshot,date),familyById=new Map(families.flatMap(g=>g.ids.map(id=>[id,g])));
+ // Closed wholesale cartons are a separate replenishment signal. Combine
+ // lots in the same purchase variant; never count unconfirmed blanks as zero.
+ const boxGroups=new Map();
+ for(const p of products){
+  const k=groupKey(p),b=boxGroups.get(k)||{closed:0,known:true,tracked:false};
+  const known=Number.isSafeInteger(p.closed)&&p.closed>=0&&!p.manualUncounted?.includes('closed');
+  if(!p.expiry||p.expiry>=date){if(!known)b.known=false;else b.closed+=p.closed;}
+  if(known&&(p.closed>0||p.closedCountedAt||p.depotBulkCountedAt||p.perBox>1||p.manualInventory&&Array.isArray(p.manualUncounted)))b.tracked=true;
+  boxGroups.set(k,b);
+ }
  const add=(category,p,key,body,detail,episode='active',title=null)=>{
   if(!p||!stockPushCategories[category])return;
   const k=JSON.stringify([category,key]),head=title||stockPushCategories[category].title;
@@ -41,10 +52,20 @@ export function buildStockPushAlerts({products,plan,forecast=[],smart=[],promos=
   result.set(k,{condition:k,episode,category,title:'FarmaStock IA · '+head,body:safe(label(p)+' — '+body,490),detail:safe(detail,900),product:{id:p.id||'',name:safe(p.name),strength:safe(p.strength),form:safe(p.form),lab:safe(p.lab),lot:safe(p.lot)},minutes:stockPushCategories[category].minutes,priority:stockPushCategories[category].priority});
  };
  for(const g of plan){
-  const p=representatives.get(g.key);if(!p||g.pendingData||!Number.isFinite(g.stock))continue;
-  const group={...p,lot:'Todos os lotes'};
-  const critical=g.stock<=(g.min||1),buy=Number.isFinite(g.suggested)&&g.suggested>0;
-  if(critical||g.status==='urgente'&&buy){
+  const p=representatives.get(g.key);if(!p)continue;
+  const group={...p,lot:'Todos os lotes'},box=boxGroups.get(g.key);
+  const boxLow=box?.tracked&&box.known&&box.closed<=1;
+  const stockKnown=!g.pendingData&&Number.isFinite(g.stock);
+  if(!stockKnown&&!boxLow)continue;
+  const critical=stockKnown&&g.stock<=(g.min||1),buy=stockKnown&&Number.isFinite(g.suggested)&&g.suggested>0;
+  if(boxLow){
+   needsPurchase.add(g.key);
+   const boxText='Depósito: '+box.closed+(box.closed===1?' caixa fechada':' caixas fechadas')+'.';
+   const stockText=stockKnown?' Saldo válido geral: '+fmt(g.stock)+' embalagem(ns).':' Saldo geral ainda incompleto.';
+   const action=buy?' Comprar '+fmt(g.suggested)+' embalagem(ns).':g.outstanding>0?' Conferir pedido em aberto: '+fmt(g.outstanding)+' embalagem(ns).':' Programar recompra.';
+   const body=boxText+stockText+action;
+   add(critical?'critical':'urgentPurchase',group,g.key,body,body+' Regra de recompra: até uma caixa fechada no depósito, independentemente das prateleiras.'+(g.provisional?' Estimativa de compra provisória.':''),'closed-'+box.closed,critical?'Estoque crítico · recompra urgente':null);
+  }else if(critical||g.status==='urgente'&&buy){
    needsPurchase.add(g.key);
    const action=buy?'Comprar '+fmt(g.suggested)+' embalagem(ns).':g.outstanding>0?'Conferir pedido em aberto: '+fmt(g.outstanding)+' embalagem(ns).':'Avaliar abastecimento.';
    const body='Saldo válido: '+fmt(g.stock)+' embalagem(ns). '+action;
@@ -131,7 +152,7 @@ export async function deliverStockPush(env,db,identity,authorized,stamp,send=sen
  // Bound external requests; the next fifteen-minute cycle drains remaining
  // new alerts. No daily deduplication suppresses a due unread reminder.
  for(const row of pending){
-  if(processed>=8)break;if(dead.has(row.endpoint)||skip.has(row.category)||!stockNoticeId(row.id))continue;
+  if(processed>=8)break;if(dead.has(row.endpoint)||skip.has(row.category)||!stockNoticeId(row.id)||isPurchasePush(row.category)&&purchasePushTTL(stamp)===0)continue;
   const policy=stockPushCategories[row.category];if(!policy)continue;
   const last=row.last_at?Date.parse(row.last_at):null;if(last!==null&&stamp-last<policy.minutes*60000)continue;
   processed++;

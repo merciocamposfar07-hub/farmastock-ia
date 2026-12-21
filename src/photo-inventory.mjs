@@ -97,7 +97,7 @@ export async function photoInventory(req,env,s,h){
    if(x.strips!=null){after.strips=count(x.strips);if(after.strips!==p.strips)delete after.shelfOpenPacks;if(after.strips&&!p.fraction&&!joint&&!after.manualInventory)fail(400,'Confirme apresentação fracionável para contar cartelas.');after.stripsCountedAt=b.capturedAt;}
   }
   if(b.location==='depot'||joint){
-   if(scope!=='loose'){if(!joint||x.closed!=null)after.closed=count(x.closed);if(!joint||x.open!=null){after.open=count(x.open);if(after.open!==p.open)after.openBoxes=after.open?null:[];}if(!joint||x.closed!=null&&x.open!=null)after.depotBulkCountedAt=b.capturedAt;}
+   if(scope!=='loose'){if(!joint||x.closed!=null){after.closed=count(x.closed);after.closedCountedAt=b.capturedAt;}if(!joint||x.open!=null){after.open=count(x.open);if(after.open!==p.open)after.openBoxes=after.open?null:[];}if(!joint||x.closed!=null&&x.open!=null)after.depotBulkCountedAt=b.capturedAt;}
    if(scope!=='bulk'&&(!joint||x.loose!=null)){after.loose=count(x.loose);after.depotLooseCountedAt=b.capturedAt;}
   }
   if(joint&&x.openBoxes!=null){if(!Array.isArray(x.openBoxes)||x.openBoxes.some(n=>!Number.isSafeInteger(n)||n<=0)||x.openBoxes.reduce((a,b)=>a+b,0)!==after.open)fail(400,'Confira a distribuição das caixas abertas.');after.openBoxes=x.openBoxes;}if(joint&&x.shelfOpenPacks!=null)after.shelfOpenPacks=count(x.shelfOpenPacks);
@@ -117,5 +117,6 @@ export async function photoInventory(req,env,s,h){
  const reconcileIndex=(b.location==='shelf'||joint&&b.rows.some(x=>x.quantity!=null||x.strips!=null))?q.length:-1;if(reconcileIndex>=0)q.push(reconcileCountStatement(env,stmt,b.batchId,date));
  q.push(stmt(env,'DELETE FROM operational_reset_guard'));
  let results;try{results=await env.DB.batch(q)}catch(err){const previous=await one(env,'SELECT * FROM batches WHERE id=?',b.batchId);if(previous?.actor_id===s.id&&previous.payload===payload)return result({ok:true,replayed:true});fail(409,'O estoque ou uma venda mudou durante a contagem, ou o lote já existe. Nenhum item deste grupo foi alterado; atualize e reconte.');}
+ if((b.location==='depot'||joint)&&scope!=='loose'&&b.rows.some(x=>x.closed!=null))h.onClosedCount?.();
  return result({ok:true,count:b.rows.length,reconciled:reconcileIndex<0?0:Number(results?.[reconcileIndex]?.meta?.changes||0)},201);
 }
