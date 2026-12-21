@@ -1,0 +1,131 @@
+name: Diagnóstico independente Gemini real (sem publicação)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/configurar-cloudflare.yml'
+      - '.github/workflows/diagnostico-gemini-farmastock.yml'
+      - 'tools/release-scope.py'
+permissions:
+  contents: read
+jobs:
+  gemini_real:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Classificar escopo por hashes do código e revisão R51
+        id: release_scope
+        run: python3 tools/release-scope.py
+      - name: Preparar ferramentas das amostras sintéticas
+        if: steps.release_scope.outputs.stock_only == 'true'
+        run: |
+          set -e
+          python3 -m venv "$RUNNER_TEMP/farma-icon-venv"
+          "$RUNNER_TEMP/farma-icon-venv/bin/python" -m pip install --disable-pip-version-check --quiet Pillow==11.3.0
+      - name: Validar esquema explícito de quatro fotos de dois laboratórios com Gemini real
+        if: steps.release_scope.outputs.stock_only == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
+          for variant in A B; do
+            if [ "$variant" = A ]; then lab=MEDLEY; color=0x258e91; lot=A123; expiry=07/2028; else lab=MEDQUIMICA; color=0x447a24; lot=OC2240; expiry=08/2028; fi
+            ffmpeg -loglevel error -f lavfi -i "color=c=white:s=900x650:d=1" -vf "drawbox=x=30:y=30:w=840:h=110:color=$color:t=fill,drawtext=text='$lab':fontsize=50:fontcolor=white:x=55:y=60,drawtext=text='HIDROCLOROTIAZIDA':fontsize=47:fontcolor=black:x=55:y=220,drawtext=text='25 mg - 30 comprimidos':fontsize=39:fontcolor=black:x=55:y=320" -frames:v 1 -y "$RUNNER_TEMP/r50-$variant-front.jpg"
+            ffmpeg -loglevel error -f lavfi -i "color=c=white:s=900x650:d=1" -vf "drawbox=x=30:y=30:w=840:h=110:color=$color:t=fill,drawtext=text='$lab':fontsize=50:fontcolor=white:x=55:y=60,drawtext=text='LOTE $lot':fontsize=50:fontcolor=black:x=55:y=220,drawtext=text='VAL $expiry':fontsize=50:fontcolor=black:x=55:y=330" -frames:v 1 -y "$RUNNER_TEMP/r50-$variant-bottom.jpg"
+          done
+          node test-shelf-r50-live.mjs "$RUNNER_TEMP/r50-A-front.jpg" "$RUNNER_TEMP/r50-A-bottom.jpg" "$RUNNER_TEMP/r50-B-front.jpg" "$RUNNER_TEMP/r50-B-bottom.jpg"
+      - name: Validar medicamentos em spray de dois laboratórios e cosmético na mesma sessão
+        if: steps.release_scope.outputs.stock_only == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          for variant in A B; do
+            if [ "$variant" = A ]; then lab=ALFA; color=0x258e91; lot=AL123; else lab=BETA; color=0x447a24; lot=BE456; fi
+            ffmpeg -loglevel error -f lavfi -i "color=c=white:s=900x650:d=1" -vf "drawbox=x=30:y=30:w=840:h=110:color=$color:t=fill,drawtext=text='LABORATORIO $lab':fontsize=45:fontcolor=white:x=55:y=60,drawtext=text='BUDESONIDA 32 mcg/dose':fontsize=42:fontcolor=black:x=55:y=205,drawtext=text='SPRAY NASAL 120 DOSES':fontsize=40:fontcolor=black:x=55:y=295,drawtext=text='LOTE $lot':fontsize=42:fontcolor=black:x=55:y=390,drawtext=text='VAL 08/2028':fontsize=42:fontcolor=black:x=55:y=480" -frames:v 1 -y "$RUNNER_TEMP/r51-$variant.jpg"
+          done
+          ffmpeg -loglevel error -f lavfi -i "color=c=white:s=900x650:d=1" -vf "drawbox=x=30:y=30:w=840:h=110:color=0x8856a7:t=fill,drawtext=text='MARCA GAMA':fontsize=50:fontcolor=white:x=55:y=60,drawtext=text='CREME HIDRATANTE':fontsize=48:fontcolor=black:x=55:y=220,drawtext=text='COSMETICO 50 g':fontsize=43:fontcolor=black:x=55:y=320,drawtext=text='LOTE CG789':fontsize=40:fontcolor=black:x=55:y=420,drawtext=text='VAL 12/2028':fontsize=40:fontcolor=black:x=55:y=500" -frames:v 1 -y "$RUNNER_TEMP/r51-C.jpg"
+          node test-shelf-r51-live.mjs "$RUNNER_TEMP/r51-A.jpg" "$RUNNER_TEMP/r51-B.jpg" "$RUNNER_TEMP/r51-C.jpg"
+      - name: Validar fotografia de duas etiquetas com API real Gemini e recuperação temporária
+        if: steps.release_scope.outputs.stock_only == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
+          ffmpeg -loglevel error -f lavfi -i "color=c=0xc9ad84:s=1400x1000:d=1" -vf "drawbox=x=40:y=40:w=710:h=890:color=white:t=fill,drawbox=x=790:y=250:w=570:h=680:color=white:t=fill,drawtext=text='MERCK':fontsize=52:fontcolor=blue:x=80:y=100,drawtext=text='GLIFAGE XR 500MG C/30 COMP':fontsize=38:fontcolor=black:x=80:y=195,drawtext=text='Fornecedor - MERCK S/A':fontsize=38:fontcolor=black:x=80:y=285,drawtext=text='Lote BR192267':fontsize=40:fontcolor=black:x=80:y=385,drawtext=text='Validade 30.06.2029':fontsize=40:fontcolor=black:x=80:y=475,drawtext=text='Unid/Cx 110':fontsize=38:fontcolor=black:x=80:y=565,drawtext=text='EAN 7891721201806':fontsize=37:fontcolor=black:x=80:y=655,drawtext=text='panpharma':fontsize=75:fontcolor=black:x=820:y=300,drawtext=text='Cliente - FARMACIA TESTE':fontsize=30:fontcolor=black:x=820:y=420,drawtext=text='Grupo 2049 / Volume 1/2':fontsize=30:fontcolor=black:x=820:y=510,drawtext=text='GLIFAGE XR 500MG':fontsize=40:fontcolor=black:x=820:y=620,drawtext=text='C/30 COMP - 110':fontsize=36:fontcolor=black:x=820:y=685" -frames:v 1 -y "$RUNNER_TEMP/farma-companies.jpg"
+          node test-receipt-company-review-live.mjs "$RUNNER_TEMP/farma-companies.jpg"
+      - name: Validar etiqueta logística Teuto com API real Gemini
+        if: steps.release_scope.outputs.stock_only == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          ffmpeg -loglevel error -f lavfi -i "color=c=white:s=1400x850:d=1" -vf "drawtext=text='METFORMINA HCL 500MG COMP C/30GEN':fontsize=48:fontcolor=black:x=60:y=50,drawtext=text='COMPRIMIDO SIMPLES':fontsize=38:fontcolor=black:x=60:y=120,drawtext=text='TEUTO':fontsize=100:fontcolor=black:x=60:y=220,drawtext=text='GENERICOS DE QUALIDADE':fontsize=35:fontcolor=black:x=60:y=340,drawbox=x=750:y=190:w=600:h=570:color=black:t=3,drawtext=text='CODIGO 2647':fontsize=46:fontcolor=black:x=780:y=220,drawtext=text='QUANTIDADE (UN) 050':fontsize=44:fontcolor=black:x=780:y=310,drawtext=text='VOLUME 0154':fontsize=40:fontcolor=black:x=780:y=390,drawtext=text='LOTE 26472185':fontsize=44:fontcolor=black:x=780:y=470,drawtext=text='FABRICACAO AGO/2026':fontsize=36:fontcolor=black:x=780:y=550,drawtext=text='VALIDADE AGO/2028':fontsize=36:fontcolor=black:x=780:y=630,drawtext=text='(01)17896112126475(10)26472185(15)280800(92)0154':fontsize=32:fontcolor=black:x=60:y=790" -frames:v 1 -y "$RUNNER_TEMP/farma-teuto.jpg"
+          node test-receipt-label-safety-live.mjs "$RUNNER_TEMP/farma-teuto.jpg"
+      - name: Validar dois códigos individuais em etiquetas sintéticas com Gemini real
+        if: steps.release_scope.outputs.stock_only == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          for serial in 516926I4G300132 516926I4G300364; do
+            ffmpeg -loglevel error -f lavfi -i "color=c=white:s=1400x850:d=1" -vf "drawtext=text='METFORMINA CLD 500MG 30 CPS':fontsize=48:fontcolor=black:x=60:y=45,drawtext=text='LOTE 26I4G3':fontsize=55:fontcolor=black:x=60:y=170,drawtext=text='FAB 09/26   VAL 09/28':fontsize=45:fontcolor=black:x=60:y=260,drawtext=text='CAIXA COM 100 CT':fontsize=55:fontcolor=black:x=60:y=350,drawtext=text='Codigo individual da caixa':fontsize=40:fontcolor=black:x=60:y=460,drawtext=text='$serial':fontsize=70:fontcolor=black:x=60:y=520,drawtext=text='prati. donaduzzi':fontsize=45:fontcolor=black:x=60:y=640,drawtext=text='EAN comercial 7898148291267':fontsize=45:fontcolor=black:x=60:y=730" -frames:v 1 -y "$RUNNER_TEMP/farma-$serial.jpg"
+          done
+          node test-box-serial-live.mjs "$RUNNER_TEMP/farma-516926I4G300132.jpg" "$RUNNER_TEMP/farma-516926I4G300364.jpg"
+      - name: Validar identificação Acripel em duas etiquetas sintéticas com Gemini real
+        if: steps.release_scope.outputs.stock_only == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          for vol in 0003 0002; do
+            serial="13784246${vol}0"
+            ffmpeg -loglevel error -f lavfi -i "color=c=white:s=1400x1000:d=1" -vf "drawbox=x=25:y=25:w=1350:h=465:color=black:t=3,drawtext=text='LOSARTANA POTAS 50MG COMP REV CT BL 2X15':fontsize=38:fontcolor=black:x=60:y=65,drawtext=text='Brainfarma Ind. Quim. e Farm.':fontsize=37:fontcolor=black:x=60:y=130,drawtext=text='LOTE B26J0423   FAB SET/2026   VAL SET/2028':fontsize=37:fontcolor=black:x=60:y=200,drawtext=text='QUANTIDADE 0060 UN   VOLUME 00760':fontsize=45:fontcolor=black:x=60:y=300,drawtext=text='GTIN-14 17896714208562':fontsize=40:fontcolor=black:x=60:y=400,drawbox=x=25:y=510:w=1350:h=465:color=black:t=3,drawtext=text='ACRIPEL PE':fontsize=65:fontcolor=black:x=60:y=535,drawtext=text='REMESSA 13784246   VOL $vol   TOTAL 0004':fontsize=42:fontcolor=black:x=60:y=630,drawtext=text='LOSARTANA POTASSICA 50MG C/30 COMP':fontsize=37:fontcolor=black:x=60:y=705,drawtext=text='CODIGO DE BARRAS DO VOLUME':fontsize=35:fontcolor=black:x=60:y=790,drawtext=text='$serial':fontsize=65:fontcolor=black:x=60:y=855" -frames:v 1 -y "$RUNNER_TEMP/acripel-$vol.jpg"
+          done
+          node test-acripel-live.mjs "$RUNNER_TEMP/acripel-0003.jpg" "$RUNNER_TEMP/acripel-0002.jpg"
+      - name: Validar interpretação de áudio real com Gemini (amostra sintética sem dados pessoais)
+        if: steps.release_scope.outputs.stock_only == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          if ! command -v espeak-ng >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng; fi
+          espeak-ng -v pt-br -s 135 -w "$RUNNER_TEMP/farma-stock-query.wav" "Boa tarde. Verifique dipirona quinhentos miligramas e losartana cinquenta miligramas na prateleira."
+          node test-stock-intelligence-audio.mjs "$RUNNER_TEMP/farma-stock-query.wav"
+      - name: Validar vídeo de inventário pela API real Gemini (amostra visual sintética)
+        if: steps.release_scope.outputs.stock_only == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
+          ffmpeg -loglevel error -f lavfi -i "color=c=white:s=1280x720:d=6:r=10" -vf "drawbox=x=80:y=100:w=500:h=440:color=blue:t=5,drawbox=x=680:y=100:w=500:h=440:color=blue:t=5,drawtext=text='DIPIRONA 500 mg':fontsize=38:fontcolor=black:x=120:y=170,drawtext=text='LOTE A123':fontsize=34:fontcolor=black:x=120:y=260,drawtext=text='VAL 12/2030':fontsize=34:fontcolor=black:x=120:y=350,drawtext=text='DIPIRONA 500 mg':fontsize=38:fontcolor=black:x=720:y=170,drawtext=text='LOTE A123':fontsize=34:fontcolor=black:x=720:y=260,drawtext=text='VAL 12/2030':fontsize=34:fontcolor=black:x=720:y=350" -c:v libx264 -pix_fmt yuv420p -y "$RUNNER_TEMP/farma-inventory.mp4"
+          node test-video-inventory-live.mjs "$RUNNER_TEMP/farma-inventory.mp4"
+      - name: Validar fotografia de quatro embalagens de venda com Gemini real
+        if: steps.release_scope.outputs.stock_only == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          # FFmpeg was already validated by the preceding real inventory-video test.
+          ffmpeg -loglevel error -f lavfi -i "color=c=0xeeeeee:s=1400x1000:d=1" -vf "drawbox=x=60:y=70:w=600:h=380:color=white:t=fill,drawbox=x=60:y=70:w=600:h=380:color=0x142a6c:t=6,drawbox=x=66:y=76:w=588:h=69:color=0x142a6c:t=fill,drawtext=text='Prati-Donaduzzi':fontsize=32:fontcolor=white:x=85:y=89,drawtext=text='METFORMINA':fontsize=46:fontcolor=black:x=85:y=180,drawtext=text='500 mg':fontsize=46:fontcolor=black:x=85:y=250,drawtext=text='30 comprimidos':fontsize=32:fontcolor=black:x=85:y=340,drawbox=x=740:y=70:w=600:h=380:color=white:t=fill,drawbox=x=740:y=70:w=600:h=380:color=0x142a6c:t=6,drawbox=x=746:y=76:w=588:h=69:color=0x142a6c:t=fill,drawtext=text='Prati-Donaduzzi':fontsize=32:fontcolor=white:x=765:y=89,drawtext=text='METFORMINA':fontsize=46:fontcolor=black:x=765:y=180,drawtext=text='500 mg':fontsize=46:fontcolor=black:x=765:y=250,drawtext=text='30 comprimidos':fontsize=32:fontcolor=black:x=765:y=340,drawbox=x=60:y=540:w=600:h=380:color=white:t=fill,drawbox=x=60:y=540:w=600:h=380:color=0x142a6c:t=6,drawbox=x=66:y=546:w=588:h=69:color=0x142a6c:t=fill,drawtext=text='Prati-Donaduzzi':fontsize=32:fontcolor=white:x=85:y=559,drawtext=text='METFORMINA':fontsize=46:fontcolor=black:x=85:y=650,drawtext=text='500 mg':fontsize=46:fontcolor=black:x=85:y=720,drawtext=text='30 comprimidos':fontsize=32:fontcolor=black:x=85:y=810,drawbox=x=740:y=540:w=600:h=380:color=white:t=fill,drawbox=x=740:y=540:w=600:h=380:color=0x142a6c:t=6,drawbox=x=746:y=546:w=588:h=69:color=0x142a6c:t=fill,drawtext=text='Prati-Donaduzzi':fontsize=32:fontcolor=white:x=765:y=559,drawtext=text='METFORMINA':fontsize=46:fontcolor=black:x=765:y=650,drawtext=text='500 mg':fontsize=46:fontcolor=black:x=765:y=720,drawtext=text='30 comprimidos':fontsize=32:fontcolor=black:x=765:y=810" -frames:v 1 -q:v 2 -y "$RUNNER_TEMP/farma-sale-four.jpg"
+          node test-gemini-sale-live.mjs "$RUNNER_TEMP/farma-sale-four.jpg"
+          ffmpeg -loglevel error -f lavfi -i "color=c=0xeeeeee:s=1400x850:d=1" -vf "drawbox=x=70:y=100:w=600:h=650:color=white:t=fill,drawbox=x=70:y=100:w=600:h=650:color=0x163779:t=6,drawbox=x=76:y=106:w=588:h=95:color=0x163779:t=fill,drawtext=text='TEUTO':fontsize=48:fontcolor=white:x=105:y=125,drawtext=text='NITROFURANTOINA':fontsize=41:fontcolor=black:x=98:y=260,drawtext=text='100 mg':fontsize=48:fontcolor=black:x=105:y=340,drawtext=text='28 capsulas':fontsize=34:fontcolor=black:x=105:y=425,drawbox=x=740:y=100:w=600:h=650:color=0xfff0d5:t=fill,drawbox=x=740:y=100:w=600:h=650:color=0x98548b:t=6,drawtext=text='BUBA':fontsize=64:fontcolor=0x98548b:x=785:y=150,drawtext=text='PRENDEDOR DE CHUPETA':fontsize=39:fontcolor=black:x=765:y=300,drawtext=text='1 unidade':fontsize=42:fontcolor=black:x=785:y=405" -frames:v 1 -q:v 2 -y "$RUNNER_TEMP/farma-sale-mixed.jpg"
+          node test-gemini-mixed-live.mjs "$RUNNER_TEMP/farma-sale-mixed.jpg"
+      - name: Validar reconhecimento de cinco faces do mesmo produto com Gemini real
+        if: steps.release_scope.outputs.stock_only == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/farma-icon-venv/bin/python" tools/prepare-product-photo-fixture.py "$RUNNER_TEMP/farma-product-photos"
+          node test-product-photos-live.mjs "$RUNNER_TEMP/farma-product-photos/front.jpg" "$RUNNER_TEMP/farma-product-photos/bottom.jpg" "$RUNNER_TEMP/farma-product-photos/side.jpg" "$RUNNER_TEMP/farma-product-photos/barcode.jpg" "$RUNNER_TEMP/farma-product-photos/back.jpg"
