@@ -16,14 +16,14 @@ const products=[p,b,c,d,e,unknown],plan=buildPurchasePlan(products,[],[],[],[],d
 const smart=[{type:'highTurn',productId:b.id,short:'5 emb./dia; saldo 20 emb.',detail:'5 embalagens por dia estimadas nas contagens.',provisional:true},{type:'lowTurn',productId:c.id,short:'0,1 emb./dia; saldo 20 emb.',detail:'Baixo giro observado nas contagens.',provisional:true}];
 const make=(over={})=>buildStockPushAlerts({products,plan,forecast:[],smart,date,thresholds:[90,60,30,15,7],...over});
 const alerts=make(),critical=alerts.find(a=>a.category==='critical');
-assert(critical&&critical.title.includes('recompra urgente')&&critical.body.includes(p.name)&&critical.body.includes('0 embalagem')&&critical.body.includes('Comprar 10'));
+assert(critical&&critical.title.includes('recompra urgente')&&critical.body.includes(p.name)&&critical.body.includes('0 caixas fechadas')&&critical.body.includes('Comprar 2 caixas fechadas'));
 assert(alerts.some(a=>a.category==='replenish'&&a.body.includes(d.name)));
 assert(alerts.some(a=>a.category==='expiry'&&a.body.includes(e.name)&&a.body.includes('01/01/2027')));
 assert(alerts.some(a=>a.category==='highTurn'&&a.body.includes(b.name)));
 assert(alerts.some(a=>a.category==='lowTurn'&&a.body.includes(c.name)));
 assert(!alerts.some(a=>a.category==='critical'&&a.product.id===unknown.id));
 assert(!make({smart:[]}).some(a=>a.category==='highTurn'||a.category==='lowTurn'),'no false turn without history');
-const urgent=make({plan:plan.map(g=>g.key===p.code?{...g,stock:8,status:'urgente',suggested:12}:g)}).find(a=>a.category==='urgentPurchase'&&a.product.id===p.id);assert(urgent?.body.includes('Comprar 12'));
+const urgent=make({plan:plan.map(g=>g.key===p.code?{...g,stock:8,status:'urgente',suggested:12}:g)}).find(a=>a.category==='urgentPurchase'&&a.product.id===p.id);assert(urgent?.body.includes('Comprar 2 caixas fechadas'));
 const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
 for(const f of readdirSync('migrations').filter(f=>f.endsWith('.sql')).sort())sqlite.exec(readFileSync('migrations/'+f,'utf8'));
 const db={prepare(q){const bind=(...a)=>({run:async()=>({meta:{changes:Number(sqlite.prepare(q).run(...a).changes)}}),first:async()=>sqlite.prepare(q).get(...a)||null,all:async()=>({results:sqlite.prepare(q).all(...a)})});return {...bind(),bind}},async batch(stmts){sqlite.exec('BEGIN');try{for(const st of stmts)await st.run();sqlite.exec('COMMIT')}catch(e){sqlite.exec('ROLLBACK');throw e}}};
@@ -73,9 +73,9 @@ assert.equal(opened[0],'./central.html?notice='+encodeURIComponent(latest.notice
 // Exercise the actual app's tap destination: fetch one owned notice and mark
 // that exact ID read only after displaying its product-specific body.
 const central=readFileSync('public/central.js','utf8'),viewSource=central.slice(central.indexOf('async function stockNoticeView('),central.indexOf('async function notificationCenter('));
-const uiCalls=[],uiHtml=[],uiFixture=new Function('id','calls','html',`let viewVersion=0;const has=()=>true,e=String,render=x=>{viewVersion++;html.push(x)},api=async(path,data)=>{calls.push([path,data]);if(path.startsWith('notifications?id='))return {row:{title:'FarmaStock IA · Estoque crítico',body:'MEDICAMENTO A — Saldo: 0 embalagens',created_at:'2026-12-18T16:00:00Z',detail:{active:true,items:[{name:'MEDICAMENTO A',id:'ref-a',detail:'Comprar 10 embalagens'}]}}};return {unread:0}},bind=()=>{},updateNoticeBell=n=>calls.push(['bell',n]),navOpen=()=>{},notificationCenter=()=>{},inventory=()=>{};`+viewSource+';return stockNoticeView(id)');
+const uiCalls=[],uiHtml=[],uiFixture=new Function('id','calls','html',`let viewVersion=0;const has=()=>true,e=String,render=x=>{viewVersion++;html.push(x)},api=async(path,data)=>{calls.push([path,data]);if(path.startsWith('notifications?id='))return {row:{title:'FarmaStock IA · Estoque crítico',body:'MEDICAMENTO A — Depósito: 0 caixas fechadas',created_at:'2026-12-18T16:00:00Z',detail:{active:true,items:[{name:'MEDICAMENTO A',id:'ref-a',detail:'Comprar 2 caixas fechadas'}]}}};return {unread:0}},bind=()=>{},updateNoticeBell=n=>calls.push(['bell',n]),navOpen=()=>{},notificationCenter=()=>{},inventory=()=>{};`+viewSource+';return stockNoticeView(id)');
 await uiFixture(latest.noticeId,uiCalls,uiHtml);
-assert(uiHtml.at(-1).includes('MEDICAMENTO A')&&uiHtml.at(-1).includes('Comprar 10 embalagens'));
+assert(uiHtml.at(-1).includes('MEDICAMENTO A')&&uiHtml.at(-1).includes('Comprar 2 caixas fechadas'));
 assert.deepEqual(uiCalls[1],['notifications/read',{id:latest.noticeId}]);
 assert(central.includes("await navOpen(()=>stockNoticeView(noticeId))"));
 console.log('STOCK_PUSH_R48=true; named product, consolidated critical/purchase, estimated high/low, expiry/replenishment, no unknown-zero inference, per-user identity and history, interval, day rollover, precise read, resolution/reopening, silence, SW display/tap, no real movements.');

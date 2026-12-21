@@ -21,6 +21,7 @@ export const stockPushCategories={
 export const stockNoticeId=id=>typeof id==='string'&&/^stock:[a-f0-9]{64}:[a-f0-9-]{36}$/.test(id);
 const safe=(x,n=300)=>String(x??'').trim().slice(0,n);
 const fmt=n=>Number.isFinite(n)?String(Math.round(n*100)/100).replace('.',','):'não informado';
+const cartons=n=>n+' '+(n===1?'caixa fechada':'caixas fechadas');
 const groupKey=p=>p.code||JSON.stringify([p.name,p.lab,p.strength,p.form,p.perBox,p.stripsPerPack,p.pillsPerStrip]);
 const label=p=>[p.name,p.strength,p.form,p.lab].filter(Boolean).map(x=>safe(x,120)).join(' · ').slice(0,260);
 const hash=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),n=>n.toString(16).padStart(2,'0')).join('');
@@ -33,19 +34,47 @@ export function buildStockPushAlerts({products,plan,forecast=[],smart=[],promos=
  const families=globalThis.FarmaIdentity.familyStock(products,stockPackSnapshot,date),familyById=new Map(families.flatMap(g=>g.ids.map(id=>[id,g])));
  // Closed wholesale cartons are a separate replenishment signal. Combine
  // lots in the same purchase variant; never count unconfirmed blanks as zero.
- const boxGroups=new Map();
+ const boxGroups=new Map(),planByKey=new Map(plan.map(g=>[g.key,g]));
  for(const p of products){
-  const k=groupKey(p),b=boxGroups.get(k)||{closed:0,known:true,tracked:false};
+  const k=groupKey(p),b=boxGroups.get(k)||{closed:0,known:true,tracked:false,sizes:new Set()};
   const known=Number.isSafeInteger(p.closed)&&p.closed>=0&&!p.manualUncounted?.includes('closed');
   if(!p.expiry||p.expiry>=date){if(!known)b.known=false;else b.closed+=p.closed;}
   if(known&&(p.closed>0||p.closedCountedAt||p.depotBulkCountedAt||p.perBox>1||p.manualInventory&&Array.isArray(p.manualUncounted)))b.tracked=true;
+  if(Number.isSafeInteger(p.perBox)&&p.perBox>0)b.sizes.add(p.perBox);
   boxGroups.set(k,b);
  }
+ // Purchase amounts are whole supplier cartons. The demand engine's
+ // suggested value remains in saleable packs; never relabel it as cartons.
+ const boxSummary=box=>box?.tracked&&box.known?'Depósito: '+cartons(box.closed)+'.':'Caixas fechadas no depósito: quantidade não confirmada.';
+ const purchaseAction=(g,box,boxLow=false)=>{
+  const minimum=boxLow?2-box.closed:0,size=box?.sizes.size===1?[...box.sizes][0]:null;
+  const suggested=Number.isFinite(g?.suggested)&&g.suggested>0?g.suggested:0;
+  const demand=size?Math.ceil(suggested/size):0,n=Math.max(minimum,demand);
+  const pending=Number(g?.outstanding)>0;
+  if(n>0){
+   const action=(pending?'Reposição sugerida: ':'Comprar ')+cartons(n)+'.';
+   const check=pending?' Conferir o pedido em aberto antes de comprar.':'';
+   const uncertain=!size&&suggested>0?' Confirmar o tamanho da caixa para calcular eventual quantidade adicional.':'';
+   return action+check+uncertain;
+  }
+  if(pending)return 'Conferir o pedido de caixas em aberto antes de comprar.';
+  if(suggested>0&&!size)return 'Recomprar em caixas fechadas. Confirmar o tamanho da caixa para calcular quantas comprar.';
+  return 'Avaliar recompra em caixas fechadas.';
+ };
+ const familyCartons=ids=>{
+  const labs=new Map();let total=0,known=true;
+  for(const id of ids){const p=byId.get(id);if(!p||p.expiry&&p.expiry<date)continue;
+   const lab=globalThis.FarmaIdentity.lab(p.lab),l=labs.get(lab)||{name:p.lab||'Laboratório não informado',closed:0,known:true};
+   if(!Number.isSafeInteger(p.closed)||p.closed<0||p.manualUncounted?.includes('closed')){known=l.known=false;}else{total+=p.closed;l.closed+=p.closed;}labs.set(lab,l);
+  }
+  return {summary:'Caixas fechadas de todos os laboratórios: '+(known?String(total):'saldo parcial')+'.',detail:[...labs.values()].map(l=>l.name+': '+(l.known?cartons(l.closed):'quantidade não confirmada')).join(' | ')+'.'};
+ };
  const add=(category,p,key,body,detail,episode='active',title=null)=>{
   if(!p||!stockPushCategories[category])return;
   const k=JSON.stringify([category,key]),head=title||stockPushCategories[category].title;
   const f=familyById.get(p.id);
-  if(f&&['critical','urgentPurchase','nextPurchase','forecast','highTurn','lowTurn','noTurn','replenish'].includes(category)){
+  if(f&&isPurchasePush(category)){const context=familyCartons(f.ids);body+=' '+context.summary;detail+=' '+context.summary+' '+context.detail;}
+  else if(f&&['highTurn','lowTurn','noTurn','replenish'].includes(category)){
    const context='Saldo válido de todos os laboratórios: '+(f.partial?'parcial, ':'')+fmt(f.stock)+' emb.'+(f.critical?' Estoque consolidado crítico.':'');
    body+=' '+context;detail+=' '+context+' '+f.labs.map(l=>l.lab+': '+(l.partial?'parcial, ':'')+fmt(l.stock)+' emb.'+(l.critical?' (crítico)':'')).join(' | ')+'.';
   }
@@ -60,18 +89,14 @@ export function buildStockPushAlerts({products,plan,forecast=[],smart=[],promos=
   const critical=stockKnown&&g.stock<=(g.min||1),buy=stockKnown&&Number.isFinite(g.suggested)&&g.suggested>0;
   if(boxLow){
    needsPurchase.add(g.key);
-   const boxText='Depósito: '+box.closed+(box.closed===1?' caixa fechada':' caixas fechadas')+'.';
-   const stockText=stockKnown?' Saldo válido geral: '+fmt(g.stock)+' embalagem(ns).':' Saldo geral ainda incompleto.';
-   const action=buy?' Comprar '+fmt(g.suggested)+' embalagem(ns).':g.outstanding>0?' Conferir pedido em aberto: '+fmt(g.outstanding)+' embalagem(ns).':' Programar recompra.';
-   const body=boxText+stockText+action;
-   add(critical?'critical':'urgentPurchase',group,g.key,body,body+' Regra de recompra: até uma caixa fechada no depósito, independentemente das prateleiras.'+(g.provisional?' Estimativa de compra provisória.':''),'closed-'+box.closed,critical?'Estoque crítico · recompra urgente':null);
+   const body=boxSummary(box)+' '+purchaseAction(g,box,true);
+   add(critical?'critical':'urgentPurchase',group,g.key,body,body+' Regra de recompra: até uma caixa fechada no depósito. Meta mínima sugerida: duas caixas fechadas.'+(g.provisional?' Estimativa de compra provisória.':''),'closed-'+box.closed,critical?'Estoque crítico · recompra urgente':null);
   }else if(critical||g.status==='urgente'&&buy){
    needsPurchase.add(g.key);
-   const action=buy?'Comprar '+fmt(g.suggested)+' embalagem(ns).':g.outstanding>0?'Conferir pedido em aberto: '+fmt(g.outstanding)+' embalagem(ns).':'Avaliar abastecimento.';
-   const body='Saldo válido: '+fmt(g.stock)+' embalagem(ns). '+action;
-   add(critical?'critical':'urgentPurchase',group,g.key,body,body+' Estoque do depósito e prateleiras consolidado.'+(g.provisional?' Estimativa de compra provisória.':''),g.stock===0?'zero':'baixo',critical&&buy?'Estoque crítico · recompra urgente':null);
+   const body=boxSummary(box)+' '+purchaseAction(g,box);
+   add(critical?'critical':'urgentPurchase',group,g.key,body,body+' Recompra em caixas fechadas de fornecimento.'+(g.provisional?' Estimativa de compra provisória.':''),g.stock===0?'zero':'baixo',critical&&buy?'Estoque crítico · recompra urgente':null);
   }else if(g.status==='proxima'&&buy){
-   needsPurchase.add(g.key);const body='Saldo: '+fmt(g.stock)+' emb. Comprar '+fmt(g.suggested)+' emb. em '+(g.buyDate||'data a definir')+'.';
+   needsPurchase.add(g.key);const body=boxSummary(box)+' '+purchaseAction(g,box)+' Data recomendada: '+(g.buyDate||'a definir')+'.';
    add('nextPurchase',group,g.key,body,body+(g.provisional?' Estimativa provisória.':''));
   }
  }
@@ -94,7 +119,11 @@ export function buildStockPushAlerts({products,plan,forecast=[],smart=[],promos=
   // A single critical/urgent purchase notice already conveys the purchase action.
   if(a.type==='nextPurchase'||a.type==='forecast'&&needsPurchase.has(k))continue;
   if(!['forecast','highTurn','lowTurn','noTurn'].includes(a.type))continue;
-  add(a.type,{...p,lot:'Todos os lotes'},k,a.short+(a.provisional?' · Estimativa pelas contagens/vendas.':''),a.detail);
+  if(a.type==='forecast'){
+   const g=planByKey.get(k)||a,box=boxGroups.get(k);
+   const body=(Number.isFinite(g.remaining)?'Previsão de falta em '+g.remaining+' dia(s). ':'Previsão de falta. ')+boxSummary(box)+' '+purchaseAction(g,box);
+   add(a.type,{...p,lot:'Todos os lotes'},k,body,body+(a.provisional?' Estimativa pelas contagens/vendas.':''));
+  }else add(a.type,{...p,lot:'Todos os lotes'},k,a.short+(a.provisional?' · Estimativa pelas contagens/vendas.':''),a.detail);
  }
  // Match the estimated rotation actually displayed by the purchase screen,
  // after the same minimum history and non-missing-data checks.

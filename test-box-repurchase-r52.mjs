@@ -9,18 +9,30 @@ const date='2026-12-19', base={id:'a',name:'FUROSEMIDA',strength:'40 mg',form:'2
 const make=products=>buildStockPushAlerts({products,plan:buildPurchasePlan(products,[],[],[],[],date),date});
 const purchases=alerts=>alerts.filter(a=>isPurchasePush(a.category));
 const one=purchases(make([base]));assert.equal(one.length,1);
-assert(one[0].body.includes('1 caixa fechada')&&one[0].body.includes('100 embalagem')&&one[0].body.includes('LAB A'));
+assert(one[0].body.includes('1 caixa fechada')&&one[0].body.includes('Comprar 1 caixa fechada.')&&one[0].body.includes('LAB A'));
 const zero=purchases(make([{...base,closed:0}]));assert.equal(zero.length,1);
-assert(zero[0].body.includes('0 caixas fechadas')&&zero[0].body.includes('50 embalagem')&&zero[0].episode!==one[0].episode);
+assert(zero[0].body.includes('0 caixas fechadas')&&zero[0].body.includes('Comprar 2 caixas fechadas.')&&zero[0].episode!==one[0].episode);
 assert.equal(purchases(make([{...base,closed:2}])).length,0,'restocking clears box alert');
 assert.equal(purchases(make([{...base,closed:0},{...base,id:'b',lot:'L2',closed:2}])).length,0,'other lots of same variant count');
 const labB={...base,id:'b',lab:'LAB B',closed:4};
 assert.equal(purchases(make([{...base,closed:0},labB])).length,1,'different labs remain distinct');
 assert.equal(purchases(make([{...base,closed:0,manualUncounted:['closed']}])).length,0,'unknown is not zero');
 const incomplete={...base,closed:0,expiry:'',perBox:null,manualInventory:true,manualUncounted:['shelf']};
-assert(purchases(make([incomplete]))[0].body.includes('Saldo geral ainda incompleto'));
+assert(purchases(make([incomplete]))[0].body.includes('Comprar 2 caixas fechadas.'));
 const shelfOnly={...base,closed:0,closedCountedAt:undefined,perBox:null,manualInventory:true,manualUncounted:['closed']};
 assert.equal(purchases(make([shelfOnly])).length,0,'shelf-only item without carton count does not trigger');
+// Higher demand is converted from individual packs, rounding UP to complete cartons.
+const withPlan=(products,patch,smart=[])=>purchases(buildStockPushAlerts({products,plan:buildPurchasePlan(products,[],[],[],[],date).map(g=>({...g,...patch})),smart,date}));
+assert.match(withPlan([base],{status:'urgente',suggested:101})[0].body,/Comprar 3 caixas fechadas\./);
+assert.match(withPlan([{...base,closed:4}],{status:'proxima',suggested:51,buyDate:'2026-12-22'})[0].body,/Comprar 2 caixas fechadas\./);
+assert.match(withPlan([{...base,closed:4}],{status:'acompanhar',suggested:51,remaining:4},[{type:'forecast',productId:'a',short:'comprar 51 emb.',detail:'comprar 51 embalagens'}])[0].body,/Comprar 2 caixas fechadas\./);
+assert.match(withPlan([base],{outstanding:50,suggested:0})[0].body,/Reposição sugerida: 1 caixa fechada.*pedido em aberto/);
+const missingSize={...base,closed:4,perBox:null};
+assert.match(withPlan([missingSize],{pendingData:false,status:'proxima',stock:10,suggested:51})[0].body,/Confirmar o tamanho da caixa/);
+const variantA={...base,code:'123',closed:0},variantB={...variantA,id:'b',closed:1,perBox:30,lot:'L2'};
+const mixed=withPlan([variantA,variantB],{status:'urgente',suggested:101});
+assert.match(mixed[0].body,/Comprar 1 caixa fechada.*Confirmar o tamanho da caixa/);
+for(const a of [...one,...zero,...purchases(make([base,labB])),...mixed])assert.doesNotMatch(a.body+' '+a.detail,/embalagem|\bemb\./i,'purchase messages use only cartons');
 const sat=Date.parse('2026-12-20T02:45:00Z'),sun=Date.parse('2026-12-20T03:00:00Z'),mon=Date.parse('2026-12-21T03:00:00Z');
 assert.equal(purchasePushTTL(sat),899);assert.equal(purchasePushTTL(sun),0);assert.equal(purchasePushTTL(mon-1),0);assert.equal(purchasePushTTL(mon),3600);
 

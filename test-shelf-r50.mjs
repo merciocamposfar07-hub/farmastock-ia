@@ -25,5 +25,5 @@ assert.equal(F.familyStock([p,{...q,shelf:null}],stockPackSnapshot,date)[0].part
 assert.equal(F.familyStock([p,{...q,expiry:'2026-01-01'}],stockPackSnapshot,date)[0].stock,20);
 const plan=buildPurchasePlan([p,q],[],[],[],[],date);
 const alerts=buildStockPushAlerts({products:[p,q],plan,date});
-const alert=alerts.find(x=>x.category==='critical');assert.equal(alert.product.lab,'MedQuímica');assert.match(alert.body,/22 emb/);assert.ok(!alerts.some(x=>x.category==='critical'&&x.product.lab==='Medley'));
+const alert=alerts.find(x=>x.category==='critical');assert.equal(alert.product.lab,'MedQuímica');assert.match(alert.body,/Caixas fechadas de todos os laboratórios: 0/);assert.ok(!alerts.some(x=>x.category==='critical'&&x.product.lab==='Medley'));
 console.log('SHELF_R50_OK: distinct photo groups and evidence, unassigned/overlap rejected, two labs with individual stocks, valid consolidated total, critical lab alert independent of other lab, different doses/pack/forms not merged, unknown/expired excluded.');

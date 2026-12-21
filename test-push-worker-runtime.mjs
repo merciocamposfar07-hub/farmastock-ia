@@ -8,7 +8,11 @@ const productionDate=readFileSync('wrangler.toml','utf8').match(/compatibility_d
 const date='2026-08-06';
 console.log('PUSH_RUNTIME_COMPAT: local='+date+' deployed-config='+productionDate+'; simulated provider, not deployed-runtime equivalence.');
 const push=readFileSync('src/push.mjs','utf8');
-const script=push+`
+// The test runs the original policy and transport together in one local module.
+const policy=readFileSync('src/purchase-push-policy.mjs','utf8');
+const dependency="import {isPurchasePush,purchasePushTTL} from './purchase-push-policy.mjs';";
+assert.ok(push.includes(dependency));
+const script=policy+'\n'+push.replace(dependency,'')+`
 export default {async fetch(req){
  const mode=new URL(req.url).pathname;
  const pair=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
