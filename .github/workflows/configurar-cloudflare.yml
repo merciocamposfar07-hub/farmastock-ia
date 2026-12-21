@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R54: fila de pendências de recebimento com retorno direto e contagem separada.
+# Homologação R54: fila de pendências e validação da nova contagem no fluxo de autorização.
 on:
   workflow_dispatch:
   push:
@@ -134,8 +134,8 @@ jobs:
           node test-qr-enroll.cjs
           node test-staff-delete-ui.cjs
           npm install --prefix "$RUNNER_TEMP/farma-enroll-browser" --no-save --ignore-scripts playwright-core@1.56.1
-          NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" node test-enroll-browser.cjs
           NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" VISUAL_SCREENSHOTS=1 node test-receipt-pending-r54.cjs
+          NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" node test-enroll-browser.cjs
           NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" VISUAL_SCREENSHOTS=1 node test-home-visual-browser.cjs
           NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" VISUAL_SCREENSHOTS=1 node test-inline-stock-browser.cjs
           NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" node test-ethical-shelf-browser.cjs

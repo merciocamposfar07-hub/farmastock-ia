@@ -51,6 +51,7 @@ R54_ALLOWED = set(R54_RUNTIME) | {
     "test-ios-pin-r7.cjs",
     "test-receipt-count-ui.cjs",
     "test-receipt-pending-r54.cjs",
+    "test-enroll-browser.cjs",
 }
 
 def classify_r54():
