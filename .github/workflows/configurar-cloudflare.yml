@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R52: recompra por caixa fechada, pausa dominical e leitura explícita do nome genérico impresso.
+# Homologação R52: recompra por caixa fechada, pausa dominical, leitura explícita do nome genérico e teste API separado por categoria.
 on:
   workflow_dispatch:
   push:
