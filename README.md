@@ -213,3 +213,10 @@ Os acessos diretos às prateleiras comercial e do estoque pesquisam todo o estoq
 - A homologação R51 (execução 50515133474) aprovou os testes reais de reconhecimento e publicou o aplicativo. O patch R53 conserva esse reconhecimento (o ajuste experimental de prompt R52 foi retirado desta publicação) e altera apenas estoques, regras de recompra, calendário e notificações.
 - O classificador de escopo verifica o diff integral desde R51 e os hashes exatos dos oito arquivos de execução revisados. Apenas esse patch pode reutilizar a homologação real de IA e executar os testes externos Gemini em fluxo independente, com resultado próprio e sem credenciais de Cloudflare. Qualquer alteração fora do conjunto, inclusive em reconhecimento, obriga a validação real completa antes de publicar.
 - Na publicação de estoque/Push mantêm-se todos os testes locais e de integração, recuperação D1, testes de interface, transporte Push no Worker local e verificação dos arquivos públicos. O estado da API externa é diagnosticado separadamente; não se afirma uma homologação Gemini nova se o serviço não responder.
+
+
+### R54 — Pendências de recebimento
+- Em Entradas, o contador indica leituras físicas pendentes; entradas concluídas permanecem no histórico, fora da fila. Possíveis duplicidades seguem sinalizadas separadamente.
+- O botão Pendências de recebimento (N) abre somente leituras físicas não resolvidas, com produto, laboratório, lote, validade, quantidade e motivo registrados; a lista usa a paginação existente e exclui estornos, descartes e regularizações.
+- Corrigir/regularizar e descartar duplicidade (segundo permissões e confirmação existente) devolvem diretamente à fila atualizada; abrir a fila não altera o estoque. Nenhuma pendência anterior é regularizada automaticamente.
+- R54 preserva o servidor e os fluxos de reconhecimento, com verificação específica por hashes a partir de R53 e teste de interface móvel.

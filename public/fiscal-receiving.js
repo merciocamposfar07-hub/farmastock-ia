@@ -278,13 +278,14 @@ async function looseReceiptView(){
  });
 }
 
-async function looseReceiptRecovery(row){
+async function looseReceiptRecovery(row,onComplete=()=>navOpen(labelReadingsView)){
  await refresh();const ver=viewVersion;
  render('<h2>Regularizar embalagens avulsas</h2><p>'+e(row.qty)+' embalagens já recebidas fisicamente. Confirme o nome, a validade e a quantidade já recebida. Lote e dados complementares podem ficar pendentes; sem conversão conhecida, o controle será por embalagem inteira, sem fracionamento. Nenhuma nova entrada física será criada.</p><p>'+e(row.pendingReason||'Dados a conferir')+'</p><form>'+field('lrName','Produto',/^(?:produto a identificar|produto não identificado|caixas de medicamento parcialmente visíveis)$/i.test(row.name||'')?'':row.name)+field('lrLab','Laboratório / marca',row.lab)+field('lrStrength','Dosagem',row.strength)+field('lrForm','Apresentação',row.presentation)+field('lrEAN','EAN (opcional)',row.code)+field('lrLot','Lote (opcional)',row.lot)+field('lrExpiry','Validade',geminiExpiryDate(row.expiry),'date')+field('lrUnits','Unidades internas (opcional; sem informação, embalagem inteira)',row.unitsPerPack||'','number','min="1" step="1"')+sel('lrClass','Classificação',receiptClassOptions(row.classification),row.classification)+sel('lrUse','Destinação',[['commercial','Comercial'],['popular','Farmácia Popular'],['both','Ambas']],row.receiptChannel||'commercial')+'<label class="check">Conferi fisicamente o nome, a validade e as '+e(row.qty)+' embalagens.<input type="checkbox" id="lrPhysical" required></label><button class="wide">Regularizar entrada</button></form>');
  const batchId=crypto.randomUUID(),id=crypto.randomUUID();let frozen=null;
  $('view').querySelector('form').onsubmit=run(async ev=>{const btn=ev.target.querySelector('button');btn.disabled=true;try{
   if(!frozen){if(!$('lrPhysical').checked)throw Error('Confirme a identificação física.');const x={id,physicalConfirmed:true,name:val('lrName'),lab:val('lrLab'),strength:val('lrStrength'),presentation:val('lrForm'),ean:val('lrEAN'),lot:val('lrLot'),expiry:val('lrExpiry'),unitsPerPack:val('lrUnits'),category:val('lrClass'),receiptChannel:val('lrUse'),quantity:Number(row.qty),unit:'pack',supplier:row.supplier,distributor:row.distributor};
    const p=looseReceiptPlan([x],db.products,batchId,['pending-label:'+row.batchId+':'+row.index]);if(p.labelReadings.length)throw Error('Complete: '+p.labelReadings[0].pendingReason);frozen={...p,pendingRecovery:{batchId:row.batchId,index:row.index}};}
-  await api('movements',frozen);await navOpen(labelReadingsView);notify('Embalagens regularizadas sem duplicação.');
+  await api('movements',frozen);await onComplete();notify('Embalagens regularizadas sem duplicação.');
  }catch(err){if([400,403,404,409].includes(err.status))frozen=null;throw err;}finally{btn.disabled=false;}});
 }
+

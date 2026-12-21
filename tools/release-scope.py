@@ -1,4 +1,4 @@
-"""Only the exact reviewed R53 stock/Push runtime delta may reuse R51's live AI homologation.
+"""Only exact reviewed R53 stock/Push and R54 receipt-navigation deltas may reuse R51's live AI homologation.
 All unrecognized changes, missing Git history, and mismatched hashes require the full live gate.
 Reference: successful R51 publication https://github.com/merciocamposfar07-hub/farmastock-ia/actions/runs/50515133474
 """
@@ -33,7 +33,39 @@ ALLOWED = set(REVIEWED_RUNTIME) | {
 def git(*args):
     return subprocess.check_output(["git", *args], stderr=subprocess.PIPE).decode().strip()
 
+# The R54 change is UI/navigation only, based on the successfully published R53:
+# https://github.com/merciocamposfar07-hub/farmastock-ia/actions/runs/50824374218
+R54_BASE = "0d11a57b58a793b59bd3d1954889e94940698fe7"
+R54_RUNTIME = {
+    "public/central.js": "70201fc6da79197678b1e699780e2eff750b1ed9",
+    "public/fiscal-receiving.js": "b36785051c64c1b762821e3721be4dc55e89be6d",
+    "public/central.html": "f75b5b207da56ae13e70a919a3673ed64e02871d",
+    "public/index.html": "f75b5b207da56ae13e70a919a3673ed64e02871d",
+    "public/sw.js": "bbbc2f32d13683178952c59bd45d251f45dc26c1",
+}
+R54_ALLOWED = set(R54_RUNTIME) | {
+    ".github/workflows/configurar-cloudflare.yml",
+    "tools/release-scope.py",
+    "tools/check-fiscal-release.py",
+    "README.md",
+    "test-ios-pin-r7.cjs",
+    "test-receipt-count-ui.cjs",
+    "test-receipt-pending-r54.cjs",
+}
+
+def classify_r54():
+    try:
+        subprocess.run(["git", "merge-base", "--is-ancestor", R54_BASE, "HEAD"], check=True, capture_output=True)
+        paths = set(git("diff", "--no-renames", "--name-only", "-z", R54_BASE, "HEAD").strip("\0").split("\0")) - {""}
+        if not set(R54_RUNTIME).issubset(paths) or paths - R54_ALLOWED:
+            return False
+        return all(git("rev-parse", "HEAD:" + p) == sha for p, sha in R54_RUNTIME.items())
+    except (subprocess.SubprocessError, UnicodeError):
+        return False
+
 def classify():
+    if classify_r54():
+        return True, "PATCH_R54_NAVEGACAO_RECEBIMENTOS_VERIFICADO: alteração restrita à interface e retorno de tela; reconhecimento Gemini e servidor preservados em R53; diagnóstico externo separado."
     try:
         subprocess.run(["git", "merge-base", "--is-ancestor", BASE, "HEAD"], check=True, capture_output=True)
         paths = set(git("diff", "--no-renames", "--name-only", "-z", BASE, "HEAD").strip("\0").split("\0")) - {""}
