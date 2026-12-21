@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R54: fila de pendências e validação da nova contagem no fluxo de autorização.
+# Homologação R55: descarte de leitura extra persistente, lote opcional e validade editável.
 on:
   workflow_dispatch:
   push:

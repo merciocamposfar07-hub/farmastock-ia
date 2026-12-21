@@ -1,4 +1,4 @@
-"""Only exact reviewed R53 stock/Push and R54 receipt-navigation deltas may reuse R51's live AI homologation.
+"""Only exact reviewed R53 stock/Push, R54 receipt-navigation and R55 receipt-persistence deltas may reuse R51's live AI homologation.
 All unrecognized changes, missing Git history, and mismatched hashes require the full live gate.
 Reference: successful R51 publication https://github.com/merciocamposfar07-hub/farmastock-ia/actions/runs/50515133474
 """
@@ -64,7 +64,36 @@ def classify_r54():
     except (subprocess.SubprocessError, UnicodeError):
         return False
 
+# R55 modifies receiving persistence and optional metadata, not Gemini models, prompts or providers.
+# Based on approved R54 deployment: https://github.com/merciocamposfar07-hub/farmastock-ia/actions/runs/50831010237
+R55_BASE = "6b9cfbfce279daadfa1a036a09b879e8162ea1ad"
+R55_RUNTIME = {'public/central.js': '88885916c02f13c8857eb97c41c49ecc0bf879a0',
+ 'public/fiscal-receiving.js': '71dc46aca0c658ae94770b2ea38892591769558a',
+ 'public/central.html': '40ce6f99da6daabda13ca0b3bf21567326a2b1f4',
+ 'public/index.html': '40ce6f99da6daabda13ca0b3bf21567326a2b1f4',
+ 'public/sw.js': 'e09dab2900396e3484795c4715964471af9698fc',
+ 'src/worker.mjs': 'f6ef3dc2ec88fc87cdea825ea2fadd51e19cab73',
+ 'src/photo-inventory.mjs': 'd830febced81d2e20f44bd177dff93f6458b9a0d',
+ 'migrations/0121_receipt_lot_expiry.sql': 'afb35b131acb961a64ee098ad04b1c5f177a37b8'}
+R55_ALLOWED = set(R55_RUNTIME) | {
+    ".github/workflows/configurar-cloudflare.yml", "tools/release-scope.py",
+    "tools/check-fiscal-release.py", "README.md", "test-ios-pin-r7.cjs",
+    "test-loose-receipt.mjs", "test-receipt-reconcile.mjs", "test-receipt-pending-r54.cjs",
+}
+
+def classify_r55():
+    try:
+        subprocess.run(["git", "merge-base", "--is-ancestor", R55_BASE, "HEAD"], check=True, capture_output=True)
+        paths = set(git("diff", "--no-renames", "--name-only", "-z", R55_BASE, "HEAD").strip("\0").split("\0")) - {""}
+        if not set(R55_RUNTIME).issubset(paths) or paths - R55_ALLOWED:
+            return False
+        return all(git("rev-parse", "HEAD:" + p) == sha for p, sha in R55_RUNTIME.items())
+    except (subprocess.SubprocessError, UnicodeError):
+        return False
+
 def classify():
+    if classify_r55():
+        return True, "PATCH_R55_RECEBIMENTO_VERIFICADO: descarte, validade e metadados; testes de recebimento completos; reconhecimento Gemini preservado; diagnóstico externo separado."
     if classify_r54():
         return True, "PATCH_R54_NAVEGACAO_RECEBIMENTOS_VERIFICADO: alteração restrita à interface e retorno de tela; reconhecimento Gemini e servidor preservados em R53; diagnóstico externo separado."
     try:

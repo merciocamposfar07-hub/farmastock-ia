@@ -82,6 +82,35 @@ console.log('RECEIPT_DISTINCT_CONFIRMATION=true; confirmation persists with rece
  const restored=(await ok('products')).find(x=>x.id===product.id);assert.equal(restored.open,0);assert.equal(restored.loose,3);
  console.log('OPEN_BOX_AND_LOOSE_PHOTO_API=true');
 }
+
+// R55: direct discard of one archived, unidentified extra reading without an original match.
+const originalArchive='r55-archive-test';
+const archivedRows=[{name:'Caixas de medicamento parcialmente visíveis',qty:6,unit:'pack',pendingReason:'produto a identificar'},{name:'Produto teste identificado',qty:23,unit:'pack',pendingReason:'lote'}];
+await ok('label-readings','POST',{batchId:originalArchive,rows:archivedRows});
+const countBefore=(await ok('receipts/count')).physical;
+const stockBefore=sqlite.prepare('SELECT id,data FROM products ORDER BY id').all();
+const movesBefore=sqlite.prepare('SELECT count(*) n FROM movements').get().n;
+const discard={batchId:originalArchive,index:0,reason:'Leitura extra confirmada',confirmed:true};
+assert.equal((await call('label-archive-discard','POST',{...discard,confirmed:false})).status,400);
+await ok('label-archive-discard','POST',discard);
+assert.equal((await ok('label-archive-discard','POST',discard)).replayed,true);
+assert.equal((await ok('receipts/count')).physical,countBefore-1);
+const archive=(await ok('label-readings')).find(r=>r.id===originalArchive);
+const resolved=JSON.parse(archive.resolved);assert.equal(resolved.length,1);assert.equal(resolved[0].key,'pending-label:'+originalArchive+':0');assert.equal(resolved[0].discardKind,'extra');
+assert.deepEqual(sqlite.prepare('SELECT id,data FROM products ORDER BY id').all(),stockBefore);
+assert.equal(sqlite.prepare('SELECT count(*) n FROM movements').get().n,movesBefore);
+const recovery=(index,batchId,newProduct,qty)=>({batchId,labelReceipt:true,looseReceipt:true,pendingRecovery:{batchId:originalArchive,index},volumeKeys:['pending-label:'+originalArchive+':'+index],newProducts:[newProduct],items:[{productId:newProduct.id,type:'receive',qty,unit:'pack',receiptChannel:'commercial',reason:'Teste R55'}]});
+const fresh={id:'r55-blank-date',name:'Produto teste identificado',lab:'',code:'',lot:'',expiry:'',manualInventory:true,classification:'Genérico',popular:'unknown',fraction:false,perBox:1,stripsPerPack:null,pillsPerStrip:null,min:1,target:2};
+assert.equal((await call('movements','POST',recovery(0,'r55-rejected',fresh,6))).status,409);
+await ok('movements','POST',recovery(1,'r55-posted',fresh,23));
+assert.equal((await ok('receipts/count')).physical,countBefore-2);
+const saved=(await ok('products')).find(x=>x.id===fresh.id);assert.equal(saved.expiry,'');assert.equal(saved.lot,'');assert.equal(saved.loose,23);
+assert.equal((await call('label-archive-discard','POST',{...discard,index:1})).status,409);
+const sameDateProduct={...p,id:'r55-expiry-distinct',expiry:'2035-01-01',closed:0};
+await ok('movements','POST',{batchId:'r55-other-date',labelReceipt:true,newProducts:[sameDateProduct],items:[{productId:sameDateProduct.id,type:'receive',qty:1,unit:'box',receiptChannel:'commercial',reason:'Validade distinta'}]});
+const distinct=(await ok('products')).filter(x=>x.code===p.code&&x.lot===p.lot);assert.ok(distinct.some(x=>x.expiry===p.expiry));assert.ok(distinct.some(x=>x.expiry==='2035-01-01'));
+console.log('R55_ARCHIVE_DISCARD_PERSISTED=true; no stock mutation, idempotency, no lot match, sibling recovery, expiry optional, same lot different date.');
 const staff=await ok('staff','POST',{login:'balcao',name:'Balconista teste',role:'Balconista',password:'senha-teste-456',permissions:['stock.read','stock.receive']});const u=await call('login','POST',{login:'balcao',password:'senha-teste-456'});assert.equal(u.status,200);cookie=u.cookie.split(';')[0];assert.equal((await call('receipts/serial/edit','POST',{...edit,previous:a})).status,403);
+assert.equal((await call('label-archive-discard','POST',discard)).status,403);
 console.log('RECEIPT_RECONCILIATION=true; legacy barcode edit, immutable original, exact and distinct checks, stale edit and permission guards, selected cancellation and balance.');
 sqlite.close();

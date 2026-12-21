@@ -220,3 +220,11 @@ Os acessos diretos às prateleiras comercial e do estoque pesquisam todo o estoq
 - O botão Pendências de recebimento (N) abre somente leituras físicas não resolvidas, com produto, laboratório, lote, validade, quantidade e motivo registrados; a lista usa a paginação existente e exclui estornos, descartes e regularizações.
 - Corrigir/regularizar e descartar duplicidade (segundo permissões e confirmação existente) devolvem diretamente à fila atualizada; abrir a fila não altera o estoque. Nenhuma pendência anterior é regularizada automaticamente.
 - R54 preserva o servidor e os fluxos de reconhecimento, com verificação específica por hashes a partir de R53 e teste de interface móvel.
+
+### Revisão 55 — recebimentos sem conferência redundante
+
+- A fila de pendências contém apenas leituras físicas arquivadas que ainda não foram contabilizadas. O descarte de uma leitura extra exige confirmação administrativa, encerra apenas a leitura selecionada, grava auditoria e não modifica o estoque registrado; repetir a operação não duplica registros.
+- Leituras antigas identificadas por nome e quantidade de embalagens podem ser regularizadas diretamente da fila, mediante confirmação de que ainda não foram contabilizadas.
+- Lote, laboratório e conversões ausentes não bloqueiam o lançamento de mercadoria identificada. Sem conversões, controle por embalagem física. Validade não informada não bloqueia a entrada: mantenha-a em branco, sinalizada para edição posterior. Não deduzir validade por lote.
+- Mesmo EAN e lote podem ter validades observadas distintas. A migração 0121 altera exclusivamente o índice de unicidade, preserva os dados existentes e mantém a data na chave de identificação.
+- Não há alteração automática dos registros físicos históricos da farmácia.

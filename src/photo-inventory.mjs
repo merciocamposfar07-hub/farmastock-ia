@@ -48,11 +48,11 @@ export async function photoInventory(req,env,s,h){
    try{p.popular=await classification(env,p.code,p.popular);}catch{p.popular='unknown';}
    const z=JSON.stringify(p);
    // The conditional insertion plus movement_revision trigger prevents a concurrent duplicate.
-   q.push(stmt(env,"INSERT INTO products(id,data,revision,code,lot,updated_at) SELECT ?,?,0,?,?,? WHERE NOT EXISTS(SELECT 1 FROM products WHERE upper(lot)=upper(?) AND (lot<>'' OR json_extract(data,'$.expiry')=?) AND ((?<>'' AND code=?) OR (upper(json_extract(data,'$.name'))=upper(?) AND upper(json_extract(data,'$.lab'))=upper(?) AND upper(coalesce(json_extract(data,'$.strength'),''))=upper(?) AND upper(coalesce(json_extract(data,'$.form'),''))=upper(?))))",p.id,z,p.code,p.lot,date,p.lot,p.expiry,p.code,p.code,p.name,p.lab,p.strength,p.form));
+   q.push(stmt(env,"INSERT INTO products(id,data,revision,code,lot,updated_at) SELECT ?,?,0,?,?,? WHERE NOT EXISTS(SELECT 1 FROM products WHERE upper(lot)=upper(?) AND json_extract(data,'$.expiry')=? AND ((?<>'' AND code=?) OR (upper(json_extract(data,'$.name'))=upper(?) AND upper(json_extract(data,'$.lab'))=upper(?) AND upper(coalesce(json_extract(data,'$.strength'),''))=upper(?) AND upper(coalesce(json_extract(data,'$.form'),''))=upper(?))))",p.id,z,p.code,p.lot,date,p.lot,p.expiry,p.code,p.code,p.name,p.lab,p.strength,p.form));
    row={id:p.id,data:z,revision:0};
   }
   ids.add(p.id);
-  const key=(p.code||[p.name,p.lab,p.strength,p.form].join('|')).toUpperCase()+'|'+p.lot.toUpperCase()+(p.lot?'':'|'+p.expiry);
+  const key=(p.code||[p.name,p.lab,p.strength,p.form].join('|')).toUpperCase()+'|'+p.lot.toUpperCase()+'|'+p.expiry;
   if(keys.has(key))fail(409,'Lote repetido; some as quantidades antes de confirmar.');keys.add(key);
   // A deferred sale may not change the product revision. Reject a relevant
   // sale recorded after the start of the count, inside the same transaction.
