@@ -981,7 +981,7 @@ async function manualInventoryProduct(id,name='',photoDraft=null,area=null){
   if(!metadata.name)throw Error('Informe o nome do medicamento.');
   metadata.classification=val('mcMetaclassification');
   if(FarmaProductClass.missing(metadata.active)||!FarmaProductClass.recognized(metadata.classification)){
-   const version=viewVersion,btn=$('mcSave');btn.disabled=true;let result;try{result=await FarmaProductClass.resolveProduct(metadata,FarmaAnvisa.search,FarmaAnvisa.references);}finally{btn.disabled=false;}if(version!==viewVersion)return;
+   const version=viewVersion,btn=$('mcSave');btn.disabled=true;let result;try{result=await FarmaProductClass.resolveProduct(metadata,globalThis.FarmaAnvisa?.search,globalThis.FarmaAnvisa?.references);}finally{btn.disabled=false;}if(version!==viewVersion)return;
    if(fields.some(([k])=>!factors.includes(k)&&val('mcMeta'+k).trim()!==metadata[k])||val('mcMetaclassification')!==metadata.classification)throw Error('Os dados foram editados. Salve novamente.');
    Object.assign(metadata,FarmaProductClass.completion(metadata,result));
   }
