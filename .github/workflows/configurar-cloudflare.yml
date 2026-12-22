@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R57: princípio ativo separado do nome, persistência, busca e contrato de empresas no recebimento.
+# Homologação R57: princípio ativo separado do nome, persistência, busca, contrato de empresas e leituras de vídeo ambíguas preservadas.
 on:
   workflow_dispatch:
   push:

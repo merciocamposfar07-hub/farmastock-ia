@@ -20,7 +20,7 @@ export function reviewVideoItems(items){
    const old=groups.get(k);
    // Never add repeated observations from different timestamps.
    for(const f of ['visiblePacks','shelfCapacity','closedBoxes','openPacks','loosePacks','perBox'])if(old[f]!==x[f])old[f]=null;
-   for(const f of ['expiry','manufacture','classification'])if(old[f]!==x[f])old[f]='';if(old.active&&x.active&&norm(old.active)!==norm(x.active)){old.active='';old.activeConflict=true;}else if(!old.activeConflict&&!old.active&&x.active)old.active=x.active;
+   for(const f of ['expiry','manufacture','active','classification'])if(old[f]!==x[f])old[f]='';
    old.ean=old.ean||x.ean;
    old.uncertain=true;old.evidence='Observações repetidas; confira a quantidade total e as datas.';
    warnings.push('Observação repetida de '+x.name+'; não foi somada.');
