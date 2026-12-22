@@ -19,7 +19,9 @@
  function relevance(r,q){const terms=nameTerms(q);return Math.min(score(r[1],terms),score(r[2],terms))}
  function statusRank(r){return r[6]==='Ativo'?0:r[6]==='Ativo / Inativo'?1:r[6]==='Inativo'?3:2}
  function displayNames(r,q){const terms=nameTerms(q),brand=r[1]||'',active=r[2]||'',activeFirst=!!active&&score(active,terms)<score(brand,terms);return {primary:activeFirst?active:brand||active,secondary:activeFirst?brand:active}}
- root.FarmaAnvisa={search,norm,displayNames};if(typeof module!=='undefined')module.exports=root.FarmaAnvisa;
+ let referencePromise;
+ function references(){return referencePromise??=read('references.json').then(x=>{if(x.schema!==1||!x.byRegistration)throw Error('Lista de referência inválida');return x.byRegistration;}).catch(e=>{referencePromise=null;throw e;});}
+ root.FarmaAnvisa={search,norm,displayNames,references};if(typeof module!=='undefined')module.exports=root.FarmaAnvisa;
 })(typeof globalThis!=='undefined'?globalThis:this);
 async function anvisaCatalog(initial=''){
  if(!has('pharma.read'))throw Error('Sem permissão.');

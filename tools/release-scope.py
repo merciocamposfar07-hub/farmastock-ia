@@ -133,7 +133,28 @@ def classify_r58():
     except (subprocess.SubprocessError, UnicodeError):
         return False
 
+# R59 uses deterministic catalogue matching and metadata-only persistence.
+# Gemini models, providers and prompts remain identical to successful R57.
+# All automated regressions and new real-data + LMR tests remain mandatory.
+R59_BASE = "5e88fb47f6ea9037bbd8ddd865195541ba37379e"
+R59_RUNTIME = {'public/central.js': '3411bd9783c708c41ef2abd387d4b3dd4a1c1b18', 'public/fiscal-receiving.js': 'c1c5209dc425812cbd9211875c6f761a5a1ee59f', 'public/product-classification.js': '2226ba645f98d9011dd4d0ebe06d004b26e82d35', 'public/anvisa-catalog.js': 'bb5c54d3ded07a1b42ea36a47fa12dd0b8748f79', 'public/central.html': 'b7fcc4d617d29fd4edb0e1c6bccbb55541e1657e', 'public/index.html': 'b7fcc4d617d29fd4edb0e1c6bccbb55541e1657e', 'public/sw.js': 'f93318d60cbf8f111aceae9888f54573687a6d38', 'src/photo-inventory.mjs': 'a8fbe0306a8f6b807b70a8c21a31c22462f99f1f', 'src/worker.mjs': '904c08261be7e293f935fea8147dd2d100e30ef9', 'tools/build-reference-list.py': '2b6de4b2d87be5b31e00bd27bed7788188a3e046'}
+R59_ALLOWED = set(R59_RUNTIME) | {
+    ".github/workflows/configurar-cloudflare.yml", "tools/release-scope.py",
+    "tools/check-fiscal-release.py", "README.md", "test-ios-pin-r7.cjs",
+    "test-catalog-r59.mjs",
+}
+def classify_r59():
+    try:
+        subprocess.run(["git", "merge-base", "--is-ancestor", R59_BASE, "HEAD"], check=True, capture_output=True)
+        paths = set(git("diff", "--no-renames", "--name-only", "-z", R59_BASE, "HEAD").strip("\0").split("\0")) - {""}
+        if not set(R59_RUNTIME).issubset(paths) or paths - R59_ALLOWED:
+            return False
+        return all(git("rev-parse", "HEAD:" + path) == sha for path, sha in R59_RUNTIME.items())
+    except (subprocess.SubprocessError, UnicodeError):
+        return False
 def classify():
+    if classify_r59():
+        return True, "PATCH_R59_IDENTIFICACAO_CATALOGO_VERIFICADO: reconhecimento determinístico de Anvisa/CMED/LMR e metadados; Gemini R57 preservado; regressão completa e teste R59 de dados reais obrigatórios."
     if classify_r58():
         return True, "PATCH_R58_MASCARA_VALIDADE_VERIFICADO: apenas UI e atualização PWA; IA e servidor idênticos à R57 homologada; diagnóstico externo separado."
     if classify_r56():

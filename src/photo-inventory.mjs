@@ -22,11 +22,11 @@ export async function photoInventory(req,env,s,h){
  const source=b.source??'photo',scope=b.scope??'all';if(!['photo','video','manual'].includes(source)||!['all','loose','bulk'].includes(scope)||b.location==='shelf'&&scope!=='all'||b.location==='both'&&(source!=='manual'||scope!=='all'))fail(400,'Origem ou área inválida.');
  const joint=b.location==='both';
  const purpose=b.purpose;
- if(purpose!==undefined&&(!joint||!['correction','count'].includes(purpose)))fail(400,'Finalidade da conferência inválida.');
+ if(purpose!==undefined&&(!joint||!['correction','count','catalog'].includes(purpose)))fail(400,'Finalidade da conferência inválida.');
 
  const payload=JSON.stringify({kind:'photo-count',location:b.location,capturedAt:b.capturedAt,rows:b.rows,...(b.source?{source}:{}),...(b.scope?{scope}:{}),...(purpose?{purpose}:{})});
  const onlyLocations=joint&&b.rows.every(x=>x?.productId&&x.locations!==undefined&&!x.metadata&&!['quantity','strips','closed','open','loose','depotStrips','shelfOpenPacks','openBoxes'].some(k=>x[k]!=null));
- const responseHeaders=onlyLocations?{'X-Farma-Location-Only':'1'}:{};
+ const responseHeaders=purpose==='catalog'?{'X-Farma-Catalog-Only':'1'}:onlyLocations?{'X-Farma-Location-Only':'1'}:{};
  const prior=await one(env,'SELECT * FROM batches WHERE id=?',b.batchId);
  if(prior){if(prior.actor_id!==s.id||prior.payload!==payload)fail(409,'Identificador já utilizado.');return result({ok:true,replayed:true},200,responseHeaders);}
  const t=Date.parse(b.capturedAt),date=now();
@@ -36,12 +36,20 @@ export async function photoInventory(req,env,s,h){
  for(let i=0;i<b.rows.length;i++){
   const x=b.rows[i];if(!x||typeof x!=='object')fail(400,'Linha inválida.');
   if(joint&&!x.newProduct&&!x.metadata&&x.locations===undefined&&!['quantity','strips','closed','open','loose','depotStrips','shelfOpenPacks','openBoxes'].some(k=>x[k]!=null))fail(400,'Informe pelo menos uma quantidade ou alteração cadastral.');
+  if(purpose==='catalog'&&(!x.productId||Object.keys(x).some(k=>!['productId','expectedRevision','metadata'].includes(k))||!x.metadata||typeof x.metadata!=='object'||Array.isArray(x.metadata)||!Object.keys(x.metadata).length||Object.keys(x.metadata).some(k=>!['active','classification'].includes(k))))fail(400,'A identificação automática aceita apenas princípio ativo e classificação.');
   let p,row;
   if(x.productId){
    if(!uid(x.productId)||ids.has(x.productId))fail(400,'Consolide o mesmo lote em uma única linha.');
    row=await one(env,'SELECT * FROM products WHERE id=?',x.productId);
    if(!row||row.revision!==x.expectedRevision||Date.parse(row.updated_at)>t)fail(409,'Saldo movimentado durante a contagem; reconte este grupo.');
    p=JSON.parse(row.data);
+   if(purpose==='catalog'){
+    const updated={...p},empty=v=>!String(v||'').trim()||/^(a conferir|não informado|não identificad[oa]|pendente|desconhecid[oa])$/i.test(String(v).trim());
+    if(Object.hasOwn(x.metadata,'active')){if(!empty(p.active)||!text(x.metadata.active))fail(409,'Princípio ativo já informado ou inválido.');updated.active=text(x.metadata.active);}
+    if(Object.hasOwn(x.metadata,'classification')){if(!(empty(p.classification)||/^(medicamento|comercial|farmácia popular|não classificad[oa]|medicamento \(categoria a confirmar\))$/i.test(String(p.classification||'').trim()))||!['Medicamento de referência','Genérico','Similar'].includes(x.metadata.classification))fail(409,'Classificação já informada ou inválida.');updated.classification=x.metadata.classification;}
+    q.push(stmt(env,'INSERT INTO movements VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',b.batchId+'-'+i,b.batchId,p.id,s.id,s.name,'adjust','base',0,'','Complementação cadastral Anvisa/CMED — sem alteração física',row.revision,row.data,JSON.stringify(updated),date));
+    continue;
+   }
   }else{
    allow(s,'stock.receive');
    const n=x.newProduct;if(!n||!text(n.name)||n.code&&!validGTIN(n.code))fail(400,'Informe o nome do medicamento e confira os dados preenchidos.');

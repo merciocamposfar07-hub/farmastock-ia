@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R58: máscara DD/MM/AAAA na edição direta de validade (Chromium e WebKit).
+# Homologação R59: identificação cadastral Anvisa/CMED e LMR, sem alterar saldos.
 on:
   workflow_dispatch:
   push:
@@ -68,6 +68,11 @@ jobs:
           done
           ffmpeg -loglevel error -f lavfi -i "color=c=white:s=900x650:d=1" -vf "drawbox=x=30:y=30:w=840:h=110:color=0x8856a7:t=fill,drawtext=text='MARCA GAMA':fontsize=50:fontcolor=white:x=55:y=60,drawtext=text='CREME HIDRATANTE':fontsize=48:fontcolor=black:x=55:y=220,drawtext=text='COSMETICO 50 g':fontsize=43:fontcolor=black:x=55:y=320,drawtext=text='LOTE CG789':fontsize=40:fontcolor=black:x=55:y=420,drawtext=text='VAL 12/2028':fontsize=40:fontcolor=black:x=55:y=500" -frames:v 1 -y "$RUNNER_TEMP/r51-C.jpg"
           node test-shelf-r51-live.mjs "$RUNNER_TEMP/r51-A.jpg" "$RUNNER_TEMP/r51-B.jpg" "$RUNNER_TEMP/r51-C.jpg"
+      - name: Gerar índice oficial de medicamentos de referência (Anvisa LMR)
+        run: |
+          set -e
+          if ! command -v pdftotext >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils; fi
+          python3 tools/build-reference-list.py
       - name: Testar antes de alterar recursos externos
         run: |
           set -e
@@ -85,6 +90,7 @@ jobs:
           node test-gemini-sale.mjs
           node test-loose-receipt.mjs
           node test-active-ingredient-r57.mjs
+          node test-catalog-r59.mjs
           node test-physical-location-r56.mjs
           node test-universal-debit.mjs
           node test-receipt-companies.cjs
