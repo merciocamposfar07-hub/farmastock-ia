@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R56: localização física por lote; fixtures de navegação e rolagem móvel incluem o novo editor.
+# Homologação R56: localização física por lote; teste móvel valida ambos os painéis e gravação do novo endereço.
 on:
   workflow_dispatch:
   push:

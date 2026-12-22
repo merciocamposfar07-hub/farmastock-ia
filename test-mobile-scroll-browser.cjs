@@ -17,7 +17,7 @@ const actualHtml=html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,'').replace(/
 async function layout(page,where){
  const m=await page.evaluate(()=>{
   const main=document.querySelector('main'),view=document.querySelector('#view'),dock=document.querySelector('#quick'),r=main.getBoundingClientRect();
-  const controls=[...view.querySelectorAll('input,button,select,summary')].filter(el=>el.getClientRects().length).map(el=>{const a=el.getBoundingClientRect();return {id:el.id||el.textContent,left:a.left,right:a.right,width:a.width,height:a.height}});
+  const controls=[...view.querySelectorAll('input,button,select,summary,textarea')].filter(el=>el.getClientRects().length).map(el=>{const a=el.getBoundingClientRect();return {id:el.id||el.textContent,left:a.left,right:a.right,width:a.width,height:a.height}});
   return {width:innerWidth,viewport:document.documentElement.clientWidth,mainLeft:r.left,mainRight:r.right,client:main.clientWidth,scrollWidth:main.scrollWidth,x:main.scrollLeft,rootX:scrollX,bodyWidth:document.body.scrollWidth,dockLeft:dock.getBoundingClientRect().left,dockRight:dock.getBoundingClientRect().right,mainBottom:r.bottom,dockTop:dock.getBoundingClientRect().top,overflowX:getComputedStyle(main).overflowX,controls};
  });
  assert.equal(m.overflowX,'hidden',where+' horizontal gesture must not scroll main');
@@ -37,7 +37,7 @@ async function layout(page,where){
   await page.evaluate(()=>{for(const id of ['quick','toolbar','back','noticeBell','pharmacyName'])document.getElementById(id).hidden=false;document.getElementById('pharmacyName').textContent='Farmácia Barata do Trabalhador';document.getElementById('bell').textContent='🔔 Entradas (89) · ⚠ 1';return openManual('fixture');});
   for(const id of ['fixture',null]){
    await page.evaluate(id=>openManual(id,'Produto novo'),id);
-   const details=page.locator('#view details');if(!await details.evaluate(el=>el.open))await details.locator('summary').click();
+   const details=page.locator('#mcMetaDetails');if(!await details.evaluate(el=>el.open))await details.locator('summary').click();
    await layout(page,engine+' '+width+' '+id);
    await page.locator('[data-manual-step="mcQuantity"][data-delta="1"]').click();
    assert.equal(await page.locator('#mcQuantity').inputValue(),id?'6':'1');
@@ -59,6 +59,11 @@ async function layout(page,where){
     assert.ok(await page.evaluate(()=>document.querySelector('main').scrollTop)>180,'diagonal gesture must scroll vertically');
     await layout(page,engine+' '+width+' after diagonal swipe');await cdp.detach();
    }
+   // Validate the new editor independently of the original metadata panel.
+   await page.locator('[data-physical-locations] summary').click();
+   await page.locator('#mcLoc-shelf').fill('1 | Balcão 2');
+   await layout(page,engine+' '+width+' location editor');
+   await page.locator('[data-physical-locations] summary').click();
    await page.locator('#mcSave').scrollIntoViewIfNeeded();
    assert.ok(await page.locator('#mcSave').isVisible(),'save available');
    if(process.env.VISUAL_SCREENSHOTS&&width===390&&id)await page.screenshot({path:'/tmp/farma-r41-390-manual-'+engine+'.png'});
@@ -93,8 +98,10 @@ async function layout(page,where){
    assert.equal(await page.locator('#mcMetaexpiry').inputValue(),'');assert.equal(await page.locator('#mcQuantity').inputValue(),'7');
    await page.locator('[data-mc-photo-remove="4"]').click();await page.getByText(/4 foto.s. analisada.s/).waitFor();
    await page.locator('#mcPhotoCapture').setInputFiles(face('bottom'));await page.getByText(/5 foto.s. analisada.s/).waitFor();
+   await page.locator('[data-physical-locations] summary').click();
+   await page.locator('#mcLoc-shelf').fill('7 | Balcão 2');
    await page.locator('#mcSave').click();await page.waitForFunction(()=>!!getSavedPayload());
-   const saved=await page.evaluate(()=>getSavedPayload());assert.equal(saved.rows.length,1);assert.equal(saved.rows[0].quantity,7);assert.equal(saved.rows[0].newProduct.expiry,'2028-08-31');assert.equal(saved.rows[0].newProduct.active,'Corrigido manualmente');assert.equal(saved.rows[0].closed,undefined);assert.ok(!JSON.stringify(saved).includes('inlineData'));
+   const saved=await page.evaluate(()=>getSavedPayload());assert.equal(saved.rows.length,1);assert.equal(saved.rows[0].quantity,7);assert.deepEqual(saved.rows[0].locations,[{kind:'shelf',qty:7,place:'Balcão 2'}]);assert.equal(saved.rows[0].newProduct.expiry,'2028-08-31');assert.equal(saved.rows[0].newProduct.active,'Corrigido manualmente');assert.equal(saved.rows[0].closed,undefined);assert.ok(!JSON.stringify(saved).includes('inlineData'));
    await page.evaluate(()=>openManual('fixture'));await page.locator('#mcPhotoFiles').setInputFiles(['front','bottom'].map(face));
    await page.getByText(/identificação, dosagem ou lote diferente/).waitFor();assert.equal(await page.locator('#mcMetalot').inputValue(),'LOTE123');
    console.log('PRODUCT_PHOTOS_BROWSER=true',engine,'five photos, progressive autofill, manual edits and counts preserved, removal/retry, mixed rejection, single saved product');
