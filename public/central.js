@@ -163,6 +163,25 @@ function stockInlineValue(p,k){
  if(p.manualUncounted?.includes(k))return '';
  return String(p[k]??'');
 }
+// Numeric keyboard on iOS has no slash. Format the visible text, without changing
+// the strict calendar validation or the ISO date stored by the existing save path.
+function stockInlineDateMask(raw,caret,inputType=''){
+ const value=String(raw??''),position=Number.isInteger(caret)?Math.max(0,Math.min(caret,value.length)):value.length;
+ const iso=value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+ if(iso)return {value:iso[3]+'/'+iso[2]+'/'+iso[1],caret:10};
+ // Never truncate excess digits or transform unrelated pasted text into a valid date.
+ if(!/^[0-9/]*$/.test(value))return {value,caret:position};
+ const digits=value.replace(/\D/g,'');
+ if(digits.length>8||(!digits&&value))return {value,caret:position};
+ const deleting=String(inputType).startsWith('delete'),before=value.slice(0,position).replace(/\D/g,'').length;
+ let formatted=[digits.slice(0,2),digits.slice(2,4),digits.slice(4)].filter(Boolean).join('/');
+ if(!deleting&&(digits.length===2||digits.length===4))formatted+='/';
+ let next=0,seen=0;
+ while(next<formatted.length&&seen<before){if(/[0-9]/.test(formatted[next]))seen++;next++;}
+ // On deletion, stay before a regenerated slash so Backspace cannot get stuck.
+ if(!deleting&&formatted[next]==='/')next++;
+ return {value:formatted,caret:next};
+}
 function stockInlineDate(value){const v=String(value||'').trim();if(!v)return '';const m=v.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)||v.match(/^(\d{2})(\d{2})(\d{4})$/),iso=m?m[3]+'-'+m[2]+'-'+m[1]:v;if(!/^\d{4}-\d{2}-\d{2}$/.test(iso)||!Number.isFinite(Date.parse(iso))||new Date(iso).toISOString().slice(0,10)!==iso)throw Error('Validade inválida. Use DD/MM/AAAA.');return iso;}
 function stockInlineEdit(p,values){
  const item={productId:p.id,expectedRevision:p.revision},metadata={};
@@ -247,7 +266,7 @@ async function inventory(pop=false,initial='',intent=''){render(`<h2>${intent===
  function paintAnalysis(){if(version!==viewVersion)return;for(const card of document.querySelectorAll('[data-stock-card]')){const id=card.dataset.stockCard,draft=drafts.get(id),p=draft?.base||db.products.find(x=>x.id===id);if(p)refreshInlineCard(card,p,draft);}}
  async function loadAnalysis(){const ticket=++analysisTicket;try{const [a,b]=await Promise.allSettled([api('stock-intelligence/purchases'),api('alerts')]);if(version!==viewVersion||ticket!==analysisTicket)return;analysis={ready:a.status==='fulfilled',alertsReady:b.status==='fulfilled',plans:a.status==='fulfilled'?a.value.rows||[]:[],alerts:b.status==='fulfilled'&&Array.isArray(b.value)?b.value:[]};paintAnalysis();}catch{ /* The expiry warning does not depend on this request. */ }}
  function wireInline(){for(const form of document.querySelectorAll('[data-stock-edit]')){if(!editable)continue;const id=form.dataset.stockEdit,card=form.closest('[data-stock-card]'),btn=form.querySelector('button[type=submit]'),msg=form.querySelector('[data-stock-edit-status]');
-  form.oninput=ev=>{const k=ev.target.dataset.stockField;if(!k)return;let d=drafts.get(id);if(!d){const p=db.products.find(x=>x.id===id);if(!p)return;d={base:{...p},values:{},capture:api('inventory/photo-count').then(x=>({capturedAt:x.capturedAt}),error=>({error})),busy:false};drafts.set(id,d);}if(d.busy)return;d.values[k]=ev.target.value;d.metadataOpen=!!form.querySelector('[data-stock-meta]')?.open;d.message='';inlineNotices.delete(id);if(msg)msg.textContent=stockInlineSafeEdit(d.base,d.values).issues.join(' ');btn.disabled=false;refreshInlineCard(card,d.base,d);};
+  form.oninput=ev=>{const k=ev.target.dataset.stockField;if(!k)return;let d=drafts.get(id);if(!d){const p=db.products.find(x=>x.id===id);if(!p)return;d={base:{...p},values:{},capture:api('inventory/photo-count').then(x=>({capturedAt:x.capturedAt}),error=>({error})),busy:false};drafts.set(id,d);}if(d.busy)return;if(k==='expiry'&&!ev.isComposing){const input=ev.target,masked=stockInlineDateMask(input.value,input.selectionStart,ev.inputType);if(input.value!==masked.value){input.value=masked.value;input.setSelectionRange(masked.caret,masked.caret);}}d.values[k]=ev.target.value;d.metadataOpen=!!form.querySelector('[data-stock-meta]')?.open;d.message='';inlineNotices.delete(id);if(msg)msg.textContent=stockInlineSafeEdit(d.base,d.values).issues.join(' ');btn.disabled=false;refreshInlineCard(card,d.base,d);};
   const details=form.querySelector('[data-stock-meta]');if(details)details.ontoggle=()=>{const d=drafts.get(id);if(d)d.metadataOpen=details.open;};
   form.onsubmit=run(async ev=>{ev?.preventDefault?.();const d=drafts.get(id);if(!d||d.busy)return;const {item,issues}=stockInlineSafeEdit(d.base,d.values,receiptCommercialOrBlank);if(Object.keys(item).length===2){if(issues.length){d.message='Nenhuma alteração válida para salvar. '+issues.join(' ');if(msg)msg.textContent=d.message;notify(d.message,true);}else{drafts.delete(id);draw();notify('Nenhuma alteração necessária.');}return;}d.busy=true;btn.disabled=true;for(const input of form.querySelectorAll('[data-stock-field]'))input.disabled=true;
    try{const captured=await d.capture;if(captured.error){d.capture=api('inventory/photo-count').then(x=>({capturedAt:x.capturedAt}),error=>({error}));throw captured.error;}const payload={location:'both',scope:'all',source:'manual',purpose:'correction',capturedAt:captured.capturedAt,confirmed:true,rows:[item]},fingerprint=JSON.stringify(payload);if(d.pending&&d.pending.fingerprint!==fingerprint)throw Error('Repita os mesmos dados da tentativa anterior antes de alterar o produto.');d.pending??={fingerprint,batchId:crypto.randomUUID()};await api('inventory/photo-count',{...payload,batchId:d.pending.batchId});const verified=await verifyInventorySave(d.pending.batchId,1);if(version!==viewVersion)return;const i=db.products.findIndex(p=>p.id===id);if(i>=0)db.products[i]=verified[0];drafts.delete(id);const counted=Object.values(stockInlineCounts).concat('loose').some(k=>Object.hasOwn(item,k));inlineNotices.set(id,issues.length?'Dados válidos salvos. Campos mantidos: '+issues.join(' '):counted?'Contagem informada salva e confirmada.':'Edição salva.');draw();notify(issues.length?'Dados válidos salvos: '+verified[0].name+'. '+issues.join(' '):'Edição salva: '+verified[0].name+'.');void loadAnalysis();void pollStock();

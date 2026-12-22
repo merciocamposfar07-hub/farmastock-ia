@@ -240,3 +240,7 @@ Os acessos diretos às prateleiras comercial e do estoque pesquisam todo o estoq
 - Registro fotográfico passa a preservar o nome impresso e a substância separadamente em mercadorias avulsas, etiquetas, inventário e cadastro por múltiplas faces. Associações, sais e hidratos são preservados quando legíveis; lacunas não impedem salvar e não são preenchidas por adivinhação.
 - Campo editável e pesquisa por nome ou princípio ativo, inclusive na consulta por lote; recebimento pode completar substância ausente no produto existente, mas não substituir valor previamente registrado. Edição manual permite correção posterior.
 - Dados históricos sem evidência permanecem a conferir. Teste isolado usa embalagem sintética com nome Aberalgina e dipirona monoidratada; nenhuma entrada real é criada.
+
+### Revisão 58 — edição de validade no teclado numérico
+- A edição direta de validade insere as barras automaticamente após dia e mês no formato DD/MM/AAAA. Preserva apagamento, seleção de trechos, colagem numérica e ISO; datas inexistentes ou incompletas continuam sujeitas à validação original. Nenhuma validade ou quantidade já armazenada é alterada pela publicação.
+- Testes de digitação, colagem, edição, exclusão e gravação em Chromium e WebKit, incluindo a edição individual dos lotes.

@@ -1,4 +1,4 @@
-"""Only exact reviewed R53 stock/Push, R54 receipt-navigation, R55 receipt-persistence and R56 physical-location deltas may reuse R51's live AI homologation.
+"""Only exact reviewed R53 stock/Push, R54 receipt-navigation, R55 receipt-persistence R56 physical-location deltas and R58 date-entry changes may reuse the respective successful live AI homologations.
 All unrecognized changes, missing Git history, and mismatched hashes require the full live gate.
 Reference: successful R51 publication https://github.com/merciocamposfar07-hub/farmastock-ia/actions/runs/50515133474
 """
@@ -112,7 +112,30 @@ def classify_r56():
     except (subprocess.SubprocessError, UnicodeError):
         return False
 
+# R58 modifies only the date-entry UI and PWA revision, based on the full
+# successful R57 live AI publication (including the active-ingredient test).
+# https://github.com/merciocamposfar07-hub/farmastock-ia/actions/runs/51080232458
+R58_BASE = "e377e4d53d6ed752c1b438bdb08d12cb8a6b3e7b"
+R58_RUNTIME = {'public/central.js': 'e40418552b201b517cb68819f1594b7f2202f1d7', 'public/central.html': '7401c35754e88d3c232b932e9423ae2621786182', 'public/index.html': '7401c35754e88d3c232b932e9423ae2621786182', 'public/sw.js': 'af6365762566ff7edae26bb5974ec6ed134a40c1'}
+R58_ALLOWED = set(R58_RUNTIME) | {
+    ".github/workflows/configurar-cloudflare.yml", "tools/release-scope.py",
+    "tools/check-fiscal-release.py", "README.md", "test-ios-pin-r7.cjs",
+    "test-inline-stock.cjs", "test-inline-stock-browser.cjs",
+}
+
+def classify_r58():
+    try:
+        subprocess.run(["git", "merge-base", "--is-ancestor", R58_BASE, "HEAD"], check=True, capture_output=True)
+        paths = set(git("diff", "--no-renames", "--name-only", "-z", R58_BASE, "HEAD").strip("\0").split("\0")) - {""}
+        if not set(R58_RUNTIME).issubset(paths) or paths - R58_ALLOWED:
+            return False
+        return all(git("rev-parse", "HEAD:" + path) == sha for path, sha in R58_RUNTIME.items())
+    except (subprocess.SubprocessError, UnicodeError):
+        return False
+
 def classify():
+    if classify_r58():
+        return True, "PATCH_R58_MASCARA_VALIDADE_VERIFICADO: apenas UI e atualização PWA; IA e servidor idênticos à R57 homologada; diagnóstico externo separado."
     if classify_r56():
         return True, "PATCH_R56_LOCALIZACAO_FISICA_VERIFICADO: estoque e recebimentos, reconhecimento Gemini preservado; diagnóstico externo separado."
     if classify_r55():

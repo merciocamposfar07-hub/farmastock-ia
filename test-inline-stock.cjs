@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),Core=require('./public/core.js');
 const s=fs.readFileSync('public/central.js','utf8'),code=s.slice(s.indexOf('function stockScopeProduct('),s.indexOf('function stockVariantGroups('));
-const h=new Function('Core','e',code+';return {stockInlineEdit,stockInlineSafeEdit,stockInlinePreview,stockInlineTotals,stockInlineExpiryStatus,stockInlineIndicators,stockInlineCard,stockInlineKey}')(Core,String);
+const h=new Function('Core','e',code+';return {stockInlineDateMask,stockInlineEdit,stockInlineSafeEdit,stockInlinePreview,stockInlineTotals,stockInlineExpiryStatus,stockInlineIndicators,stockInlineCard,stockInlineKey}')(Core,String);
 const p={id:'fixture-001',revision:2,name:'Busonid',strength:'32 mcg/dose',form:'Spray',lab:'Teste',lot:'LT1',expiry:'2027-03-17',closed:1,perBox:10,open:2,openBoxes:[2],loose:3,shelf:5,strips:0,depotStrips:0,manualUncounted:[],fraction:false,stripsPerPack:1,pillsPerStrip:1,shelfConfirmedAt:'2026-12-17T00:00:00Z',code:'32'},q={...p,id:'fixture-002',code:'50',strength:'50 mcg/dose',expiry:'2027-03-18'},date='2026-12-17';
 const before=JSON.stringify(p);assert.deepEqual(h.stockInlineEdit(p,{closed:'2',shelf:'4',expiry:'17/03/2027',lot:'LT2'}),{productId:p.id,expectedRevision:2,closed:2,quantity:4,metadata:{lot:'LT2'}});
 const preview=h.stockInlinePreview(p,{closed:'2',shelf:'4'});assert.equal(preview.loose,3);assert.deepEqual(preview.openBoxes,[2]);assert.deepEqual(h.stockInlineTotals(preview),{depot:'25 embalagens de spray',shelf:'4 embalagens de spray',total:'29 embalagens de spray'});assert.equal(JSON.stringify(p),before);
@@ -20,3 +20,18 @@ const invalidFactor=h.stockInlineSafeEdit(unboxed,{perBox:'-1',shelf:'9'});asser
 const learning=h.stockInlineIndicators(p,date,{ready:true,alertsReady:true,plans:[{...p,key:'32',stock:39,status:'acompanhar',suggested:0,demandReady:false,rotation:'Aprendendo',shelfConfirmed:true}],alerts:[]},[p]);assert.equal(learning.situation,'Regular');assert.equal(learning.purchase,'Analisando consumo');
 const html=h.stockInlineCard(p,null,true,analysis,[p,q],date,()=>''),ro=h.stockInlineCard(p,null,false,analysis,[p,q],date,()=>'');for(const label of ['Quantidade de caixas fechadas','Embalagens por caixa fechada','Embalagens nas caixas abertas','Embalagens da prateleira do estoque','Embalagens da prateleira comercial','Rotatividade','Situação do estoque','Promoção sugerida','Salvar edição'])assert.ok(html.includes(label),label);assert.doesNotMatch(html,/Quantidade de caixas abertas|Embalagens avulsas|data-stock-field="loose"|data-stock-field="openBoxes"|data-stock-field="strips"/);assert.doesNotMatch(ro,/data-stock-field|Salvar edição/);assert.match(html,/Prestes a vencer · 90 dia\(s\)/);assert.match(html,/data-stock-field="depotTotal"[^>]*value="15"/);
 console.log('INLINE_STOCK=true; approved nomenclature, removed fields hidden without stock loss, absolute changed-only edit, expiry boundary 90/91, unknown/expired, per-product intelligence and permissions.');
+
+const mask=h.stockInlineDateMask;
+assert.deepEqual(mask('24',2,'insertText'),{value:'24/',caret:3});
+assert.deepEqual(mask('24/07',5,'insertText'),{value:'24/07/',caret:6});
+assert.deepEqual(mask('24072028',8,'insertFromPaste'),{value:'24/07/2028',caret:10});
+assert.deepEqual(mask('2028-07-24',10,'insertFromPaste'),{value:'24/07/2028',caret:10});
+assert.deepEqual(mask('24',2,'deleteContentBackward'),{value:'24',caret:2});
+assert.deepEqual(mask('2407/2028',2,'deleteContentBackward'),{value:'24/07/2028',caret:2});
+assert.deepEqual(mask('24/08/2028',5,'insertText'),{value:'24/08/2028',caret:6});
+assert.equal(mask('240720281',9,'insertText').value,'240720281');
+assert.equal(mask('/',1,'insertFromPaste').value,'/');
+assert.equal(mask('31/02/2028',10,'insertText').value,'31/02/2028');
+assert.deepEqual(h.stockInlineEdit(p,{expiry:mask('24072028',8,'insertFromPaste').value}),{productId:p.id,expectedRevision:2,metadata:{expiry:'2028-07-24'}});
+assert.throws(()=>h.stockInlineEdit(p,{expiry:mask('31022028',8,'insertFromPaste').value}),/Validade inválida/);
+console.log('R58_EXPIRY_MASK_UNIT=true; auto slash, numeric paste, ISO paste, caret, deletion, overflow and strict calendar validation.');
