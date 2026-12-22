@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync,readdirSync} from 'node:fs';
+import worker from './src/worker.mjs';
+import * as serverCore from './src/core.mjs';
+import {createRequire} from 'node:module';
+const browserCore=createRequire(import.meta.url)('./public/core.js');
+const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON;');
+for(const f of readdirSync('migrations').filter(x=>x.endsWith('.sql')).sort())sqlite.exec(readFileSync('migrations/'+f,'utf8'));
+const DB={prepare(q){return {bind(...a){return {run:async()=>({meta:{changes:Number(sqlite.prepare(q).run(...a).changes)}}),first:async()=>sqlite.prepare(q).get(...a)||null,all:async()=>({results:sqlite.prepare(q).all(...a)})}}}},async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(await s.run());sqlite.exec('COMMIT');return out}catch(e){sqlite.exec('ROLLBACK');throw e}}};
+const env={DB,BOOTSTRAP_SECRET:'s'.repeat(40)};let cookie='';
+async function call(path,method='GET',data,other={}){const r=await worker.fetch(new Request('https://test.example/api/'+path,{method,headers:{Origin:'https://test.example','Content-Type':'application/json',Cookie:cookie,...other},...(method==='GET'?{}:{body:JSON.stringify(data||{})})}),env);return {status:r.status,data:await r.json(),cookie:r.headers.get('Set-Cookie')}}
+async function ok(path,method='GET',data,other){const r=await call(path,method,data,other);assert.ok(r.status>=200&&r.status<300,path+': '+r.status+' '+JSON.stringify(r.data));return r.data}
+const admin={login:'admin',name:'Administrador teste',role:'Administrador',password:'senha-de-teste-123'};
+await ok('bootstrap','POST',admin,{'X-Bootstrap-Secret':env.BOOTSTRAP_SECRET});const login=await call('login','POST',admin);assert.equal(login.status,200);cookie=login.cookie.split(';')[0];
+
+const base={name:'Furosemida teste',active:'Furosemida',lab:'Laboratório teste',code:'7898148291267',lot:'LOCAL-A',expiry:'2030-01-01',popular:'no',classification:'Genérico',strength:'40 mg',form:'Comprimido',fraction:false,closed:4,open:16,openBoxes:[16],loose:0,shelf:34,strips:0,perBox:50,stripsPerPack:1,pillsPerStrip:1,min:0,target:0,reason:'Fixture R56'};
+const p=await ok('products','POST',base),other=await ok('products','POST',{...base,lot:'LOCAL-B',closed:1});
+const get=async id=>(await ok('products')).find(x=>x.id===id);
+const rows=[{kind:'closed',qty:2,place:'Próximo à parede'},{kind:'closed',qty:1,place:'Entre as fraldas'},{kind:'closed',qty:1,place:'Em cima da prateleira'},{kind:'open',qty:16,place:'Estante A'},{kind:'shelf',qty:34,place:'Balcão 2'}];
+async function request(item,batchId=crypto.randomUUID()){
+ const {capturedAt}=await ok('inventory/photo-count');
+ return {batchId,capturedAt,location:'both',scope:'all',source:'manual',purpose:'correction',confirmed:true,rows:[item]};
+}
+const edit=await request({productId:p.id,expectedRevision:p.revision,locations:rows});
+const beforeSync=(await ok('sync/status')).version;
+await ok('inventory/photo-count','POST',edit);let saved=await get(p.id);
+assert.notEqual((await ok('sync/status')).version,beforeSync);
+assert.deepEqual(saved.physicalLocations,{revision:saved.revision,rows});assert.equal(serverCore.balance(saved),250);
+assert.deepEqual(Object.fromEntries(Object.keys(p).filter(k=>k!=='revision').map(k=>[k,saved[k]])),Object.fromEntries(Object.keys(p).filter(k=>k!=='revision').map(k=>[k,p[k]])));
+assert.equal((await get(other.id)).physicalLocations,undefined);
+assert.equal((await ok('inventory/photo-count','POST',edit)).replayed,true);
+assert.equal((await get(p.id)).revision,saved.revision);
+const audit=sqlite.prepare('SELECT * FROM movements WHERE batch_id=?').get(edit.batchId);
+assert.equal(audit.quantity,0);assert.match(audit.reason,/Localização física atualizada/);
+assert.deepEqual((await ok('reports/stock')).find(x=>x.id===p.id).physicalLocations,saved.physicalLocations);
+let bad=await request({productId:p.id,expectedRevision:saved.revision,locations:[{kind:'closed',qty:5,place:'Parede'}]});
+assert.equal((await call('inventory/photo-count','POST',bad)).status,400);
+assert.equal((await get(p.id)).revision,saved.revision);
+bad=await request({productId:p.id,expectedRevision:p.revision,locations:[]});
+assert.equal((await call('inventory/photo-count','POST',bad)).status,409);
+const adminCookie=cookie,staff={login:'consulta',password:'senha-teste-consulta-123',name:'Consulta',role:'Balconista',permissions:['stock.read']};
+await ok('staff','POST',staff);cookie=(await call('login','POST',staff)).cookie.split(';')[0];
+assert.equal((await call('inventory/photo-count','POST',await Promise.resolve(edit))).status,403);assert.equal((await get(p.id)).physicalLocations.rows.length,5);cookie=adminCookie;
+await ok('movements','POST',{batchId:'physical-r56-receive',items:[{type:'receive',productId:p.id,qty:2,unit:'box',storageLocation:'Próximo à parede',reason:'Fixture'}]});
+saved=await get(p.id);assert.equal(saved.closed,6);assert.equal(saved.physicalLocations.rows[0].qty,4);assert.equal(serverCore.locationCurrent(saved),true);assert.equal(serverCore.balance(saved),350);
+await ok('movements','POST',{batchId:'physical-r56-transfer',items:[{type:'replenish',productId:p.id,qty:1,unit:'pack',reason:'Fixture'}]});
+saved=await get(p.id);assert.equal(serverCore.balance(saved),350);assert.equal(serverCore.locationCurrent(saved),false);assert.equal(saved.physicalLocations.rows[0].place,'Próximo à parede');
+const clear=await request({productId:p.id,expectedRevision:saved.revision,locations:[]});await ok('inventory/photo-count','POST',clear);saved=await get(p.id);assert.equal(saved.physicalLocations,undefined);assert.equal(serverCore.balance(saved),350);
+const create=await request({newProduct:{name:'Produto novo R56',lab:'Teste'},closed:2,locations:[{kind:'closed',qty:2,place:'Caixa azul'}]});
+await ok('inventory/photo-count','POST',create);const newP=(await ok('inventory/photo-count?batchId='+create.batchId)).products[0];assert.equal(newP.closed,2);assert.equal(newP.physicalLocations.rows[0].place,'Caixa azul');assert.equal(serverCore.locationCurrent(newP),true);
+const received=await ok('movements','POST',{batchId:'r56-label-receipt-01',labelReceipt:true,newProducts:[],items:[{type:'receive',productId:other.id,unit:'box',qty:1,storageLocation:'Acima da geladeira',receiptChannel:'commercial',reason:'Teste R56'}]});assert.equal(received.products[0].closed,2);assert.equal(received.products[0].physicalLocations.rows[0].qty,1);
+const oldSource=readFileSync('public/central.js','utf8');
+const helpers=oldSource.slice(oldSource.indexOf('function stockScopeProduct('),oldSource.indexOf('function stockVariantGroups('));
+const ui=new Function('Core','e',helpers+';return {locationParse,locationText,locationMarkup,stockInlineSafeEdit}')(browserCore,String);
+const x={...p,revision:2};const v=ui.stockInlineSafeEdit(x,{'location:closed':'2 | Próximo à parede\n2 | Entre as fraldas'});assert.equal(v.issues.length,0);assert.equal(v.item.locations.length,2);
+const partial=ui.stockInlineSafeEdit(x,{'location:closed':'5 | Parede',lot:'ALTERADO'});assert.equal(partial.issues.length,1);assert.equal(partial.item.metadata.lot,'ALTERADO');assert.equal(partial.item.locations,undefined);
+assert.equal(ui.locationText({...x,physicalLocations:{revision:1,rows}},'depot')[0],'Última localização informada — conferir após movimentação');
+assert.match(ui.locationMarkup(x,{},true),/Localização física do produto/);assert.doesNotMatch(ui.locationMarkup(x,{},false),/<textarea/);
+const match=new Function(oldSource.slice(oldSource.indexOf('function stockSearchTokens('),oldSource.indexOf('function stockSearchNear('))+';return stockSearchMatch')();assert.equal(match({...p,physicalLocations:{rows}},'entre as fraldas'),true);assert.equal(match(other,'entre as fraldas'),false);
+assert.deepEqual(browserCore.validateLocations(p,rows),serverCore.validateLocations(p,rows));
+assert.throws(()=>serverCore.validateLocations(p,[{kind:'closed',qty:2,place:'Parede'},{kind:'closed',qty:3,place:'parede'}]),/excedem/);
+console.log('R56_PHYSICAL_LOCATIONS=true; lote, múltiplos locais, recebimento, cadastro opcional, pesquisa, edição, saldo invariável, auditoria, idempotência, concorrência, permissão, relatórios e sinal de localização desatualizada.');

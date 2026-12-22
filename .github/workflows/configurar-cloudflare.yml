@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R55: descarte de leitura extra persistente, lote opcional e validade editável.
+# Homologação R56: localização física por lote, quantidades existentes, auditoria e recebimentos.
 on:
   workflow_dispatch:
   push:
@@ -84,6 +84,7 @@ jobs:
           node test-gemini-vision.mjs
           node test-gemini-sale.mjs
           node test-loose-receipt.mjs
+          node test-physical-location-r56.mjs
           node test-universal-debit.mjs
           node test-receipt-companies.cjs
           node test-receipt-company-review.mjs

@@ -69,5 +69,42 @@ function stockPackSnapshot(p){
  const packs=depot===null||shelf===null||stripsMissing||stripCount>0&&!(Number(p.stripsPerPack)>0)?null:depot+shelf+(stripCount?stripCount/Number(p.stripsPerPack):0);
  return {depot,shelf,packs};
 }
-const api={stockPackSnapshot,int,balance,conversionReady,physicalStock,validate,move,calc,shelfPolicy,latestShelfProfile,shelfConfirmed,stockUnitProfile};if(typeof module!=='undefined')module.exports=api;else root.Core=api;
+// Physical addresses are annotations of existing stock, never stock balances.
+const locationKinds={closed:'Caixas fechadas',open:'Embalagens nas caixas abertas',loose:'Embalagens fora das caixas no depósito',depotStrips:'Cartelas no depósito',shelf:'Embalagens na prateleira comercial',strips:'Cartelas na prateleira comercial'};
+function normalizeLocations(rows){
+ if(!Array.isArray(rows)||rows.length>48)throw Error('Informe até 48 localizações por lote.');
+ const out=[],seen=new Map();
+ for(const r of rows){
+  if(!r||!Object.hasOwn(locationKinds,r.kind)||typeof r.place!=='string'||!Number.isSafeInteger(r.qty)||r.qty<1||r.qty>1000000)throw Error('Localização inválida: informe local e quantidade inteira positiva.');
+  const place=r.place.trim().replace(/\s+/g,' ');if(!place||place.length>120||place.includes('|'))throw Error('Informe um local de até 120 caracteres, sem o símbolo |.');
+  const key=r.kind+'|'+place.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  if(seen.has(key)){const item=seen.get(key);item.qty+=r.qty;if(item.qty>1000000)throw Error('Quantidade por local excede o limite.');}
+  else{const item={kind:r.kind,place,qty:r.qty};seen.set(key,item);out.push(item);}
+ }
+ return out;
+}
+function validateLocations(p,rows){
+ const normalized=normalizeLocations(rows),sums={};
+ for(const r of normalized)sums[r.kind]=(sums[r.kind]||0)+r.qty;
+ for(const [k,n] of Object.entries(sums)){
+  if(p.manualUncounted?.includes(k)||p[k]==null)throw Error(locationKinds[k]+': confirme primeiro o saldo físico.');
+  if(n>p[k])throw Error(locationKinds[k]+': localizações excedem o saldo de '+p[k]+'.');
+ }
+ return normalized;
+}
+function locationCurrent(p){return !!p.physicalLocations&&Number.isSafeInteger(p.revision)&&p.physicalLocations.revision===p.revision;}
+function locationReceipt(p,after,revision,unit,qty,place){
+ if(typeof place!=='string'||!place.trim())return after.physicalLocations;
+ const kind={box:'closed',open:'open',pack:'loose',shelf:'shelf',strip:'strips',depotStrip:'depotStrips'}[unit];
+ if(!kind)throw Error('Unidade sem localização física.');
+ const added=normalizeLocations([{kind,qty,place}])[0],prior=p.physicalLocations,wasCurrent=!prior||prior.revision===revision;
+ // Current receipt adds only the quantity actually received. If previous distribution
+ // is obsolete, preserve last known places without certifying the whole lot.
+ const rows=normalizeLocations([...(prior?.rows||[]),added]);
+ if(wasCurrent){
+  try{return {revision:revision+1,rows:validateLocations(after,rows)};}catch{}
+ }
+ return {revision:null,rows};
+}
+const api={locationKinds,normalizeLocations,validateLocations,locationCurrent,locationReceipt,stockPackSnapshot,int,balance,conversionReady,physicalStock,validate,move,calc,shelfPolicy,latestShelfProfile,shelfConfirmed,stockUnitProfile};if(typeof module!=='undefined')module.exports=api;else root.Core=api;
 })(globalThis);
