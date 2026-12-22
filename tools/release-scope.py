@@ -99,6 +99,7 @@ R56_ALLOWED = set(R56_RUNTIME) | {
     ".github/workflows/configurar-cloudflare.yml", "tools/release-scope.py",
     "tools/check-fiscal-release.py", "README.md", "test-ios-pin-r7.cjs",
     "test-physical-location-r56.mjs", "test-inline-stock-browser.cjs",
+    "test-shelf-r49-browser.cjs", "test-mobile-scroll-browser.cjs",
 }
 
 def classify_r56():

@@ -10,7 +10,7 @@ const api=async(path,data)=>{if(path==='inventory/photo-count'&&data){savedPaylo
 const crypto={randomUUID:()=> 'fixture-photo-count-000000000001'};
 window.getPhotoRequests=()=>photoRequests;window.getSavedPayload=()=>savedPayload;window.failPhotoOnce=()=>{failOne=true;};
 
-`+helpers+'\n'+fs.readFileSync('public/fiscal-receiving.js','utf8').split('\n').find(l=>l.startsWith('function geminiExpiryDate('))+'\n'+manual+`
+`+helpers+'\n'+src.slice(src.indexOf('const stockInlineCounts='),src.indexOf('function stockInlineValue('))+'\n'+fs.readFileSync('public/fiscal-receiving.js','utf8').split('\n').find(l=>l.startsWith('function geminiExpiryDate('))+'\n'+manual+`
 window.openManual=manualInventoryProduct;
 `;
 const actualHtml=html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,'').replace(/<link rel="stylesheet"[^>]*>/,'<style>'+css+'</style>').replace('src="/icon-512.png"','src="data:image/png;base64,'+fs.readFileSync('public/icon-512.png').toString('base64')+'"');
@@ -33,7 +33,7 @@ async function layout(page,where){
  const browser=await (engine==='webkit'?webkit.launch():chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/chromium',args:['--no-sandbox']}));
  try{for(const width of [320,375,390,430,768]){
   const page=await browser.newPage({viewport:{width,height:844},isMobile:width<768,hasTouch:true,deviceScaleFactor:1});
-  await page.setContent(actualHtml);await page.addScriptTag({content:read('product-classification.js')});await page.addScriptTag({content:fixture});
+  await page.setContent(actualHtml);await page.addScriptTag({content:read('core.js')});await page.addScriptTag({content:read('product-classification.js')});await page.addScriptTag({content:fixture});
   await page.evaluate(()=>{for(const id of ['quick','toolbar','back','noticeBell','pharmacyName'])document.getElementById(id).hidden=false;document.getElementById('pharmacyName').textContent='Farmácia Barata do Trabalhador';document.getElementById('bell').textContent='🔔 Entradas (89) · ⚠ 1';return openManual('fixture');});
   for(const id of ['fixture',null]){
    await page.evaluate(id=>openManual(id,'Produto novo'),id);
