@@ -73,7 +73,7 @@ export async function photoInventory(req,env,s,h){
    if(x.metadata.code&&!validGTIN(x.metadata.code))fail(400,'EAN inválido; deixe em branco se desconhecido.');
    after=product({...after,...x.metadata,manualInventory:true},p.id);
    if(after.code!==p.code){try{after.popular=await classification(env,after.code,'unknown');}catch{after.popular='unknown';}}
-  }else if(x.metadata!==undefined){if(!x.productId||!x.metadata||typeof x.metadata!=='object'||Object.keys(x.metadata).some(k=>!['expiry','classification','salesUse'].includes(k)) )fail(400,'Confirme os dados editados.');after=product({...after,...(!text(x.metadata.expiry)?{manualInventory:true}:{}),expiry:text(x.metadata.expiry),classification:text(x.metadata.classification)||'Medicamento (categoria a confirmar)',salesUse:x.metadata.salesUse},p.id);}
+  }else if(x.metadata!==undefined){if(!x.productId||!x.metadata||typeof x.metadata!=='object'||Object.keys(x.metadata).some(k=>!['active','expiry','classification','salesUse'].includes(k)) )fail(400,'Confirme os dados editados.');after=product({...after,...(!text(x.metadata.expiry)?{manualInventory:true}:{}),...(Object.hasOwn(x.metadata,'active')?{active:text(x.metadata.active)}:{}),expiry:text(x.metadata.expiry),classification:text(x.metadata.classification)||'Medicamento (categoria a confirmar)',salesUse:x.metadata.salesUse},p.id);}
   if(x.transferSource!==undefined&&b.location!=='shelf')fail(400,'Transferência para exposição requer localização comercial.');
   if(x.transferFromDepot!==undefined&&(x.transferFromDepot!==true||b.location!=='shelf'||!x.productId))fail(400,'Transferência requer um produto já cadastrado na prateleira comercial.');
   if(b.location==='shelf'||joint){

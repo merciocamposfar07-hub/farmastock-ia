@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R56: localização física por lote; teste móvel valida ambos os painéis e gravação do novo endereço.
+# Homologação R57: princípio ativo separado do nome, persistência e busca em todos os fluxos de fotografia.
 on:
   workflow_dispatch:
   push:
@@ -84,6 +84,7 @@ jobs:
           node test-gemini-vision.mjs
           node test-gemini-sale.mjs
           node test-loose-receipt.mjs
+          node test-active-ingredient-r57.mjs
           node test-physical-location-r56.mjs
           node test-universal-debit.mjs
           node test-receipt-companies.cjs
@@ -250,6 +251,14 @@ jobs:
           set -euo pipefail
           "$RUNNER_TEMP/farma-icon-venv/bin/python" tools/prepare-product-photo-fixture.py "$RUNNER_TEMP/farma-product-photos"
           node test-product-photos-live.mjs "$RUNNER_TEMP/farma-product-photos/front.jpg" "$RUNNER_TEMP/farma-product-photos/bottom.jpg" "$RUNNER_TEMP/farma-product-photos/side.jpg" "$RUNNER_TEMP/farma-product-photos/barcode.jpg" "$RUNNER_TEMP/farma-product-photos/back.jpg"
+      - name: Validar nome comercial e princípio ativo no recebimento avulso com Gemini real
+        if: steps.release_scope.outputs.stock_only != 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          ffmpeg -loglevel error -f lavfi -i "color=c=0xeeeeee:s=1200x700:d=1" -vf "drawbox=x=90:y=80:w=1020:h=540:color=white:t=fill,drawbox=x=90:y=80:w=1020:h=540:color=0x163779:t=6,drawtext=text='ABERALGINA':fontsize=86:fontcolor=black:x=130:y=130,drawtext=text='dipirona monoidratada':fontsize=56:fontcolor=black:x=130:y=270,drawtext=text='500 mg/mL':fontsize=54:fontcolor=black:x=130:y=360,drawtext=text='Solucao gotas 20 mL':fontsize=45:fontcolor=black:x=130:y=450,drawtext=text='Airela':fontsize=44:fontcolor=black:x=130:y=540" -frames:v 1 -q:v 2 -y "$RUNNER_TEMP/farma-active-r57.jpg"
+          node test-active-ingredient-r57-live.mjs "$RUNNER_TEMP/farma-active-r57.jpg"
       - name: Provisionar exclusivamente D1 de homologação
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

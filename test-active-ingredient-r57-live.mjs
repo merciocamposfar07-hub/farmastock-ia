@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {geminiSalePhoto} from './src/gemini-sale-photo.mjs';
+const image={mimeType:'image/jpeg',data:readFileSync(process.argv[2]).toString('base64')};
+const result=await geminiSalePhoto(process.env,{nonConfidential:true,image},undefined,undefined,'loose-receipt');
+const norm=x=>String(x||'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase();
+const item=result.items.find(x=>/ABERALGINA/.test(norm(x.name)));
+assert.ok(item,'Nome comercial não identificado');
+assert.match(norm(item.active),/DIPIRONA\s+MONOIDRATADA/);
+assert.equal(item.quantity,1);
+console.log('R57_ACTIVE_INGREDIENT_GEMINI_LIVE=true; distinct printed brand and full active substance; synthetic package, one physical unit.');
