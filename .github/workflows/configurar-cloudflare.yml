@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R59: identificação cadastral Anvisa/CMED e LMR, sem alterar saldos; cadastro disponível sem módulo de catálogo.
+# Homologação R60: unidades distintas no cadastro manual, embalagem individual, caixa logística e cartela; sem duplicar saldo.
 on:
   workflow_dispatch:
   push:

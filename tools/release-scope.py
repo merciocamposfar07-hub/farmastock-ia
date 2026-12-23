@@ -152,7 +152,29 @@ def classify_r59():
         return all(git("rev-parse", "HEAD:" + path) == sha for path, sha in R59_RUNTIME.items())
     except (subprocess.SubprocessError, UnicodeError):
         return False
+
+# R60 is a UI-only change on the exact deployed R59 parent. The server,
+# Gemini recognition, catalogue and stock arithmetic remain identical.
+R60_BASE = "8707e1010fe7a4f67584f09220b6a35efd0ee908"
+R60_RUNTIME = {'public/central.js': 'd9613e3960a530f58fe6571189930608ffe55c6b', 'public/index.html': 'cba5baa8247de643f008798efe5a831c9f38168b', 'public/central.html': 'cba5baa8247de643f008798efe5a831c9f38168b', 'public/sw.js': '006fb2f579b1c31d9d83f02646d695cedd97461d'}
+R60_ALLOWED = set(R60_RUNTIME) | {
+    ".github/workflows/configurar-cloudflare.yml", "tools/release-scope.py",
+    "tools/check-fiscal-release.py", "README.md", "test-ios-pin-r7.cjs",
+    "test-shelf-r49-browser.cjs",
+}
+def classify_r60():
+    try:
+        subprocess.run(["git", "merge-base", "--is-ancestor", R60_BASE, "HEAD"], check=True, capture_output=True)
+        paths = set(git("diff", "--no-renames", "--name-only", "-z", R60_BASE, "HEAD").strip("\0").split("\0")) - {""}
+        if not set(R60_RUNTIME).issubset(paths) or paths - R60_ALLOWED:
+            return False
+        return all(git("rev-parse", "HEAD:" + path) == sha for path, sha in R60_RUNTIME.items())
+    except (subprocess.SubprocessError, UnicodeError):
+        return False
+
 def classify():
+    if classify_r60():
+        return True, "PATCH_R60_UNIDADES_CADASTRO_VERIFICADO: apenas interface e testes de contagem. Servidor, catálogo e Gemini R59 preservados."
     if classify_r59():
         return True, "PATCH_R59_IDENTIFICACAO_CATALOGO_VERIFICADO: reconhecimento determinístico de Anvisa/CMED/LMR e metadados; Gemini R57 preservado; regressão completa e teste R59 de dados reais obrigatórios."
     if classify_r58():
