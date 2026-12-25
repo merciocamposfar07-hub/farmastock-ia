@@ -319,6 +319,39 @@ jobs:
           npx --yes wrangler@4 d1 migrations apply farmastock-ia-real --remote --config wrangler.homologacao.toml
           npx --yes wrangler@4 d1 migrations apply farmastock-ia-teste-isolado --remote --config wrangler.homologacao.toml
           npx --yes wrangler@4 deploy --config wrangler.homologacao.toml
+      - name: Confirmar cron triggers reais na API Cloudflare (somente leitura)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          python3 - <<'PY'
+          import json, os, time, urllib.request, urllib.error
+          account = os.environ["CLOUDFLARE_ACCOUNT_ID"]
+          headers = {"Authorization": "Bearer " + os.environ["CLOUDFLARE_API_TOKEN"]}
+          def schedules(worker):
+              url = f"https://api.cloudflare.com/client/v4/accounts/{account}/workers/scripts/{worker}/schedules"
+              with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=20) as response:
+                  value = json.load(response)
+              if value.get("success") is not True:
+                  raise RuntimeError("Não foi possível verificar agendamento")
+              return {" ".join(x["cron"].lower().split()) for x in value["result"]["schedules"]}
+          expected = {"0 11 * * mon,fri", "5 11 * * mon,fri", "*/15 * * * *"}
+          for attempt in range(6):
+              actual = schedules("farmastock-ia-homologacao")
+              if actual == expected:
+                  print("FARMASTOCK_CRONS_VERIFIED=true; " + ", ".join(sorted(actual)))
+                  break
+              time.sleep(5)
+          else:
+              raise SystemExit("Cron triggers do FarmaStock divergentes: " + ", ".join(sorted(actual)))
+          try:
+              point = schedules("farmapoint")
+              print("FARMAPOINT_CRONS_PAUSED=" + str(not point).lower())
+              if point:
+                  print("::warning::Cron triggers do FarmaPoint ainda ativos; acompanhar Workers Builds.")
+          except (urllib.error.HTTPError, urllib.error.URLError, RuntimeError, KeyError):
+              print("::warning::Token de publicação não confirmou o agendamento do FarmaPoint.")
+          PY
       - name: Configurar chave de ativação inicial, se fornecida
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -408,7 +441,7 @@ jobs:
                       health=json.load(r)
                   with urllib.request.urlopen(urllib.request.Request(base+"/api/pin/status?check=r33",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
                       pin=json.load(r)
-                  if health.get("ok") is not True or health.get("revision") != "homologacao-20261130-r33" or not isinstance(pin.get("configured"),bool):
+                  if health.get("ok") is not True or health.get("revision") != "homologacao-20261130-r33" or health.get("stockAnalysisSchedule") != {"days":["MON","FRI"],"time":"08:05","timezone":"America/Recife"} or not isinstance(pin.get("configured"),bool):
                       raise ValueError("Health revision="+str(health.get("revision"))+"; pin configured boolean="+str(isinstance(pin.get("configured"),bool)))
                   with urllib.request.urlopen(urllib.request.Request(base+"/theme.css?check=navy15",headers={"User-Agent":"FarmaStock-Homologation/1.0","Cache-Control":"no-cache"}),timeout=15) as r:
                       css=r.read().decode("utf-8")
