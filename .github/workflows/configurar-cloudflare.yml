@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R60: unidades distintas no cadastro manual, embalagem individual, caixa logística e cartela; sem duplicar saldo.
+# Homologação R61: economia de D1 — análises completas seg/sex com fila Push separada; mantém R60.
 on:
   workflow_dispatch:
   push:
@@ -125,6 +125,7 @@ jobs:
           node test-count-demand.mjs
           node test-notification-inbox.mjs
           node test-stock-push-r48.mjs
+          node --test test-stock-schedule-r61.mjs
           node test-box-repurchase-r52.mjs
           node test-weekly-stock-reminder.mjs
           node test-quick-access.cjs

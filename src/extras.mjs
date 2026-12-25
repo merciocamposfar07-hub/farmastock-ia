@@ -34,6 +34,19 @@ export async function extras(req,env,s,h){const {allow,body,result,fail,stmt,tex
  return null;}
 // Real inventory only; refresh active stock episodes independently of the app or
 // Push registration every quarter hour. A failed calculation never clears alerts.
+// Dispatch existing unread/active episodes only; never aggregate products or movements.
+export async function scheduledStockDelivery(env,stamp=Date.now(),send=sendPush){
+ if(!env.VAPID_PUBLIC_KEY||!env.VAPID_PRIVATE_JWK||!env.VAPID_SUBJECT)return 0;
+ const split=env.FARMA_SPLIT_MODE==='1',db=split?env.REAL_DB:env.DB,identity=env.DB;
+ if(!db||!identity||split&&(db===env.TEST_DB||db===env.DB))return 0;
+ const permitted="SELECT id FROM staff WHERE active=1 AND EXISTS(SELECT 1 FROM json_each(staff.permissions) WHERE value='stock.read')";
+ const authorized=new Set((await identity.prepare(permitted).bind().all()).results.map(x=>x.id));
+ if(!authorized.size)return 0;
+ const staff=split?(await db.prepare(permitted).bind().all()).results.filter(x=>authorized.has(x.id)).map(x=>x.id):[...authorized];
+ if(!staff.length)return 0;
+ return deliverStockPush(env,db,identity,new Set(staff),stamp,send);
+}
+
 export async function scheduledAlerts(env,stamp=Date.now(),send=sendPush){
  const split=env.FARMA_SPLIT_MODE==='1',db=split?env.REAL_DB:env.DB,identity=env.DB;
  if(!db||!identity||split&&(db===env.TEST_DB||db===env.DB))return;

@@ -12,4 +12,4 @@ database_name = "farmastock-ia"
 database_id = "SUBSTITUIR_PELO_ID_D1"
 migrations_dir = "migrations"
 [triggers]
-crons = ["0 11 * * *", "*/10 * * * *", "*/15 * * * *"]
+crons = ["0 11 * * mon,fri", "5 11 * * mon,fri", "*/10 * * * *", "*/15 * * * *"]
