@@ -200,7 +200,7 @@ def classify_r62():
 # browser recovery must pass before publication. A separately identified live
 # Gemini check records external availability without preventing local recovery.
 R63_BASE = "b28dc7f85c65f1941208b6b6ea95e539f319e5a4"
-R63_RUNTIME = {"public/central.js":"0154927953839f3ca3aefe1949885a71069b30e7","public/index.html":"ee3deb43db0dbe4648e1a56e1d4556a74a2a7f47","public/central.html":"ee3deb43db0dbe4648e1a56e1d4556a74a2a7f47","public/sw.js":"bee93d4de830f22bb5ab4acf83ac5a8c5db7a903"}
+R63_RUNTIME = {"public/central.js":"29841b0effa7aecdec947662a01324d94c71ddef","public/index.html":"ee3deb43db0dbe4648e1a56e1d4556a74a2a7f47","public/central.html":"ee3deb43db0dbe4648e1a56e1d4556a74a2a7f47","public/sw.js":"bee93d4de830f22bb5ab4acf83ac5a8c5db7a903"}
 R63_ALLOWED = set(R63_RUNTIME) | set([".github/workflows/configurar-cloudflare.yml","tools/release-scope.py","tools/check-fiscal-release.py","test-ios-pin-r7.cjs","test-product-photo-recovery-r63.cjs","test-shelf-r49-browser.cjs"])
 def classify_r63():
     try:

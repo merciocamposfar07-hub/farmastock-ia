@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R63: recuperar metadados de fotos com OCR local + catálogo; preservar fotos e datas, sem alterar estoque.
+# Homologação R63: recuperação de fotos, aviso compatível e descarte de EAN divergente; preservar estoque.
 on:
   workflow_dispatch:
   push:

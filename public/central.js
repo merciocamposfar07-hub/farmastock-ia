@@ -1061,6 +1061,20 @@ function bindManualProductPhotos({fields,existing,p,initial=null,onExisting}){
   const different=['code','lot','strength'].some(k=>existing&&p[k]&&value(k)&&norm(p[k])!==norm(value(k)))||!!(existing&&p.name&&value('name')&&!norm(p.name).includes(norm(value('name')))&&!norm(value('name')).includes(norm(p.name)));
   if(different){status.textContent='Há identificação, dosagem ou lote diferente do cadastro selecionado. Revise as fotos antes de completar os campos; o cadastro foi preservado.';return;}
   let filled=0;const preserved=[];
+  // A prior barcode may be another presentation. A later photograph
+  // must not leave the old official EAN/metadata attached to a new identity.
+  const seed=initial?.catalog;
+  const diverges=seed?.status==='matched'&&(
+   value('code')&&receiptCommercialOrBlank(value('code'))!==seed.code||
+   value('name')&&norm(value('name'))!==norm(seed.name)||
+   value('strength')&&seed.strength&&norm(value('strength'))!==norm(seed.strength));
+  if(!existing&&diverges){
+   for(const k of ['name','active','strength','form','lab','classification','code','lot','expiry','manufacture']){
+    const el=byKey.get(k)?.el;if(!el||dirty.has(k)||el.value!==originals.get(k))continue;
+    el.value='';originals.set(k,'');
+   }
+   result.warnings=[...(result.warnings||[]),'A fotografia diverge dos dados do EAN anterior. Os dados automáticos daquele código foram removidos; confira a embalagem e leia o código correto.'];
+  }
   for(const [k,{el,label}] of byKey){
    if(conflicts.includes(k)||!Object.hasOwn(result.fields||{},k))continue;
    let v=value(k);if(v==null||v==='')continue;
@@ -1086,7 +1100,7 @@ function bindManualProductPhotos({fields,existing,p,initial=null,onExisting}){
    // unavailable or incomplete, recover observed fields locally, without saving.
    try{result=await recoverProductPhotoDraft(result,images,localOCR,t=>{if(live())status.textContent=t;});}catch(err){problem=problem||err.message;}
    if(!live())return;
-   if(!result||!Object.keys(result.fields||{}).length&&!result.mixed){failed=true;status.textContent='Não foi possível identificar dados com segurança. '+(problem?problem+' ':'')+'As fotos foram preservadas; reanalise ou fotografe também a frente.';return;}
+   if(!result||!Object.keys(result.fields||{}).length&&!result.mixed){failed=true;status.textContent='Não foi possível analisar todas as fotos com segurança. '+(problem?problem+' ':'')+'As fotos foram preservadas; reanalise ou fotografe também a frente.';return;}
    const f=result.fields||{},read=k=>f[k]?.value||'';
    if(!result.mixed&&read('name')&&(!read('active')||!FarmaProductClass.recognized(read('classification')))){
     try{const verified=await FarmaProductClass.resolveProduct({name:read('name'),code:read('code'),active:read('active'),strength:read('strength'),lab:read('lab'),classification:read('classification')},globalThis.FarmaAnvisa?.search,globalThis.FarmaAnvisa?.references);
