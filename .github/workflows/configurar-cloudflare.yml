@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R62: EAN oficial, cancelar rascunho, cadastro de éticos e margens móveis; preserva agendas R61.
+# Homologação R63: recuperar metadados de fotos com OCR local + catálogo; preservar fotos e datas, sem alterar estoque.
 on:
   workflow_dispatch:
   push:
@@ -92,6 +92,7 @@ jobs:
           node test-photo-inventory.mjs
           node test-video-inventory.mjs
           node test-product-photos.mjs
+          node test-product-photo-recovery-r63.cjs
           # Valida acessos das prateleiras, edição e transferência sem lote e baixa manual.
           node test-pharma-inventory.mjs
           # Revisao do lote opcional e excedentes: testes de inventario e recebimento acima.
@@ -159,6 +160,7 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" VISUAL_SCREENSHOTS=1 node test-inline-stock-browser.cjs
           NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" node test-ethical-shelf-browser.cjs
           NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" node test-shelf-r49-browser.cjs
+          NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" node test-product-photo-recovery-r63.cjs
           NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" CHROME_PATH="$(command -v google-chrome || command -v chromium)" VISUAL_SCREENSHOTS=1 node test-mobile-scroll-browser.cjs
           node "$RUNNER_TEMP/farma-enroll-browser/node_modules/playwright-core/cli.js" install --with-deps webkit
           NODE_PATH="$RUNNER_TEMP/farma-enroll-browser/node_modules" SCROLL_ENGINE=webkit VISUAL_SCREENSHOTS=1 node test-mobile-scroll-browser.cjs
@@ -277,6 +279,16 @@ jobs:
           set -euo pipefail
           ffmpeg -loglevel error -f lavfi -i "color=c=0xeeeeee:s=1200x700:d=1" -vf "drawbox=x=90:y=80:w=1020:h=540:color=white:t=fill,drawbox=x=90:y=80:w=1020:h=540:color=0x163779:t=6,drawtext=text='ABERALGINA':fontsize=86:fontcolor=black:x=130:y=130,drawtext=text='dipirona monoidratada':fontsize=56:fontcolor=black:x=130:y=270,drawtext=text='500 mg/mL':fontsize=54:fontcolor=black:x=130:y=360,drawtext=text='Solucao gotas 20 mL':fontsize=45:fontcolor=black:x=130:y=450,drawtext=text='Airela':fontsize=44:fontcolor=black:x=130:y=540" -frames:v 1 -q:v 2 -y "$RUNNER_TEMP/farma-active-r57.jpg"
           node test-active-ingredient-r57-live.mjs "$RUNNER_TEMP/farma-active-r57.jpg"
+
+      - name: Diagnosticar Gemini real para fotos complementares (R63, OCR local já obrigatório)
+        if: steps.release_scope.outputs.stock_only == 'true'
+        continue-on-error: true
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/farma-icon-venv/bin/python" tools/prepare-product-photo-fixture.py "$RUNNER_TEMP/farma-product-photos-r63"
+          node test-product-photos-live.mjs "$RUNNER_TEMP/farma-product-photos-r63/front.jpg" "$RUNNER_TEMP/farma-product-photos-r63/bottom.jpg" "$RUNNER_TEMP/farma-product-photos-r63/side.jpg" "$RUNNER_TEMP/farma-product-photos-r63/barcode.jpg" "$RUNNER_TEMP/farma-product-photos-r63/back.jpg"
       - name: Provisionar exclusivamente D1 de homologação
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

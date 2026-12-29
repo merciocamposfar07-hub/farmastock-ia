@@ -354,6 +354,96 @@ function productBarcodePrefill(reading,catalog,query=''){
  const manual=reading&&!reading.blocked?reading:{};
  return {name:manual.name||official.name||(/^\d+$/.test(query)?'':query),code:code||'',strength:manual.strength||official.strength||'',active:manual.active||official.active||'',lab:manual.lab||official.lab||'',form:manual.form||official.form||'',classification:manual.classification||official.classification||'',lot:manual.lot||'',expiry:manual.expiry||''};
 }
+
+// Local, evidence-based recovery for a single package. Never infers stock,
+// dates from an EAN, or a different concentration from a similarly named drug.
+const productPhotoNorm=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
+function productPhotoDate(raw){
+ const s=String(raw||'').trim().replace(/\s+/g,'').replace(/\./g,'/');
+ let m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+ if(m){const y=+m[3]+(m[3].length===2?2000:0),mo=+m[2],d=+m[1];return mo>=1&&mo<=12&&d>=1&&d<=new Date(Date.UTC(y,mo,0)).getUTCDate()?String(d).padStart(2,'0')+'/'+String(mo).padStart(2,'0')+'/'+y:'';}
+ m=s.match(/^(\d{1,2})\/(\d{2}|\d{4})$/);
+ return m&&+m[1]>=1&&+m[1]<=12?String(+m[1]).padStart(2,'0')+'/'+(+m[2]+(m[2].length===2?2000:0)):'';
+}
+async function productPhotoTextDraft(texts,search=globalThis.FarmaAnvisa?.search){
+ const values=new Map(),conflicts=new Set(),identities=[];
+ const put=(key,value,photo)=>{if(!value)return;const prev=values.get(key);if(prev&&productPhotoNorm(prev.value)!==productPhotoNorm(value)){conflicts.add(key);return;}if(prev){if(!prev.photos.includes(photo))prev.photos.push(photo);}else values.set(key,{value,photos:[photo]});};
+ for(const [i,raw] of texts.entries()){
+  const n=i+1,lines=String(raw||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean),all=lines.join(' '),normalized=productPhotoNorm(all);
+  for(const line of lines){
+   let m=line.match(/^(?:VALIDADE|VENC(?:IMENTO)?\.?|VAL\.?|V)\s*[:\-]?\s*(\d{1,2}\s*[/.]\s*\d{1,2}(?:\s*[/.]\s*\d{2,4})?|\d{1,2}\s*[/.]\s*\d{4})\s*$/i);
+   if(m)put('expiry',productPhotoDate(m[1]),n);
+   m=line.match(/^(?:FABRICA[CÇ][AÃ]O|FAB\.?|F)\s*[:\-]?\s*(\d{1,2}\s*[/.]\s*\d{1,2}(?:\s*[/.]\s*\d{2,4})?|\d{1,2}\s*[/.]\s*\d{4})\s*$/i);
+   if(m)put('manufacture',productPhotoDate(m[1]),n);
+   m=line.match(/^(?:LOTE|LOT|L)\s*[:\-]?\s*([A-Z0-9][A-Z0-9.-]{2,39})\s*$/i);
+   if(m&&/\d/.test(m[1])&&(/^(?:LOTE|LOT)\b/i.test(line)||lines.some(x=>/^(?:V|VAL|VALIDADE|F|FAB)\s*[:\-]?\s*\d{1,2}\s*[/.]/i.test(x))))put('lot',m[1].toUpperCase(),n);
+  }
+  if(typeof search!=='function')continue;
+  // A readable EAN is exact, and a printed brand line is searched verbatim.
+  // A short suffix (e.g. a presentation qualifier) is accepted for the
+  // printed name only when the official active is also literally on this face.
+  let matched=null,printed='',exactCode='';
+  for(const code of [...new Set(all.match(/(?<!\d)\d{12,14}(?!\d)/g)||[])].filter(receiptCommercialOrBlank).slice(0,3)){
+   const r=await catalogBarcodeProduct(code,search);if(r.status==='matched'){if(matched&&matched.code!==r.code){conflicts.add('code');break;}matched=r;exactCode=r.code;}
+  }
+  const candidates=lines.map(x=>x.replace(/[®™©]/g,'').trim()).filter(x=>x.length>=3&&x.length<=64&&/^[\p{L}][\p{L}\d .+()-]*$/u.test(x)&&!/\b(?:USO|VENDA|PRESCRI[CÇ][AÃ]O|CONTE[UÚ]DO|VALIDADE|LOTE|FABRICA[CÇ][AÃ]O|ACIMA|ANOS|MESES|SOLU[CÇ][AÃ]O|COMPRIMIDOS?|C[AÁ]PSULAS?|GOTAS|VIA|EST[EÉ]RIL)\b/i.test(x)).slice(0,5);
+  if(!matched)for(const line of candidates){
+   const term=productPhotoNorm(line),words=term.split(' ');if(!term||words.length>5)continue;
+   let rows=[];try{const r=await search(line,{limit:500});if(r.total<=r.rows.length)rows=r.rows.filter(x=>x[0]==='C'&&x[6]!=='Inativo'&&productPhotoNorm(x[1])===term);}catch{}
+   if(!rows.length&&words.length===2&&words[1].length<=3&&words[0].length>=3)try{
+    const r=await search(words[0],{limit:500}),percent=all.match(/\b(\d+(?:[,.]\d+)?)\s*%/),dose=all.match(/\b(\d+(?:[,.]\d+)?)\s*(mg|mcg|g|ui)\b(?:\s*\/\s*(ml|g)\b)?/i);
+    const liquid=/\b(?:solu[cç][aã]o|suspens[aã]o)\b/i.test(all);
+    const sameStrength=x=>{const z=String(x[7]||'').match(/^\s*(\d+(?:[,.]\d+)?)\s*(mg|mcg|g|ui)\b(?:\s*\/\s*(ml|g)\b)?/i);if(!z)return false;const num=v=>Number(v.replace(',','.'));return dose?num(dose[1])===num(z[1])&&dose[2].toLowerCase()===z[2].toLowerCase()&&(dose[3]||'').toLowerCase()===(z[3]||'').toLowerCase():!!(percent&&liquid&&z[2].toLowerCase()==='mg'&&z[3]?.toLowerCase()==='ml'&&Math.abs(num(percent[1])*10-num(z[1]))<1e-9);};
+    if(r.total<=r.rows.length)rows=r.rows.filter(x=>x[0]==='C'&&x[6]!=='Inativo'&&productPhotoNorm(x[1])===words[0]&&(' '+normalized+' ').includes(' '+productPhotoNorm(x[2])+' ')&&sameStrength(x));
+   }catch{}
+   if(!rows.length)continue;
+   const shared=index=>{const a=[...new Set(rows.map(x=>productPhotoNorm(x[index])))];return a.length===1&&a[0]?String(rows[0][index]||''):'';};
+   const active=shared(2),lab=shared(3),classes=[...new Set(rows.map(FarmaProductClass.fromCatalog))];
+   if(!active)continue;
+   printed=line;matched={name:line,active,lab,classification:classes.length===1&&FarmaProductClass.recognized(classes[0])?classes[0]:''};break;
+  }
+  if(!matched)continue;
+  const name=printed||matched.name;identities.push(productPhotoNorm(name));put('name',name,n);put('active',matched.active,n);put('lab',matched.lab,n);put('classification',matched.classification,n);
+  if(exactCode){put('code',exactCode,n);put('strength',matched.strength,n);put('form',matched.form,n);}
+  else{
+   const strengths=[...new Set(all.match(/\b\d+(?:[,.]\d+)?\s*(?:%|(?:mg|mcg|g|ui)\b(?:\s*\/\s*(?:\d+\s*)?(?:ml|g)\b)?)/gi)||[])];
+   if(strengths.length===1)put('strength',strengths[0],n);
+   const form=all.match(/\b(?:solu[cç][aã]o(?:\s+(?:oft[aá]lmica|oral|nasal|t[oó]pica))?(?:\s+est[eé]ril)?|suspens[aã]o(?:\s+oral)?|creme|pomada|gel|xarope|spray|comprimidos?|c[aá]psulas?|gotas)\b/i);
+   const volume=all.match(/\b(?:conte[uú]do\s*[:\-]?\s*)?(\d+(?:[,.]\d+)?\s*m[lL])\b/i),packed=all.match(/\b(\d+\s+(?:comprimidos|c[aá]psulas|doses))\b/i);
+   if(form)put('form',[form[0],packed?.[1]||volume?.[1]].filter(Boolean).join(' · '),n);
+  }
+ }
+ const mixed=new Set(identities).size>1||conflicts.has('code')||conflicts.has('name')||conflicts.has('lot')||conflicts.has('expiry');
+ return {mixed,fields:mixed?{}:Object.fromEntries([...values].filter(([k])=>!conflicts.has(k))),conflicts:[...conflicts],warnings:['Recuperação por OCR local e catálogo oficial; confira os dados da embalagem.']};
+}
+function mergeProductPhotoDraft(primary,local){
+ if(!primary)return local;if(primary.mixed||local.mixed)return primary.mixed?primary:local;
+ const conflicts=new Set([...(primary.conflicts||[]),...(local.conflicts||[])]),fields={...primary.fields};
+ if(fields.name?.value&&local.fields?.name?.value&&productPhotoNorm(fields.name.value)!==productPhotoNorm(local.fields.name.value))return {...primary,warnings:[...(primary.warnings||[]),'OCR encontrou outro nome. Confira a identidade antes de salvar.']};
+ for(const [key,value] of Object.entries(local.fields||{})){
+  if(conflicts.has(key))continue;
+  if(!fields[key]?.value)fields[key]=value;
+  else if(['code','lot','expiry'].includes(key)&&productPhotoNorm(key==='expiry'?geminiExpiryDate(fields[key].value):fields[key].value)!==productPhotoNorm(key==='expiry'?geminiExpiryDate(value.value):value.value)){conflicts.add(key);}
+ }
+ for(const key of conflicts)delete fields[key];
+ return {...primary,fields,conflicts:[...conflicts],warnings:[...(primary.warnings||[]),...(local.warnings||[])]};
+}
+async function recoverProductPhotoDraft(primary,images,cache,progress,readText=typeof readLabel==='function'?readLabel:null){
+ if(primary?.mixed||!readText)return primary;
+ const missing=k=>!primary?.fields?.[k]?.value;
+ if(primary&&!missing('name')&&!missing('active')&&!missing('strength')&&!missing('form')&&!missing('lab')&&(images.length<2||(!missing('lot')&&!missing('expiry'))))return primary;
+ const texts=[];
+ for(const [i,im] of images.entries()){
+  if(!cache.has(im.data)){
+   progress('OCR local: lendo foto '+(i+1)+' de '+images.length+'…');
+   try{cache.set(im.data,await readText('data:'+im.mimeType+';base64,'+im.data,{psm:11}));}catch{cache.set(im.data,'');}
+  }
+  texts.push(cache.get(im.data));
+ }
+ if(!texts.some(Boolean))return primary;
+ return mergeProductPhotoDraft(primary,await productPhotoTextDraft(texts));
+}
+
 function ethicalShelfCandidates(products,reading,ethicalOnly=true){
  if(!reading||reading.blocked)return [];
  const pool=ethicalOnly?ethicalShelfProducts(products):products,norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase(),r=reading;
@@ -436,7 +526,7 @@ async function ethicalShelfView(){
   }catch(err){stop();if(live())status(err.message+' A pesquisa manual permanece disponível.');}finally{startingScan=false;if(live())$('ethScan').disabled=busy;}
  });
  $('ethSearch').oninput=()=>{if(busy)return;stop();$('ethScanArea').innerHTML='';if(reading||images.length)clearReading();clearTimeout(catalogDelay);limit=20;draw();const q=val('ethSearch').trim();if(receiptCommercialOrBlank(q))catalogDelay=setTimeout(()=>{if(live()&&!busy&&val('ethSearch').trim()===q)setBarcode(q);},300);};
- if(canRegister)bind('ethNew',()=>{if(busy||startingScan)return;if(photoGroups.length>1)throw Error('Para cadastrar um produto novo, identifique uma embalagem por vez.');const q=val('ethSearch').trim(),prefill=productBarcodePrefill(reading,catalog,q),draft={prefill,catalog,images:photoGroups.length===1?photoGroups[0].photos.map(n=>images[n-1]):images.slice(),analysis};return navOpen(()=>manualInventoryProduct(null,prefill.name,draft,'shelf'));});
+ if(canRegister)bind('ethNew',()=>{if(busy||startingScan)return;if(photoGroups.length>1)throw Error('Para cadastrar um produto novo, identifique uma embalagem por vez.');const q=val('ethSearch').trim(),prefill=productBarcodePrefill(reading,catalog,q),draft={prefill,catalog,images:images.slice(),analysis,reanalyze:images.length>0&&(!analysis||unassigned.length>0||!!reading?.blocked),ethical:true};return navOpen(()=>manualInventoryProduct(null,prefill.name,draft,'shelf'));});
  bind('ethAllPdf',()=>exportSelectedStock(state(),'Prateleira de Éticos','pdf','all'));bind('ethAllExcel',()=>exportSelectedStock(state(),'Prateleira de Éticos','xlsx','all'));
  await refresh();if(!live())return;syncDraw=draw;paintPhotos();draw();
 }
@@ -956,7 +1046,7 @@ function manualProductPhotoMarkup(){return '<section class="manual-photo-panel">
 function bindManualProductPhotos({fields,existing,p,initial=null,onExisting}){
  const status=$('mcPhotoStatus'),save=$('mcSave'),list=$('mcPhotoList'),camera=$('mcPhotoCamera'),attach=$('mcPhotoAttach'),retry=$('mcPhotoRetry'),matches=$('mcPhotoMatches'),metadata=[...fields,['classification','Classificação farmacêutica']],byKey=new Map(metadata.map(([k,label])=>[k,{el:$('mcMeta'+k),label}]));
  const originals=new Map([...byKey].map(([k,x])=>[k,x.el.value])),dirty=new Set(),written=new Map();
- let images=initial?.images?.slice()||[],analysis=initial?.analysis||null,busy=false,consent=!!initial?.images?.length,failed=false;
+ let images=initial?.images?.slice()||[],analysis=initial?.analysis||null,busy=false,consent=!!initial?.images?.length,failed=false;const localOCR=new Map();
  const live=()=>$('mcPhotoStatus')===status;
  const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
  for(const [k,{el}] of byKey){el.addEventListener('input',()=>dirty.add(k));el.addEventListener('change',()=>dirty.add(k));}
@@ -990,14 +1080,36 @@ function bindManualProductPhotos({fields,existing,p,initial=null,onExisting}){
    for(const hit of hits.slice(0,5)){const b=document.createElement('button');b.type='button';b.className='secondary wide';b.textContent='Usar cadastro existente: '+[hit.name,hit.strength,'lote '+hit.lot].filter(Boolean).join(' · ');b.onclick=()=>{if(!busy&&!save.disabled)onExisting(hit.id,{images:images.slice(),analysis,counts:Object.fromEntries(['mcQuantity','mcStrips','mcClosed','mcOpen','mcLoose','mcDepotStrips','mcShelfOpened','mcOpenBoxes'].map(id=>[id,$(id)?.value||'']))});};matches.append(b);}
   }
  }
- async function recognize(){if(busy||!live())return;failed=false;if(!images.length){apply(null);paint();return;}busy=true;paint();status.textContent='Gemini: analisando em conjunto '+images.length+' foto(s)…';try{const result=await api('vision/product-metadata',{nonConfidential:true,images});if(live())apply(result);}catch(err){if(live()){failed=true;status.textContent='Não foi possível analisar todas as fotos: '+err.message+'. As fotos e os campos foram preservados. Reanalise ou continue manualmente.';}}finally{busy=false;if(live())paint();}}
+ async function recognize(){if(busy||!live())return;failed=false;if(!images.length){apply(null);paint();return;}busy=true;paint();status.textContent='Analisando em conjunto '+images.length+' foto(s)…';
+  try{let result=null,problem='';try{result=await api('vision/product-metadata',{nonConfidential:true,images});}catch(err){problem=err.message;}if(!live())return;
+   // The actual manual draft is the single-product scope. If Gemini is
+   // unavailable or incomplete, recover observed fields locally, without saving.
+   try{result=await recoverProductPhotoDraft(result,images,localOCR,t=>{if(live())status.textContent=t;});}catch(err){problem=problem||err.message;}
+   if(!live())return;
+   if(!result||!Object.keys(result.fields||{}).length&&!result.mixed){failed=true;status.textContent='Não foi possível identificar dados com segurança. '+(problem?problem+' ':'')+'As fotos foram preservadas; reanalise ou fotografe também a frente.';return;}
+   const f=result.fields||{},read=k=>f[k]?.value||'';
+   if(!result.mixed&&read('name')&&(!read('active')||!FarmaProductClass.recognized(read('classification')))){
+    try{const verified=await FarmaProductClass.resolveProduct({name:read('name'),code:read('code'),active:read('active'),strength:read('strength'),lab:read('lab'),classification:read('classification')},globalThis.FarmaAnvisa?.search,globalThis.FarmaAnvisa?.references);
+     if(!live())return;const changes=FarmaProductClass.completion({active:read('active'),classification:read('classification')},verified);
+     // Literal printed name + substance + concentration may identify a
+     // catalogue record whose brand has a short printed variant suffix.
+     if(read('active')&&!FarmaProductClass.recognized(read('classification'))&&!changes.classification){
+      const corroborated=await productPhotoTextDraft([[read('name'),read('active'),read('strength'),read('form'),read('lab')].join('\n')]);
+      if(!live())return;if(!corroborated.mixed&&productPhotoNorm(corroborated.fields?.name?.value)===productPhotoNorm(read('name'))&&productPhotoNorm(corroborated.fields?.active?.value)===productPhotoNorm(read('active'))&&FarmaProductClass.recognized(corroborated.fields?.classification?.value))changes.classification=corroborated.fields.classification.value;
+     }
+     for(const [k,v] of Object.entries(changes))if(!(result.conflicts||[]).includes(k))f[k]={value:v,photos:f.name.photos||[],source:verified.source};
+     if(Object.keys(changes).length)result.warnings=[...(result.warnings||[]),'Princípio ativo/classificação complementados pelo catálogo oficial.'];
+    }catch{}
+   }
+   apply(result);if(problem||!read('name')){failed=true;status.textContent+=' '+(problem?'Gemini indisponível; recuperação local realizada.':'Fotografe também a frente da embalagem.');}
+  }finally{busy=false;if(live())paint();}}
  async function addFiles(files){if(busy||save.disabled||!files.length||!live())return;if(!consent){consent=confirm('Confirme que as fotos contêm somente a embalagem do produto, sem pessoas, receitas ou dados confidenciais.');if(!consent)return;}busy=true;paint();let added=0,skipped=0;const errors=[];
   for(const file of files){if(images.length>=8){skipped++;continue;}try{status.textContent='Preparando foto '+(images.length+1)+'…';const data=await geminiPrepareImage(file);if(!live())return;if(images.some(im=>im.data===data)){skipped++;continue;}images.push({mimeType:'image/jpeg',data});added++;}catch(err){errors.push(err.message);}}
   busy=false;if(!live())return;paint();if(added)await recognize();if(live()&&(skipped||errors.length))status.textContent+=' '+(skipped?skipped+' foto(s) repetida(s) ou acima do limite de 8 ignorada(s). ':'')+errors.join(' · ');
  }
- camera.onclick=()=>{if(!busy&&!save.disabled)$('mcPhotoCapture').click();};attach.onclick=()=>{if(!busy&&!save.disabled)$('mcPhotoFiles').click();};retry.onclick=()=>{if(!save.disabled)void recognize();};
+ camera.onclick=()=>{if(!busy&&!save.disabled)$('mcPhotoCapture').click();};attach.onclick=()=>{if(!busy&&!save.disabled)$('mcPhotoFiles').click();};retry.onclick=()=>{if(!save.disabled){for(const [k,v] of localOCR)if(!v)localOCR.delete(k);void recognize();}};
  for(const id of ['mcPhotoCapture','mcPhotoFiles'])$(id).onchange=ev=>{const files=Array.from(ev.target.files||[]);ev.target.value='';void addFiles(files);};
- paint();if(analysis)apply(analysis);
+ paint();if(analysis)apply(analysis);if(images.length&&(initial?.reanalyze||!analysis))void recognize();
  return {isBusy:()=>busy};
 }
 
@@ -1012,7 +1124,7 @@ async function manualInventoryProduct(id,name='',photoDraft=null,area=null){
  const metadataFields=fields.filter(([k])=>k!=='perBox').map(([k,label,kind='text'])=>field('mcMeta'+k,label,k==='expiry'?manualExpiryText(p[k]):p[k]??'',kind,k==='expiry'?'inputmode="numeric" placeholder="DD/MM/AAAA" autocomplete="off"':kind==='number'?'min="0" max="1000000" step="1" inputmode="numeric"':k==='code'?'inputmode="numeric" autocomplete="off"':'')+(k==='code'?'<button type="button" id="mcLookupEAN" class="secondary wide">Consultar código de barras</button><p id="mcEANStatus" role="status" aria-live="polite"></p>':'')).join('')+sel('mcMetaclassification','Classificação farmacêutica',[['','Não informada'],...receiptClassOptions(p.classification||'').filter(([k])=>k)],p.classification||'')+sel('mcMetasalesUse','Modalidade (opcional)',[['','Não informada'],['commercial','Comercial'],['popular','Farmácia Popular'],['both','Ambas']],p.salesUse||'')+'<label class="check">Apresentação confirmada para fracionamento<input id="mcMetafraction" type="checkbox" '+(p.fraction?'checked':'')+'></label>';
  const depotFields='<p>Caixa grande do fornecedor não é a embalagem individual do medicamento. Conte as embalagens somente uma vez.</p>'+counts.slice(2,3).map(numberField).join('')+field('mcMetaperBox','Embalagens individuais por caixa grande',p.perBox??'','number','min="0" max="1000000" step="1" inputmode="numeric"')+counts.slice(3).map(numberField).join('')+field('mcOpenBoxes','Embalagens restantes em cada caixa grande aberta (opcional, ex.: 5, 8)','','text','placeholder="'+e(p.openBoxes?.join(', ')||'A conferir')+'"');
  const depotSection=area==='shelf'?'<details id="mcDepotCounts" '+(photoDraft?.counts&&['mcClosed','mcOpen','mcLoose','mcDepotStrips'].some(k=>photoDraft.counts[k]!==undefined&&photoDraft.counts[k]!=='')?'open':'')+'><summary>Informar também o estoque do depósito (opcional)</summary>'+depotFields+'</details>':'<section><h3>Prateleira de estoque (depósito)</h3>'+depotFields+'</section>';
- render('<h2>'+e(p.name||'Novo produto')+'</h2>'+(area?'<p class="ok">'+e(area==='shelf'?'Cadastro na prateleira comercial':'Cadastro na prateleira do estoque')+'</p>':'')+'<button type="button" id="mcCancelTop" class="secondary wide">'+(existing?'Cancelar edição':'Cancelar cadastro')+'</button>'+manualProductPhotoMarkup()+'<p>Informe o total físico. Campo vazio mantém o saldo anterior; zero confirma ausência. Não conte cartelas dentro de embalagens individuais fechadas. Na prateleira comercial, cada caixinha do medicamento corresponde a uma embalagem.</p>'+(area==='depot-loose'?'':'<section><h3>Prateleira comercial</h3>'+counts.slice(0,2).map(numberField).join('')+field('mcShelfOpened','Quantidade física de embalagens comerciais abertas (opcional)','','number','min="0" step="1" placeholder="'+e(p.shelfOpenPacks??'A conferir')+'"')+'</section>')+(area==='shelf'&&!existing?'<label class="check">Confirmei que não há embalagens deste lote no depósito<input type="checkbox" id="mcDepotAbsent"></label>':'')+depotSection+'<details id="mcMetaDetails" '+(!existing?'open':'')+'><summary>Editar dados do produto (opcionais, exceto nome)</summary>'+metadataFields+'</details>'+locationMarkup(p,{},true,'data-manual-location','mcLoc-')+'<p class="muted">Dados desconhecidos podem ficar vazios. Para transferir sem alterar o saldo geral, use Transferir entre prateleiras.</p><button id="mcSave" class="wide">Salvar conferência</button><button type="button" id="mcCancel" class="secondary wide">'+(existing?'Cancelar edição':'Cancelar cadastro')+'</button>');
+ render('<h2>'+e(p.name||'Novo produto')+'</h2>'+(area?'<p class="ok">'+e(area==='shelf'?(photoDraft?.ethical?'Cadastro iniciado na Prateleira de Éticos':'Cadastro na prateleira comercial'):'Cadastro na prateleira do estoque')+'</p>':'')+'<button type="button" id="mcCancelTop" class="secondary wide">'+(existing?'Cancelar edição':'Cancelar cadastro')+'</button>'+manualProductPhotoMarkup()+(!existing?'<details id="mcMetaDetails" '+(!existing?'open':'')+'><summary>Editar dados do produto (opcionais, exceto nome)</summary>'+metadataFields+'</details>':'')+'<p>Informe o total físico. Campo vazio mantém o saldo anterior; zero confirma ausência. Não conte cartelas dentro de embalagens individuais fechadas. Na prateleira comercial, cada caixinha do medicamento corresponde a uma embalagem.</p>'+(area==='depot-loose'?'':'<section><h3>Prateleira comercial</h3>'+counts.slice(0,2).map(numberField).join('')+field('mcShelfOpened','Quantidade física de embalagens comerciais abertas (opcional)','','number','min="0" step="1" placeholder="'+e(p.shelfOpenPacks??'A conferir')+'"')+'</section>')+(area==='shelf'&&!existing?'<label class="check">Confirmei que não há embalagens deste lote no depósito<input type="checkbox" id="mcDepotAbsent"></label>':'')+depotSection+(existing?'<details id="mcMetaDetails" '+(!existing?'open':'')+'><summary>Editar dados do produto (opcionais, exceto nome)</summary>'+metadataFields+'</details>':'')+locationMarkup(p,{},true,'data-manual-location','mcLoc-')+'<p class="muted">Dados desconhecidos podem ficar vazios. Para transferir sem alterar o saldo geral, use Transferir entre prateleiras.</p><button id="mcSave" class="wide">Salvar conferência</button><button type="button" id="mcCancel" class="secondary wide">'+(existing?'Cancelar edição':'Cancelar cadastro')+'</button>');
  $('view').querySelectorAll('[data-manual-step]').forEach(b=>b.onclick=()=>{const input=$(b.dataset.manualStep),entry=counts.find(x=>x[0]===input.id),prior=p.manualUncounted?.includes(entry[3])?0:p[entry[3]]??0;input.value=String(Math.max(0,Math.min(100000,(input.value===''?prior:Number(input.value))+Number(b.dataset.delta))));});
  if(photoDraft?.counts)for(const [key,value] of Object.entries(photoDraft.counts))if($(key))$(key).value=value;
  let locationTouched=false;for(const el of $('view').querySelectorAll('[data-manual-location]'))el.addEventListener('input',()=>{locationTouched=true;});
@@ -1161,7 +1273,7 @@ function bindShelfLookup(area){
  $('shelfSearch').oninput=()=>{if(busy)return;stop();$('shelfScanArea').innerHTML='';if(reading||images.length)clear();clearTimeout(catalogDelay);limit=20;draw();const q=val('shelfSearch').trim();if(receiptCommercialOrBlank(q))catalogDelay=setTimeout(()=>{if(live()&&val('shelfSearch').trim()===q&&!busy)setBarcode(q);},300);};
  if($('countPhotoNew'))bind('countPhotoNew',()=>{
   if(busy||starting)return;if(groups.length>1)return reviewGroups();const query=val('shelfSearch').trim(),prefill=productBarcodePrefill(reading,catalog,query);
-  const draft={images:groups.length===1?groups[0].photos.map(n=>images[n-1]):images.slice(),analysis,prefill,catalog};return navOpen(()=>manualInventoryProduct(null,prefill.name,draft,area));
+  const draft={images:images.slice(),analysis,prefill,catalog,reanalyze:images.length>0&&(!analysis||unassigned.length>0||!!reading?.blocked)};return navOpen(()=>manualInventoryProduct(null,prefill.name,draft,area));
  });
  syncDraw=draw;paint();draw();
 }

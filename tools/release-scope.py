@@ -194,7 +194,27 @@ def classify_r62():
     except (subprocess.SubprocessError, UnicodeError):
         return False
 
+
+# R63 adds a client-side recovery path; server Gemini prompt, API model, D1,
+# catalogue and schedules are unchanged from R62. Actual local Tesseract and
+# browser recovery must pass before publication. A separately identified live
+# Gemini check records external availability without preventing local recovery.
+R63_BASE = "b28dc7f85c65f1941208b6b6ea95e539f319e5a4"
+R63_RUNTIME = {"public/central.js":"0154927953839f3ca3aefe1949885a71069b30e7","public/index.html":"ee3deb43db0dbe4648e1a56e1d4556a74a2a7f47","public/central.html":"ee3deb43db0dbe4648e1a56e1d4556a74a2a7f47","public/sw.js":"bee93d4de830f22bb5ab4acf83ac5a8c5db7a903"}
+R63_ALLOWED = set(R63_RUNTIME) | set([".github/workflows/configurar-cloudflare.yml","tools/release-scope.py","tools/check-fiscal-release.py","test-ios-pin-r7.cjs","test-product-photo-recovery-r63.cjs","test-shelf-r49-browser.cjs"])
+def classify_r63():
+    try:
+        subprocess.run(["git", "merge-base", "--is-ancestor", R63_BASE, "HEAD"], check=True, capture_output=True)
+        paths = set(git("diff", "--no-renames", "--name-only", "-z", R63_BASE, "HEAD").strip("\0").split("\0")) - {""}
+        if not set(R63_RUNTIME).issubset(paths) or paths - R63_ALLOWED:
+            return False
+        return all(git("rev-parse", "HEAD:" + path) == sha for path, sha in R63_RUNTIME.items())
+    except (subprocess.SubprocessError, UnicodeError):
+        return False
+
 def classify():
+    if classify_r63():
+        return True, "PATCH_R63_RECUPERACAO_FOTOS: OCR local real e integração browser obrigatórios; diagnóstico Gemini real separado; servidor, catálogo e agendas preservados."
     if classify_r62():
         return True, "PATCH_R62_EAN_CANCEL_MOBILE_VERIFICADO: UI e regressões, servidor e agendas R61, catálogo e Gemini inalterados."
     if classify_r60():
