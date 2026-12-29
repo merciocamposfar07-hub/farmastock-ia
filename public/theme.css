@@ -301,3 +301,17 @@ video{background:#14273a}
 #view .ethical-product .stock-overall strong{font-size:1.5rem;color:var(--fs-action-outline)}
 #view #ethScanArea video{width:100%;max-height:38vh;object-fit:contain}
 #view #ethPhotos .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr))}
+
+/* R62 — controls fit the actual content column, including native iOS fields. */
+@media screen {
+ #view :is(details,section,fieldset,form,.panel,.manual-photo-panel){box-sizing:border-box;max-width:100%;min-width:0}
+ #view :is(input,select,textarea):not([type=checkbox]):not([type=radio]):not([type=range]){box-sizing:border-box;min-width:0;max-width:100%;max-inline-size:100%}
+ #view input:is([type=date],[type=month],[type=datetime-local]){-webkit-appearance:none;appearance:none;display:block;width:100%;inline-size:100%;min-inline-size:0;max-inline-size:100%;overflow:hidden}
+ #view input::-webkit-date-and-time-value,#view input::-webkit-datetime-edit{min-width:0;max-width:100%;overflow:hidden;text-align:left}
+ #view #mcMetaDetails>input,#view #mcMetaDetails>select,#view #mcDepotCounts>input{display:block;width:100%;inline-size:100%;min-inline-size:0;max-inline-size:100%}
+ #view #mcMetaDetails,#view #mcDepotCounts{overflow-wrap:anywhere}
+ #view .grid>*{min-width:0;max-width:100%}
+ #view video{display:block;max-width:100%;width:100%;object-fit:contain}
+ #view #mcCancelTop,#view #mcCancel,#view #mcLookupEAN,#view #ethNew{display:block;width:100%;max-width:100%;margin:8px 0;white-space:normal;overflow-wrap:anywhere}
+ #view #mcEANStatus{overflow-wrap:anywhere;word-break:normal}
+}

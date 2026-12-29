@@ -1,31 +1,32 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),{chromium,webkit}=require('playwright-core');
 const read=p=>fs.readFileSync('public/'+p,'utf8'),src=read('central.js'),css=read('theme.css'),html=read('central.html');
 const helpers=src.split('\n').filter(l=>/^const (field|sel)=/.test(l)).join('\n');
+const catalogHelpers=src.slice(src.indexOf('async function catalogBarcodeProduct('),src.indexOf('function ethicalShelfCandidates('));
 const manual=src.slice(src.indexOf('function manualInventoryNew('),src.indexOf('async function photoInventoryView('));
 const fixture=`
-const $=id=>document.getElementById(id),e=x=>String(x??''),val=id=>$(id).value;
+const $=id=>document.getElementById(id),e=x=>String(x??''),val=id=>$(id).value;let viewVersion=0;
 const db={products:[{id:'fixture',name:'Produto de teste com descrição longa',strength:'500 mg',form:'Comprimidos revestidos',lab:'Laboratório de teste',active:'Substância de teste',expiry:'2027-08-31',lot:'LOTE123',shelf:5,closed:1,perBox:10,open:2,loose:3,depotStrips:0,classification:'Genérico'}]};
 let savedPayload=null,photoRequests=[],failOne=false;
-const api=async(path,data)=>{if(path==='inventory/photo-count'&&data){savedPayload=data;return {ok:true};}if(path==='vision/product-metadata'){photoRequests.push(data.images.length);if(failOne){failOne=false;throw Error('Falha simulada');}const fields={};for(const [i,im] of data.images.entries()){const face=atob(im.data).trim(),f=(k,value)=>fields[k]={value,photos:[i+1]};if(face==='front'){f('name','ANLO TESTE');f('strength','5 mg');f('form','30 comprimidos');f('active','Anlodipino');}if(face==='bottom'){f('lot','AT123');f('expiry','08/2028');}if(face==='side'){f('lab','Laboratório Teste');f('classification','Genérico');}if(face==='back')f('code','7891721201806');if(face==='extra')f('manufacture','08/2026');if(face==='mixed')return {mixed:true,fields:{},conflicts:[],warnings:[]};}return {mixed:false,fields,conflicts:[],warnings:[]};}return {capturedAt:'2026-12-17T15:00:00Z'};},refresh=async()=>{},render=html=>{$('view').innerHTML=html},bind=(id,fn)=>{$(id).onclick=fn},receiptClassOptions=()=>[['Genérico','Genérico'],['Referência','Referência']],receiptCommercialOrBlank=v=>v,geminiPrepareImage=async f=>btoa(await f.text()),verifyInventorySave=async()=>[{name:'ANLO TESTE'}],navBack=async()=>{},notify=()=>{},pollStock=()=>{};
+const api=async(path,data)=>{if(path==='inventory/photo-count'&&data){savedPayload=data;return {ok:true};}if(path==='vision/product-metadata'){photoRequests.push(data.images.length);if(failOne){failOne=false;throw Error('Falha simulada');}const fields={};for(const [i,im] of data.images.entries()){const face=atob(im.data).trim(),f=(k,value)=>fields[k]={value,photos:[i+1]};if(face==='front'){f('name','ANLO TESTE');f('strength','5 mg');f('form','30 comprimidos');f('active','Anlodipino');}if(face==='bottom'){f('lot','AT123');f('expiry','08/2028');}if(face==='side'){f('lab','Laboratório Teste');f('classification','Genérico');}if(face==='back')f('code','7891721201806');if(face==='extra')f('manufacture','08/2026');if(face==='mixed')return {mixed:true,fields:{},conflicts:[],warnings:[]};}return {mixed:false,fields,conflicts:[],warnings:[]};}return {capturedAt:'2026-12-17T15:00:00Z'};},refresh=async()=>{},render=html=>{viewVersion++;$('view').innerHTML=html},bind=(id,fn)=>{$(id).onclick=fn},receiptClassOptions=()=>[['Genérico','Genérico'],['Referência','Referência']],receiptCommercialOrBlank=v=>v,geminiPrepareImage=async f=>btoa(await f.text()),verifyInventorySave=async()=>[{name:'ANLO TESTE'}],navBack=async()=>{},notify=()=>{},pollStock=()=>{};
 const crypto={randomUUID:()=> 'fixture-photo-count-000000000001'};
 window.getPhotoRequests=()=>photoRequests;window.getSavedPayload=()=>savedPayload;window.failPhotoOnce=()=>{failOne=true;};
 
-`+helpers+'\n'+src.slice(src.indexOf('const stockInlineCounts='),src.indexOf('function stockInlineValue('))+'\n'+fs.readFileSync('public/fiscal-receiving.js','utf8').split('\n').find(l=>l.startsWith('function geminiExpiryDate('))+'\n'+manual+`
+`+helpers+'\n'+src.slice(src.indexOf('const stockInlineCounts='),src.indexOf('function stockInlineValue('))+'\n'+fs.readFileSync('public/fiscal-receiving.js','utf8').split('\n').find(l=>l.startsWith('function geminiExpiryDate('))+'\n'+catalogHelpers+'\n'+manual+`
 window.openManual=manualInventoryProduct;
 `;
 const actualHtml=html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,'').replace(/<link rel="stylesheet"[^>]*>/,'<style>'+css+'</style>').replace('src="/icon-512.png"','src="data:image/png;base64,'+fs.readFileSync('public/icon-512.png').toString('base64')+'"');
 async function layout(page,where){
  const m=await page.evaluate(()=>{
-  const main=document.querySelector('main'),view=document.querySelector('#view'),dock=document.querySelector('#quick'),r=main.getBoundingClientRect();
+  const main=document.querySelector('main'),view=document.querySelector('#view'),dock=document.querySelector('#quick'),r=main.getBoundingClientRect(),vr=view.getBoundingClientRect();
   const controls=[...view.querySelectorAll('input,button,select,summary,textarea')].filter(el=>el.getClientRects().length).map(el=>{const a=el.getBoundingClientRect();return {id:el.id||el.textContent,left:a.left,right:a.right,width:a.width,height:a.height}});
-  return {width:innerWidth,viewport:document.documentElement.clientWidth,mainLeft:r.left,mainRight:r.right,client:main.clientWidth,scrollWidth:main.scrollWidth,x:main.scrollLeft,rootX:scrollX,bodyWidth:document.body.scrollWidth,dockLeft:dock.getBoundingClientRect().left,dockRight:dock.getBoundingClientRect().right,mainBottom:r.bottom,dockTop:dock.getBoundingClientRect().top,overflowX:getComputedStyle(main).overflowX,controls};
+  return {width:innerWidth,viewport:document.documentElement.clientWidth,mainLeft:r.left,mainRight:r.right,viewLeft:vr.left,viewRight:vr.right,client:main.clientWidth,scrollWidth:main.scrollWidth,x:main.scrollLeft,rootX:scrollX,bodyWidth:document.body.scrollWidth,dockLeft:dock.getBoundingClientRect().left,dockRight:dock.getBoundingClientRect().right,mainBottom:r.bottom,dockTop:dock.getBoundingClientRect().top,overflowX:getComputedStyle(main).overflowX,controls};
  });
  assert.equal(m.overflowX,'hidden',where+' horizontal gesture must not scroll main');
  assert.ok(m.scrollWidth<=m.client+1,where+' main content overflow '+JSON.stringify(m));
  assert.ok(m.bodyWidth<=m.viewport+1&&m.mainLeft>=-1&&m.mainRight<=m.viewport+1,where+' page overflow');
  assert.ok(Math.abs(m.x)<=1&&Math.abs(m.rootX)<=1,where+' lateral drift');
  assert.ok(m.dockLeft>=0&&m.dockRight<=m.viewport+1&&m.mainBottom<=m.dockTop+1,where+' scanner bounds');
- for(const c of m.controls)assert.ok(c.left>=m.mainLeft-1&&c.right<=m.mainRight+1&&c.width>0,where+' control overflow '+JSON.stringify(c));
+ for(const c of m.controls)assert.ok(c.left>=m.viewLeft-1&&c.right<=m.viewRight+1&&c.width>0,where+' control overflow '+JSON.stringify(c));
  return m;
 }
 (async()=>{
@@ -44,7 +45,7 @@ async function layout(page,where){
    await page.locator('#mcMetaexpiry').scrollIntoViewIfNeeded();
    await page.locator('#mcMetaexpiry').fill('2027-09-30');
    await page.locator('#mcMetaname').fill('Produto editado');
-   assert.equal(await page.locator('#mcMetaexpiry').inputValue(),'2027-09-30');
+   assert.equal(await page.locator('#mcMetaexpiry').inputValue(),'30/09/2027');
    const pos=await page.evaluate(()=>{const main=document.querySelector('main');main.scrollTop=350;main.scrollLeft=500;window.scrollTo(500,0);return main.scrollTop});
    assert.ok(pos>100,'vertical scroll preserved');
    await layout(page,engine+' '+width+' after focus and attempted lateral scroll');
@@ -65,7 +66,7 @@ async function layout(page,where){
    await layout(page,engine+' '+width+' location editor');
    await page.locator('[data-physical-locations] summary').click();
    await page.locator('#mcSave').scrollIntoViewIfNeeded();
-   assert.ok(await page.locator('#mcSave').isVisible(),'save available');
+   assert.ok(await page.locator('#mcSave').isVisible(),'save available');assert.ok(await page.locator('#mcCancel').isVisible(),'cancel available');assert.equal(await page.locator('#mcMetaexpiry').getAttribute('type'),'text');
    if(process.env.VISUAL_SCREENSHOTS&&width===390&&id)await page.screenshot({path:'/tmp/farma-r41-390-manual-'+engine+'.png'});
   }
   if(width===390){
@@ -78,7 +79,7 @@ async function layout(page,where){
    await page.locator('#mcQuantity').fill('7');
    await page.locator('#mcPhotoFiles').setInputFiles(['bottom','side','back','extra'].map(face));
    await page.getByText(/5 foto.s. analisada.s/).waitFor();
-   assert.equal(await page.locator('#mcMetaexpiry').inputValue(),'2028-08-31');
+   assert.equal(await page.locator('#mcMetaexpiry').inputValue(),'31/08/2028');
    assert.equal(await page.locator('#mcMetalot').inputValue(),'AT123');
    assert.equal(await page.locator('#mcMetalab').inputValue(),'Laboratório Teste');
    assert.equal(await page.locator('#mcMetacode').inputValue(),'7891721201806');

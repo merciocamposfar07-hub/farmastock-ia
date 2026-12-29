@@ -253,3 +253,8 @@ Os acessos diretos às prateleiras comercial e do estoque pesquisam todo o estoq
 
 ### Revisão 60 — Unidades no cadastro manual
 - Embalagens individuais fechadas (caixinhas) na prateleira comercial não são caixas grandes do fornecedor. Cadastro pela prateleira comercial oferece também seção opcional de depósito, com caixas grandes, embalagens por caixa, embalagens soltas e em caixa aberta, e cartelas avulsas. A confirmação de depósito vazio não pode sobrescrever uma contagem positiva. Campos e persistência de saldos já existentes são mantidos; não há migração de dados.
+
+### Revisão 62 — Cadastro por EAN e margens no iPhone
+- Leitura comercial consulta o EAN exato no catálogo Anvisa/CMED e preenche nome, princípio ativo, concentração quando identificada, apresentação, laboratório e classificação. Dados incertos continuam editáveis; lote, validade e quantidade não são inferidos. O EAN 7896006290629 corresponde ao registro GLAUB, Similar.
+- Cancelar cadastro/edição no início ou no fim descarta somente o rascunho, sem movimentar o estoque. Cadastro e contagem acessíveis também pela Prateleira de Éticos, respeitando permissões e classe real do produto.
+- Data de validade editável em DD/MM/AAAA, armazenada em ISO; campos e botões limitados à coluna útil em Safari/WebKit e Chromium. Sem mudança no servidor, D1, Gemini ou agendas de estoque R61.

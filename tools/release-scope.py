@@ -172,7 +172,31 @@ def classify_r60():
     except (subprocess.SubprocessError, UnicodeError):
         return False
 
+
+# R62 changes only the UI on R61, whose complete CI and Cloudflare cron checks
+# were successful. The D1 schedule, server, catalogue shards and Gemini remain
+# untouched; all standard regressions including real catalogue and mobile UI run.
+R62_BASE = "ce0c85efeeb603bde2c36b599af05e27aef7eaa6"
+R62_RUNTIME = {'public/central.js': '439eaecd0338e3cac767d8ba5bff4ad004496c51', 'public/theme.css': 'd24bb78a9dc0199ea03ac81ff14065b7e52da825', 'public/index.html': 'a7eac88d024d1594cfc3de8643bb7ddb59d0e218', 'public/central.html': 'a7eac88d024d1594cfc3de8643bb7ddb59d0e218', 'public/sw.js': 'd66077cd6714c8d124703d93217664090c91a559'}
+R62_ALLOWED = set(R62_RUNTIME) | {
+    ".github/workflows/configurar-cloudflare.yml", "tools/release-scope.py",
+    "tools/check-fiscal-release.py", "README.md", "test-ios-pin-r7.cjs",
+    "test-shelf-r49-browser.cjs", "test-mobile-scroll-browser.cjs",
+    "test-ethical-shelf-browser.cjs", "test-barcode-r62.cjs",
+}
+def classify_r62():
+    try:
+        subprocess.run(["git", "merge-base", "--is-ancestor", R62_BASE, "HEAD"], check=True, capture_output=True)
+        paths = set(git("diff", "--no-renames", "--name-only", "-z", R62_BASE, "HEAD").strip("\0").split("\0")) - {""}
+        if not set(R62_RUNTIME).issubset(paths) or paths - R62_ALLOWED:
+            return False
+        return all(git("rev-parse", "HEAD:" + path) == sha for path, sha in R62_RUNTIME.items())
+    except (subprocess.SubprocessError, UnicodeError):
+        return False
+
 def classify():
+    if classify_r62():
+        return True, "PATCH_R62_EAN_CANCEL_MOBILE_VERIFICADO: UI e regressões, servidor e agendas R61, catálogo e Gemini inalterados."
     if classify_r60():
         return True, "PATCH_R60_UNIDADES_CADASTRO_VERIFICADO: apenas interface e testes de contagem. Servidor, catálogo e Gemini R59 preservados."
     if classify_r59():
