@@ -215,7 +215,7 @@ def classify_r63():
 # R64: progressive multi-source client enrichment; server, stock schema and scheduled jobs unchanged.
 R64_BASE = "4bd2967705091beb8569b955bb6a167b26e3aa40"
 R64_RUNTIME = {"public/central.js":"1cc478d57e990737f120721516f47cba468bc688","public/product-classification.js":"38e60c1872248c839dd3b2e1126d1a6b26c03a2e","public/fiscal-receiving.js":"af76b65565915fb0243a051a444b89ca4e1d8154","public/index.html":"8f80fcee29980a907607e3b9f483bb471c6c16bc","public/central.html":"8f80fcee29980a907607e3b9f483bb471c6c16bc","public/sw.js":"383766fcfcdc39168897740fe74e076c8690689a"}
-R64_ALLOWED = set(R64_RUNTIME) | set(["test-ios-pin-r7.cjs","tools/check-fiscal-release.py","test-product-photo-recovery-r63.cjs","test-shelf-r49-browser.cjs","test-product-fusion-r64.cjs",".github/workflows/configurar-cloudflare.yml","tools/release-scope.py"])
+R64_ALLOWED = set(R64_RUNTIME) | set(["test-ios-pin-r7.cjs","tools/check-fiscal-release.py","test-product-photo-recovery-r63.cjs","test-shelf-r49-browser.cjs","test-product-fusion-r64.cjs",".github/workflows/configurar-cloudflare.yml","tools/release-scope.py"]) | {"test-pharma-inventory.mjs"}
 def classify_r64():
     try:
         subprocess.run(["git", "merge-base", "--is-ancestor", R64_BASE, "HEAD"], check=True, capture_output=True)

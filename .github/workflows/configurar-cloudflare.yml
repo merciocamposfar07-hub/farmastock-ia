@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R64: complementar Gemini, OCR e catálogo sem bloquear cadastro manual; preservar estoque.
+# Homologação R64 (testes atualizados): complementar Gemini, OCR e catálogo sem bloquear cadastro manual; preservar estoque.
 on:
   workflow_dispatch:
   push:
