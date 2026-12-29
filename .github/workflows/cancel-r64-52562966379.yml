@@ -1,0 +1,33 @@
+name: 'Operação isolada: cancelar somente R64 #279'
+on:
+  push:
+    branches: ['ops/cancel-r64-52562966379']
+    paths: ['.github/workflows/cancel-r64-52562966379.yml']
+permissions:
+  actions: write
+jobs:
+  cancelar:
+    if: github.repository == 'merciocamposfar07-hub/farmastock-ia' && github.ref == 'refs/heads/ops/cancel-r64-52562966379'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Conferir e cancelar a execução autorizada
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo='merciocamposfar07-hub/farmastock-ia'
+          run=52562966379
+          expected=a77c4f8dacec0692bf894ad40ecca14ef1c93c8b
+          info="$(gh api "repos/$repo/actions/runs/$run")"
+          test "$(jq -r .head_sha <<< "$info")" = "$expected"
+          test "$(jq -r .head_branch <<< "$info")" = main
+          test "$(jq -r .run_number <<< "$info")" = 279
+          status="$(jq -r .status <<< "$info")"
+          if [ "$status" = completed ]; then
+            echo "Execução já encerrada: $(jq -r .conclusion <<< "$info")"
+            exit 0
+          fi
+          gh api --method POST "repos/$repo/actions/runs/$run/cancel"
+          echo 'Cancelamento solicitado. Nenhuma implantação realizada.'
