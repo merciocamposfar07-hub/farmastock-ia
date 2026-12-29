@@ -1,5 +1,5 @@
 name: Configurar Cloudflare e publicar homologação
-# Homologação R63: recuperação de fotos, aviso compatível e descarte de EAN divergente; preservar estoque.
+# Homologação R64: complementar Gemini, OCR e catálogo sem bloquear cadastro manual; preservar estoque.
 on:
   workflow_dispatch:
   push:
@@ -93,6 +93,7 @@ jobs:
           node test-video-inventory.mjs
           node test-product-photos.mjs
           node test-product-photo-recovery-r63.cjs
+          node test-product-fusion-r64.cjs
           # Valida acessos das prateleiras, edição e transferência sem lote e baixa manual.
           node test-pharma-inventory.mjs
           # Revisao do lote opcional e excedentes: testes de inventario e recebimento acima.

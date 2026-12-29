@@ -19,7 +19,7 @@ async function unit(){
  const cache=new Map();let count=0;
  const recovered=await f.recoverProductPhotoDraft(null,[{mimeType:'image/jpeg',data:'front'},{mimeType:'image/jpeg',data:'bottom'}],cache,()=>{},async im=>{count++;return im.endsWith(',front')?front:bottom;});
  verify(recovered);assert.equal(count,2);await f.recoverProductPhotoDraft(null,[{mimeType:'image/jpeg',data:'front'},{mimeType:'image/jpeg',data:'bottom'}],cache,()=>{},async()=>{throw Error('No repeated OCR');});
- assert.ok(source.includes("initial?.reanalyze||!analysis"));assert.ok(source.includes("images:images.slice(),analysis,reanalyze"));assert.ok(source.includes("recoverProductPhotoDraft(result,images,localOCR"));
+ assert.ok(source.includes("recognize(!!analysis&&!initial?.reanalyze)"));assert.ok(source.includes("images:images.slice(),analysis,reanalyze"));assert.ok(source.includes("recoverProductPhotoDraft(result,images,localOCR"));
  console.log('R63_PHOTO_TEXT_OK: official catalogue, printed variant and concentration, compact lot/manufacture/expiry, no invented EAN/stock, conflicting lots and invalid dates rejected, OCR cache.');
 }
 async function browser(){

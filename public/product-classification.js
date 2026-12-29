@@ -85,5 +85,101 @@
   }
   const categoryFound=given||suggest(description);return {category:categoryFound,source:given?'coluna declarada':categoryFound?'descrição — conferir':'pendente',conflict:result.status==='conflict'};
  }
- root.FarmaProductClass={categories,explicit,suggest,fromCatalog,identify,resolveProduct,completion,missing,recognized,pendingCategory,codeValid};if(typeof module!=='undefined')module.exports=root.FarmaProductClass;
+
+ // Progressive enrichment: only fields shared by EVERY compatible official
+ // presentation may fill a gap. Neither lot, dates, EAN nor stock quantities
+ // are inferred from a catalogue search by name.
+ const metadataKeys=['name','active','strength','form','lab','classification'];
+ function catalogStrength(form){
+  const v=String(form||'').trim(),prefix=v.split(/\s+(?:SOL|SUSP|COM|CAP|CREM|CRE|GEL|POM|PO|XPE|ELX|AER|SPR|EMUL|DRG|ÓV|OV|PAST|SUP|ADES|LIQ|CT|CX|FR|AMP|BL|BIS)\b/i)[0];
+  return prefix!==v&&/^\d/.test(prefix)&&/(?:(?:MG|MCG|G|UI|U|ML)\b|%)/i.test(prefix)&&prefix.length<=100?prefix:'';
+ }
+ const simpleActive=x=>norm(x).replace(/ (monoidratada|monoidratado)$/,'');
+ function activeCompatible(a,b){return missing(a)||missing(b)||norm(a)===norm(b)||simpleActive(a)===simpleActive(b);}
+ function strengthCompatible(a,b,form=''){
+  if(missing(a)||missing(b))return true;
+  const x=dosage(a),y=dosage(b);if(x===y)return true;
+  // A printed percentage on a liquid solution may corroborate an
+  // equivalent mg/mL entry; never apply this to another dosage form.
+  const percent=v=>v.match(/^(\d+(?:\.\d+)?)%$/),mgml=v=>v.match(/^(\d+(?:\.\d+)?)mg\/(?:1)?ml$/);
+  if(/\b(sol|solucao|susp|suspensao)\b/.test(norm(form))){const p=percent(x)||percent(y),m=mgml(x)||mgml(y);if(p&&m&&Math.abs(Number(p[1])*10-Number(m[1]))<1e-9)return true;}
+  return false;
+ }
+ function nameCompatible(a,b,active,strength,row){
+  if(missing(a)||missing(b))return true;
+  if(norm(a)===norm(b)||row&&genericName(row,norm(shortName(a))))return true;
+  const aa=norm(shortName(a)).split(' '),bb=norm(shortName(b)).split(' ');
+  // A two-token printed variant suffix needs BOTH literal active and
+  // concentration corroboration; never accept a fuzzy brand alone.
+  return !!(row&&aa.length===2&&bb.length===1&&aa[0]===bb[0]&&aa[1].length<=3&& !missing(active)&&!missing(strength)&&norm(active)===norm(row[2])&&catalogStrength(row[7])&&strengthCompatible(strength,catalogStrength(row[7]),row[7]));
+ }
+ function formKind(value){const n=norm(value);
+  if(/\b(oft|oftalmica|oftalmico)\b/.test(n))return 'oftalmica';
+  if(/\b(nas|nasal)\b/.test(n))return 'nasal';
+  if(/\b(inj|injetavel)\b/.test(n))return 'injetavel';
+  if(/\b(com|comprimido|comprimidos)\b/.test(n))return 'comprimidos';
+  if(/\b(cap|capsula|capsulas)\b/.test(n))return 'capsulas';
+  if(/\b(crem|cre|creme)\b/.test(n))return 'creme';
+  if(/\b(pom|pomada)\b/.test(n))return 'pomada';
+  if(/\b(gel)\b/.test(n))return 'gel';
+  if(/\b(xpe|xarope)\b/.test(n))return 'xarope';
+  if(/\b(susp|suspensao)\b/.test(n))return 'suspensao';
+  if(/\b(sol|solucao)\b/.test(n))return 'solucao';return '';
+ }
+ function packSignature(value,catalog=false){const v=String(value||'').toLowerCase();let m;
+  if(catalog){m=v.match(/\bx\s*(\d+(?:[.,]\d+)?)\s*(ml|g|doses?)?\s*$/i);if(m)return Number(m[1].replace(',','.'))+'|'+(m[2]||formKind(v));return '';}
+  m=v.match(/\b(\d+(?:[.,]\d+)?)\s*(ml|g|comprimidos?|capsulas?|cápsulas?|doses?)\b/i);
+  if(!m)return '';const unit=norm(m[2]),u=/^comprimido/.test(unit)?'comprimidos':/^capsula/.test(unit)?'capsulas':/^dose/.test(unit)?'doses':unit;return Number(m[1].replace(',','.'))+'|'+u;
+ }
+ function formCompatible(a,b){if(missing(a)||missing(b))return true;const x=formKind(a),y=formKind(b);if(x&&y&&x!==y&&!(x==='solucao'&&['oftalmica','nasal','injetavel'].includes(y)))return false;
+  const m=packSignature(a),n=packSignature(b,true);if(m&&n&&m.split('|')[1]===n.split('|')[1]&&m!==n)return false;return true;
+ }
+ function metadataGaps(p){return metadataKeys.filter(k=>k==='classification'?pendingCategory(p[k]):missing(p[k]));}
+ async function resolveMissing(p,search=root.FarmaAnvisa?.search,readReferences=root.FarmaAnvisa?.references){
+  if(typeof search!=='function')return {status:'unavailable',values:{},gaps:metadataGaps(p)};
+  const q=shortName(p.name),code=String(p.code||'').trim(),given=explicit(p.classification);
+  if(given&&categories.slice(4).includes(given)||!codeValid(code)&&suggest(q))return {status:'nonmedicine',values:{},gaps:metadataGaps(p)};
+  let rows=[],source='';
+  const outcome=(status,values={})=>({status,values,source,gaps:metadataGaps({...p,...values})});
+  try{
+   if(codeValid(code)){
+    const found=await search(code,{limit:500});if(found.total>found.rows.length)return outcome('ambiguous');
+    rows=found.rows.filter(r=>r[0]==='C'&&r[6]!=='Inativo'&&r[8]?.includes(code));
+    if(rows.length)source='EAN exato Anvisa/CMED';
+   }
+   if(!rows.length&&!missing(q)&&norm(q).length>=3){
+    const found=await search(q,{limit:25000});if(found.total>found.rows.length)return outcome('ambiguous');
+    rows=found.rows.filter(r=>r[0]==='C'&&r[6]!=='Inativo'&&nameMatches(r,norm(q)));
+    if(rows.length)source='Nome exato Anvisa/CMED';
+    else {rows=found.rows.filter(r=>r[0]==='R'&&r[6]==='Ativo'&&norm(r[1])===norm(q));if(rows.length)source='Registro Anvisa';}
+    if(!rows.length&&norm(q).split(' ').length===2&&norm(q).split(' ')[1].length<=3&&!missing(p.active)&&!missing(p.strength)){
+     const base=norm(q).split(' ')[0],x=await search(base,{limit:500});
+     if(x.total<=x.rows.length)rows=x.rows.filter(r=>r[0]==='C'&&r[6]!=='Inativo'&&nameCompatible(q,r[1],p.active,p.strength,r));
+     if(rows.length)source='Nome, substância e concentração corroborados Anvisa/CMED';
+    }
+   }
+   if(!rows.length)return outcome('unmatched');
+   if(!missing(q)){const hit=rows.filter(r=>nameCompatible(q,r[1],p.active,p.strength,r));if(!hit.length)return outcome('conflict');rows=hit;}
+   if(!missing(p.active)){const hit=rows.filter(r=>activeCompatible(p.active,r[2]));if(!hit.length)return outcome('conflict');rows=hit;}
+   if(!missing(p.lab)){
+    const hit=rows.filter(r=>labMatches(p.lab,r[3])||labMatches(r[3],p.lab)||(!missing(p.active)&&!missing(p.strength)&&norm(p.lab).includes(norm(r[3]).split(' ').slice(0,2).join(' '))&&norm(r[3]).split(' ').length>=2));
+    // Printed brand/distributor cannot be substituted for a contradictory
+    // registered holder. Leave the gaps editable rather than forcing a match.
+    if(!hit.length)return outcome('conflict');rows=hit;
+   }
+   if(!missing(p.strength)&&rows.every(r=>r[0]==='C')){
+    const hit=rows.filter(r=>catalogStrength(r[7])&&strengthCompatible(p.strength,catalogStrength(r[7]),r[7]));
+    if(!hit.length)return outcome('conflict');rows=hit;
+   }
+   if(!missing(p.form)&&rows.every(r=>r[0]==='C')){const hit=rows.filter(r=>formCompatible(p.form,r[7]));if(!hit.length)return outcome('conflict');rows=hit;}
+   let refs={};if(typeof readReferences==='function'&&rows.some(r=>fromCatalog(r)===pending))try{refs=await readReferences()}catch{}
+   const shared=(f,normalize=norm)=>{const vals=rows.map(f),k=new Set(vals.map(normalize));return k.size===1&&!missing(vals[0])?String(vals[0]).trim():'';};
+   const candidates={name:shared(r=>r[1]),active:shared(r=>r[2]),lab:shared(r=>r[3]),strength:shared(r=>r[0]==='C'?catalogStrength(r[7]):'',dosage),form:shared(r=>r[0]==='C'?r[7]:'',dosage),classification:shared(r=>rowCategory(r,refs))};
+   if(recognized(given)&&recognized(candidates.classification)&&given!==candidates.classification)return outcome('conflict');
+   const values={};for(const k of metadataGaps(p)){const value=candidates[k];if(value&&(k!=='classification'||recognized(value)))values[k]=value;}
+   return outcome(Object.keys(values).length?'matched':rows.length===1?'confirmed':'ambiguous',values);
+  }catch{return outcome('unavailable');}
+ }
+
+ root.FarmaProductClass={resolveMissing,metadataGaps,strengthCompatible,activeCompatible,formCompatible,categories,explicit,suggest,fromCatalog,identify,resolveProduct,completion,missing,recognized,pendingCategory,codeValid};if(typeof module!=='undefined')module.exports=root.FarmaProductClass;
 })(globalThis);

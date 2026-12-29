@@ -1,0 +1,25 @@
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const C=require('./public/product-classification.js');
+const a=['C','GLAUB','TARTARATO DE BRIMONIDINA','UNIÃO QUÍMICA FARMACÊUTICA NACIONAL S/A','1049713500024','Similar','Ativo','2 MG/ML SOL OFT CT FR PLAS OPC GOT X 5 ML',['7896006290629']];
+const b=[...a];b[7]='1MG/ML SOL OFT CT FR GOT PLAS OPC X 5ML';b[8]=['7896006208266'];
+const search=async q=>{const rows=q==='GLAUB'||q==='glaub'?[a,b]:q===a[8][0]?[a]:q===b[8][0]?[b]:[];return {rows,total:rows.length}};
+(async()=>{
+ let r=await C.resolveMissing({code:a[8][0]},search);assert.equal(r.values.name,'GLAUB');assert.equal(r.values.active,a[2]);assert.equal(r.values.lab,a[3]);assert.equal(r.values.strength,'2 MG/ML');assert.equal(r.values.form,a[7]);assert.equal(r.values.classification,'Similar');
+ for(const k of ['code','lot','expiry','manufacture','quantity','perBox','shelf'])assert.equal(r.values[k],undefined);
+ r=await C.resolveMissing({name:'GLAUB'},search);assert.equal(r.values.active,a[2]);assert.equal(r.values.classification,'Similar');assert.equal(r.values.strength,undefined);assert.equal(r.values.form,undefined);
+ r=await C.resolveMissing({name:'GLAUB MD',active:a[2],strength:'0,1%',lab:'GENOM União Química',form:'Solução oftálmica 5 mL'},search);assert.equal(r.values.classification,'Similar');assert.deepEqual(Object.keys(r.values),['classification']);
+ for(const p of [{code:a[8][0],name:'OUTRO'},{code:a[8][0],strength:'0,1%'},{code:a[8][0],active:'DIPIRONA'},{code:a[8][0],form:'Solução oftálmica 10 mL'}])assert.equal((await C.resolveMissing(p,search)).status,'conflict');
+ assert.equal((await C.resolveMissing({name:'Fralda infantil'},search)).status,'nonmedicine');
+ assert.equal((await C.resolveMissing({name:'Produto desconhecido'},search)).status,'unmatched');
+ assert.deepEqual((await C.resolveMissing({name:'GLAUB'},async()=>{throw Error('offline')})).values,{});
+ const src=fs.readFileSync('public/central.js','utf8'),fiscal=fs.readFileSync('public/fiscal-receiving.js','utf8');
+ const helpers=fiscal.split('\n').filter(l=>l.startsWith('function geminiExpiryDate(')).join('\n')+'\n'+src.slice(src.indexOf('// Local, evidence-based recovery'),src.indexOf('function ethicalShelfCandidates('));
+ const H=new Function(helpers+'\nreturn {enrichProductPhotoDraft,mergeFocusedPhotoDraft};')();
+ const primary={mixed:false,fields:{name:{value:'GLAUB',photos:[1]}},conflicts:[]};
+ const enriched=await H.enrichProductPhotoDraft(primary,p=>C.resolveMissing(p,search));assert.equal(enriched.fields.active.value,a[2]);assert.equal(enriched.fields.strength,undefined);assert.equal(enriched.fields.name,primary.fields.name);
+ const next={fields:{name:{value:'GLAUB'},expiry:{value:'08/2027'},lot:{value:'2537444'}},mixed:false};
+ const merged=H.mergeFocusedPhotoDraft(enriched,next);assert.equal(merged.fields.lot.value,'2537444');assert.equal(merged.fields.expiry.value,'08/2027');
+ const rejected=H.mergeFocusedPhotoDraft(enriched,{...next,fields:{...next.fields,name:{value:'OUTRO'}}});assert.equal(rejected.fields.lot,undefined);
+ assert.ok(src.includes('mcSaveAvailable'));assert.ok(src.includes('photoUI.stop();clearTimeout(eanDelay)'));
+ console.log('R64_FUSION_OK: official consensus, presentation/identity conflicts, offline and nonmedicine, no invented physical fields, second reading only fills gaps.');
+})().catch(e=>{console.error(e);process.exitCode=1});
